@@ -1,4 +1,4 @@
-# Chaos Carnival — Game Design Document
+# Chaos Carnival - Game Design Document
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@
 
 ---
 
-# 1. Page One — The Core
+# 1. Page One - The Core
 
 ## 1.1 Hook
 
@@ -53,7 +53,7 @@ flowchart LR
 
 ## 1.4 Audience & genre
 
-Genre: Competitive multiplayer party game / board game / light brawler.
+Genre: multiplayer party game / board game.
 
 Target audience: Players who enjoy social multiplayer games with randomness, minigames, rivalry, and direct sabotage.
 
@@ -105,10 +105,15 @@ The game takes place in a colourful but dangerous carnival. Attractions, rides, 
 | Multiple minigames | Should | Full build | TBD | not started |
 | Shortcuts | Could | Full build | TBD | not started |
 | Additional boards | Could | Final | TBD | not started |
+| Large story campaign | Won't | Out of scope for this release | N/A | excluded |
+| Open world | Won't | Out of scope for this release | N/A | excluded |
+| Real-money economy | Won't | Out of scope for this release | N/A | excluded |
+| Large number of boards or minigames | Won't | Out of scope for this release | N/A | excluded |
+| Permanent progression system | Won't | Out of scope for this release | N/A | excluded |
 
 ---
 
-# 2. Gameplay & Mechanics — owner: TBD
+# 2. Gameplay & Mechanics - owner: TBD
 
 ## 2.1 Player verbs & controls
 
@@ -197,7 +202,7 @@ The exact round limit and tie-break rules are TBD.
 
 ---
 
-# 3. Screen Flow & Game States — owner: TBD
+# 3. Screen Flow & Game States - owner: TBD
 
 Planned states:
 
@@ -218,7 +223,7 @@ Detailed menus and transitions are TBD.
 
 ---
 
-# 4. Story, Setting & Characters — owner: TBD
+# 4. Story, Setting & Characters - owner: TBD
 
 ## 4.1 Narrative
 
@@ -234,7 +239,7 @@ Playable character designs, abilities, and animation requirements are TBD. Uniqu
 
 ---
 
-# 5. Levels & Content Plan — owner: TBD
+# 5. Levels & Content Plan - owner: TBD
 
 Initial target content:
 
@@ -246,7 +251,7 @@ Initial target content:
 
 ---
 
-# 6. Interface — owner: TBD
+# 6. Interface - owner: TBD
 
 The HUD should eventually communicate:
 
@@ -262,7 +267,7 @@ Exact visual design is TBD.
 
 ---
 
-# 7. Controls & Accessibility — owner: TBD
+# 7. Controls & Accessibility - owner: TBD
 
 Accessibility targets should include:
 
@@ -276,7 +281,7 @@ Final accessibility targets are TBD.
 
 ---
 
-# 8. Artificial Intelligence — owner: TBD
+# 8. Artificial Intelligence - owner: TBD
 
 The main AI feature currently identified is the Monster Hunt event. The monster should be able to select and pursue a player target. Exact behaviour and pathfinding implementation are TBD.
 
@@ -284,7 +289,7 @@ No generative AI is planned at runtime.
 
 ---
 
-# 9. Art Direction — owner: TBD
+# 9. Art Direction - owner: TBD
 
 The intended style is a colourful, stylised, chaotic carnival. Visual design should clearly separate safe spaces, hazards, shops, Tickets, Joker Cards, traps, and other important gameplay information.
 
@@ -292,7 +297,7 @@ Reference images, palette, asset style, and production method are TBD.
 
 ---
 
-# 10. Technical — owner: TBD
+# 10. Technical - owner: TBD
 
 - Engine: Unreal Engine.
 - Exact Unreal version: TBD.
@@ -306,7 +311,7 @@ Major technical risks include switching reliably between board gameplay and mini
 
 ---
 
-# 11. Playtesting Plan — owner: TBD
+# 11. Playtesting Plan - owner: TBD
 
 The first tests should determine:
 
@@ -322,7 +327,7 @@ Exact playtest cadence and measurements are TBD.
 
 ---
 
-# 12. Production Notes — owner: TBD
+# 12. Production Notes - owner: TBD
 
 ## 12.1 Cultural material
 
@@ -342,7 +347,7 @@ No real-money monetisation is currently planned. Tickets and Joker Cards are gam
 
 ---
 
-# 13. Competence Evidence — owner: each team member
+# 13. Competence Evidence - owner: each team member
 
 To be completed after team roles and system ownership are assigned.
 
