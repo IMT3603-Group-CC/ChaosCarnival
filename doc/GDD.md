@@ -37,23 +37,40 @@ A player wins by having the most Joker Cards at the end of the match or by becom
 
 ```mermaid
 flowchart LR
-    A[Use movement reel] --> B[Move across board]
-    B --> C[Collect Tickets / resolve space]
-    C --> D[Buy or use items]
-    D --> E[Sabotage opponents]
-    E --> F[Play minigame or random event]
-    F --> G[Earn rewards / pursue Joker Cards]
-    G --> A
+    A[Start Turn] --> B{Use an Item?}
+
+    B -->|Yes| C[Use Item]
+    C --> D[Use Movement Reel]
+
+    B -->|No| D
+
+    D --> E[Move Across Board]
+
+    E --> F{What Tile Did You Land On?}
+
+    F -->|Normal Tile| G[Collect Tickets / Resolve Space]
+    F -->|Shop Tile| H[Buy Items]
+    F -->|Player Sabotage Tile| I[Sabotage Opponent]
+    F -->|Random Event Tile| J[Play Random Event]
+    F -->|Minigame Tile| K[Play Minigame]
+
+    G --> L[Earn Rewards / Pursue Joker Cards]
+    H --> L
+    I --> L
+    J --> L
+    K --> L
+
+    L --> A
 ```
 
 - Moment loop: Use the movement reel, travel across the board, and resolve the landed space.
-- Round loop: Players take turns, interact with the board, and periodically enter minigames or random events.
+- Round loop: Players take turns, interact with the board, and periodically enter minigames after all players have played there turn.
 - Session loop: Collect Tickets, improve tactical options, sabotage opponents, survive, and obtain Joker Cards.
 - Session length: TBD.
 
 ## 1.4 Audience & genre
 
-Genre: multiplayer party game / board game.
+Genre: multiplayer party game (type of board game).
 
 Target audience: Players who enjoy social multiplayer games with randomness, minigames, rivalry, and direct sabotage.
 
@@ -66,7 +83,9 @@ Chaos Carnival should use these ideas as references rather than copying either g
 
 ## 1.5 Look, feel, and tone
 
-The game takes place in a colourful but dangerous carnival. Attractions, rides, prize booths, lights, and playful decorations contrast with traps, hazards, monsters, and player sabotage. Violence should remain exaggerated and game-like rather than realistic.
+The game takes place in a colourful but dangerous carnival themed board. Attractions, rides, prize booths, lights, and playful decorations contrast with traps, hazards, monsters, and player sabotage.
+
+
 
 ## 1.6 Scope: goals and non-goals
 
@@ -244,7 +263,7 @@ Playable character designs, abilities, and animation requirements are TBD. Uniqu
 Initial target content:
 
 - One playable carnival board.
-- At least one complete minigame for the vertical slice.
+- At least 1-2 complete minigame for the vertical slice.
 - More minigames if the core systems are stable.
 - A small set of weapons, utilities, and traps.
 - At least one functioning random event.
@@ -285,7 +304,7 @@ Final accessibility targets are TBD.
 
 The main AI feature currently identified is the Monster Hunt event. The monster should be able to select and pursue a player target. Exact behaviour and pathfinding implementation are TBD.
 
-No generative AI is planned at runtime.
+No generative AI is planned at runtime, but could be changed further in development.
 
 ---
 
@@ -300,9 +319,9 @@ Reference images, palette, asset style, and production method are TBD.
 # 10. Technical - owner: TBD
 
 - Engine: Unreal Engine.
-- Exact Unreal version: TBD.
-- Target platform: TBD.
-- Player count: TBD.
+- Exact Unreal version: 5.8.
+- Target platform: PC.
+- Player count: 2-8.
 - Networking model: TBD.
 - Board movement architecture: TBD.
 - 2D/3D minigame transition architecture: TBD.
