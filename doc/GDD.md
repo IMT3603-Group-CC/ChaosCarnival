@@ -1,6 +1,6 @@
 # Chaos Carnival - Game Design Document
 
-| | |
+
 |---|---|
 | Team | TBD |
 | Members & roles | msmadhun(Bear), frikkb(Owl), eyobmb(Wolf), arpitsa(Puppy), bihoie(Cat), simengud(Rabbit)|
