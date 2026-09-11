@@ -163,7 +163,7 @@ Tickets are the main match currency. Players earn them through board spaces, min
 - Potential shortcuts.
 - Potential Joker Card opportunities.
 
-Starting Tickets, reward amounts, and prices are TBD.
+Players starts with 0 tickes. Reward amounts, and prices are TBD.
 
 ### 2.2.3 Items
 
@@ -227,15 +227,29 @@ Planned states:
 
 ```mermaid
 flowchart TD
+
     A[Title Screen] --> B[Lobby / Match Setup]
+
     B --> C[Board Gameplay]
-    C --> D[Shop / Item Use]
+
+    C --> D[Item Use]
     D --> C
-    C --> E[Random Event]
+
+    C --> E[Shop]
     E --> C
-    C --> F[Minigame]
+
+    C --> F[Random Event]
     F --> C
-    C --> G[Match Results]
+
+    C --> G[Minigame]
+    G --> C
+
+    C --> H[Player Sabotage]
+    H --> C
+
+    C --> I[Match Results]
+
+    I --> B
 ```
 
 Detailed menus and transitions are TBD.
