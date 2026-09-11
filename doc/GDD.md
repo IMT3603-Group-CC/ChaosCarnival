@@ -268,7 +268,7 @@ The main environment is a carnival/funfair board containing attractions, shops, 
 
 ## 4.3 Characters
 
-Playable character designs, abilities, and animation requirements are TBD. Unique character abilities are not required for the first version.
+Playable character designs, abilities, and animation requirements are TBD. Unique character abilities are not required.
 
 ---
 
