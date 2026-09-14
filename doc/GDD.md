@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Team | TBD |
-| Members & roles | msmadhun(Bear), frikkb(Owl), eyobmb(Wolf), arpitsa(Puppy), bihoie(Cat), simengud(Rabbit)|
+| Members & roles | msmadhun(Bear), frikkb(Rabbit), eyobmb(Cat), arpitsa(Wolf), bihoie(Puppy), simengud(Owl)|
 | Engine / platform | Unreal Engine / PC |
 | Repo | https://github.com/IMT3603-Group-CC/Chaos-Carnival |
 | Doc version | v0.1 |
