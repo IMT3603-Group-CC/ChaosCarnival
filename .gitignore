@@ -60,6 +60,10 @@ ipch/
 Thumbs.db
 Desktop.ini
 
+
+#AI Agents
+.codex/
+
 # Keep Content (including *_BuiltData.uasset), SourceArt, Config, Source,
 # .uproject/.uplugin descriptors, .vsconfig, and third-party dependencies.
 # Binary-only plugins may need explicit exceptions for their Binaries folder.
