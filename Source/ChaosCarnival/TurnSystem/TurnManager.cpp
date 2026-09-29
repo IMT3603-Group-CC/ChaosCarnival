@@ -20,7 +20,7 @@ void ATurnManager::StartTurn()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Round %d: Player %d starts. Waiting for item choice."),
+		TEXT("Round %d: Player %d starts. Waiting for item choice. Press 1 to skip item use."),
 		RoundNumber,
 		ActivePlayerIndex + 1
 	);
@@ -111,7 +111,8 @@ void ATurnManager::OnSlotResult(int32 Steps)
 		Steps
 	);
 	
-	//TODO Move the player for real
+	//TODO Move the player for real, and check for landing tile effects. 
+	// For now just simulate the movement finishing immediately.
 }
 
 void ATurnManager::OnMovementFinished()

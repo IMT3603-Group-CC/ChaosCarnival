@@ -13,7 +13,7 @@ enum class ETurnPhase : uint8
 	ItemChoice,     // The active player can use an item or skip
 	WaitingForSlotResult, // Waiting for the movement slot machine to return how many spaces to move
 	Moving,         // Waiting for the player to finish moving across the board
-	ResolvingTile   // Waiting for the landing tiles effect to finis.
+	ResolvingTile   // Waiting for the landing tiles effect to finish eg give ticket or whatever.
 };
 
 
@@ -50,7 +50,8 @@ private:
 	int32 PlayerCount = 2;
 	int32 ActivePlayerIndex = 0;
 	int32 RoundNumber = 1;
-	int32 PendingMovementSteps = 0;
+	int32 MaxRounds = 3;
+	int32 PendingMovementSteps = 3;
 	
 	UPROPERTY(VisibleAnywhere, Category="Turn")
 	ETurnPhase CurrentPhase = ETurnPhase::NotStarted;
