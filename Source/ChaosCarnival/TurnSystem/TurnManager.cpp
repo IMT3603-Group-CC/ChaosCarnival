@@ -12,6 +12,12 @@ void ATurnManager::BeginPlay()
 	StartTurn();
 }
 
+bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
+	return PlayerIndex >= 0
+		&& PlayerIndex < PlayerCount
+		&& PlayerIndex == ActivePlayerIndex;
+}
+
 void ATurnManager::StartTurn() 
 {
 	// Set the current phase to item choice
@@ -20,16 +26,75 @@ void ATurnManager::StartTurn()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Round %d: Player %d starts. Waiting for item choice. Press 1 to skip item use."),
+		TEXT("Round %d: Player %d starts. Waiting for item choice."),
 		RoundNumber,
 		ActivePlayerIndex + 1
 	);
 }
 
-bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
-	return PlayerIndex >= 0
-		&& PlayerIndex < PlayerCount
-		&& PlayerIndex == ActivePlayerIndex;
+bool ATurnManager::UseItem(int32 PlayerIndex)
+{
+	// Check if the player is active
+	if (!IsActivePlayer(PlayerIndex))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Item use rejected: Player %d is not active."),
+			PlayerIndex + 1
+		);
+
+		return false;
+	}
+	
+	// Check if the current phase is item choice
+	if (CurrentPhase != ETurnPhase::ItemChoice)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Item use rejected: Not in the item-choice phase.")
+		);
+
+		return false;
+	}
+
+	// Update the current phase to using item
+	CurrentPhase = ETurnPhase::UsingItem;
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d is using an item. Waiting for item use to finish."),
+		PlayerIndex + 1
+	);
+
+	return true;
+}
+
+void ATurnManager::OnItemUseFinished()
+{
+	// Check if the current phase is using item
+	if (CurrentPhase != ETurnPhase::UsingItem)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Item use finish rejected: Not in the using-item phase.")
+		);
+
+		return;
+	}
+
+	// Update the current phase to waiting for slot result
+	CurrentPhase = ETurnPhase::ReadyForSlot;
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d finished using an item. Waiting for slot machine result."),
+		ActivePlayerIndex + 1
+	);
 }
 
 bool ATurnManager::SkipItem(int32 PlayerIndex)
@@ -60,7 +125,7 @@ bool ATurnManager::SkipItem(int32 PlayerIndex)
 	}
 
 	// Update the current phase to waiting for slot result
-	CurrentPhase = ETurnPhase::WaitingForSlotResult;
+	CurrentPhase = ETurnPhase::ReadyForSlot;
 
 	UE_LOG(
 		LogTemp,
@@ -69,6 +134,46 @@ bool ATurnManager::SkipItem(int32 PlayerIndex)
 		PlayerIndex + 1
 	);
 
+	return true;
+}
+
+bool ATurnManager::ActivateSlot(int32 PlayerIndex)
+{
+	//Check if the player is active
+	if (!IsActivePlayer(PlayerIndex))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Slot activation rejected: Player %d is not active."),
+			PlayerIndex + 1
+		);
+
+		return false;
+	}
+
+	// Check if the current phase is ready for slot
+	if (CurrentPhase != ETurnPhase::ReadyForSlot)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Slot activation rejected: Not in the ready-for-slot phase.")
+		);
+
+		return false;
+	}
+	
+	CurrentPhase = ETurnPhase::WaitingForSlotResult;
+	
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d activated the slot machine. Waiting for slot result."),
+		PlayerIndex + 1
+	);
+	
+	//TODO: Send a spin request to the slot system.
 	return true;
 }
 
@@ -161,7 +266,6 @@ void ATurnManager::OnTileResolved()
 
 void ATurnManager::EndTurn()
 {
-	// Update the current phase to not started
 	UE_LOG(
 		LogTemp,
 		Warning,
