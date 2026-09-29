@@ -17,8 +17,11 @@ void ATicketPlayerState::AddTickets(int32 Amount)
 	if (!HasAuthority() || Amount <= 0) return;
 
 	const int32 Old = Tickets;
-	Tickets += Amount;
-	OnTicketsChanged.Broadcast(Tickets, Tickets - Old); // server-side listeners
+	Tickets = (int32)FMath::Min<int64>((int64)Tickets + Amount, MAX_int32);
+	if (Tickets != Old)
+	{
+		OnTicketsChanged.Broadcast(Tickets, Tickets - Old);
+	}
 }
 
 bool ATicketPlayerState::SpendTickets(int32 Amount)
