@@ -4,6 +4,12 @@
 #include "GameFramework/Actor.h"
 #include "TurnManager.generated.h"
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FSlotRequested,
+	int32,
+	PlayerIndex
+);
+
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
 UENUM(BlueprintType)
@@ -40,6 +46,9 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool ActivateSlot(int32 PlayerIndex);
+	
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FSlotRequested OnSlotRequested;
 	
 	UFUNCTION(BlueprintCallable, Category = "Turn")
     void OnSlotResult(int32 Steps);

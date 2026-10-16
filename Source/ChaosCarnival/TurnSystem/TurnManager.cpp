@@ -174,6 +174,10 @@ bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 	);
 	
 	//TODO: Send a spin request to the slot system.
+	
+	// Notify any listeners that the slot machine has been activated.
+	OnSlotRequested.Broadcast(PlayerIndex);
+	
 	return true;
 }
 
