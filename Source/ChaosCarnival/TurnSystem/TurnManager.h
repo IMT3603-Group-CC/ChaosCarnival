@@ -36,6 +36,7 @@ class CHAOSCARNIVAL_API ATurnManager : public AActor
 public:
 	ATurnManager();
 
+	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool IsActivePlayer(int32 PlayerIndex) const;
 	
 	UFUNCTION(BlueprintCallable, Category="Turn")
