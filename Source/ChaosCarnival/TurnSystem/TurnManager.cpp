@@ -279,13 +279,34 @@ void ATurnManager::EndTurn()
 	
 	ActivePlayerIndex++;
 	
-	// After the last player, go back to the first player and start a new round.
+	// After the last player, either end the game or start a new round.
 	if (ActivePlayerIndex >= PlayerCount)
 	{
+		if (RoundNumber >= MaxRounds)
+		{
+			EndGame();
+			return;
+		}
+
 		ActivePlayerIndex = 0;
 		RoundNumber++;
 	}
 	
 	PendingMovementSteps = 0;
 	StartTurn();
+}
+
+void ATurnManager::EndGame()
+{
+	CurrentPhase = ETurnPhase::GameOver;
+	PendingMovementSteps = 0;
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Game over after %d rounds."),
+		RoundNumber
+	);
+
+	OnGameOver.Broadcast();
 }

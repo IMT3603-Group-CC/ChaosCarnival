@@ -10,6 +10,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 	PlayerIndex
 );
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGameOver);
+
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
 UENUM(BlueprintType)
@@ -21,7 +23,8 @@ enum class ETurnPhase : uint8
 	ReadyForSlot,     // The active player is ready for the slot machine to roll
 	WaitingForSlotResult, // Waiting for the movement slot machine to return how many spaces to move
 	Moving,         // Waiting for the player to finish moving across the board
-	ResolvingTile   // Waiting for the landing tiles effect to finish eg give ticket or whatever.
+	ResolvingTile,   // Waiting for the landing tiles effect to finish eg give ticket or whatever.
+	GameOver        // The game has ended, no more turns can be taken
 };
 
 
@@ -58,19 +61,46 @@ public:
     
     UFUNCTION(BlueprintCallable, Category = "Turn")
     void OnTileResolved();
+	
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FGameOver OnGameOver;
+	
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
+
+	// Read-only access to the turn state, for UI and test tools.
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	ETurnPhase GetCurrentPhase() const { return CurrentPhase; }
+
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetActivePlayerIndex() const { return ActivePlayerIndex; }
+
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetRoundNumber() const { return RoundNumber; }
+
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetMaxRounds() const { return MaxRounds; }
+
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetPlayerCount() const { return PlayerCount; }
 
 protected:
 	virtual void BeginPlay() override;
 
-// Starting values
+	// Starting values
 private:
 	void StartTurn();
 	void EndTurn();
+	void EndGame();
 
+	UPROPERTY(EditAnywhere, Category = "Turn")
 	int32 PlayerCount = 2;
+
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	int32 MaxRounds = 2;
+
 	int32 ActivePlayerIndex = 0;
 	int32 RoundNumber = 1;
-	int32 MaxRounds = 3;
 	int32 PendingMovementSteps = 0;
 	
 	UPROPERTY(VisibleAnywhere, Category="Turn")
