@@ -23,6 +23,18 @@ struct FTempShopItem
 	UItemDefinition* ItemAsset = nullptr;
 };
 
+USTRUCT(BlueprintType)
+struct FTempShopItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop")
+	FString ItemName = "Unknown Item";
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop")
+	int32 Price = 0;
+};
+
 UCLASS()
 class CHAOSCARNIVAL_API AShopTile : public AActor // Remember: we will change AActor to ABoardTile after the merge
 {
