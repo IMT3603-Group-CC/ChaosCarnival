@@ -2,6 +2,8 @@
 
 
 #include "ShopTile.h"
+//#include "TicketPlayerState.h"
+#include "GameFramework/PlayerController.h"
 
 // Sets default values
 AShopTile::AShopTile()
@@ -11,3 +13,20 @@ AShopTile::AShopTile()
 
 }
 
+bool AShopTile::PurchaseItem(APlayerController* Buyer, FString ItemName, int32 ItemPrice)
+{
+    if (!Buyer) return false;
+
+    // TODO: Uncomments after merging teammate's TicketPlayerState branch!
+    /*
+    ATicketPlayerState* TicketPS = Buyer->GetPlayerState<ATicketPlayerState>();
+    if (TicketPS)
+    {
+        return TicketPS->SpendTickets(ItemPrice);
+    }
+    */
+
+    // Temporary mock success for UI testing on this branch
+    UE_LOG(LogTemp, Warning, TEXT("Simulated purchase of %s for %d tickets by %s!"), *ItemName, ItemPrice, *Buyer->GetName());
+    return true;
+}
