@@ -11,7 +11,7 @@ DerivedDataCache/
 
 # Keep platform resources, icons, and packaging configuration in Build.
 # Only generated file-order data is ignored here.
-Build/**/FileOpenOrder/
+Build/*
 
 # IDE caches and user preferences
 .vs/
