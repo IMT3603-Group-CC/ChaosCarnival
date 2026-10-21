@@ -1,19 +1,18 @@
 #pragma once
 
-
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "Components/ActorComponent.h"
 #include "slotMachineMechanic.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpinFinished, int32, MoveAmount);
 
-UCLASS()
-class CHAOSCARNIVAL_API ASlotMachineMechanic : public AActor
+UCLASS(ClassGroup=(ChaosCarnival), meta=(BlueprintSpawnableComponent))
+class CHAOSCARNIVAL_API USlotMachineMechanic : public UActorComponent
 {
 	GENERATED_BODY()
 
 public:
-	ASlotMachineMechanic();
+	USlotMachineMechanic();
 
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
 	int32 Spin();
@@ -27,4 +26,4 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category="Slot Machine", meta=(ClampMin="1"))
 	int32 MaxMove = 6;
-};6
+};
