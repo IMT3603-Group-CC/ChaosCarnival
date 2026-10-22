@@ -1,5 +1,5 @@
 ﻿#include "ChaosCarnivalGameModeBase.h"
-#include "TicketPlayerState.h"
+#include "TicketManagenent/TicketPlayerState.h"
 
 AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
 {
