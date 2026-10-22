@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Inventory/InventoryComponent.h"
+#include "GameFramework/Actor.h"
 #include "Items/ItemDefinition.h"
 #include "Net/UnrealNetwork.h"
 
@@ -19,7 +20,7 @@ void UInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 
 bool UInventoryComponent::AddItem(UItemDefinition* Item, int32 Quantity)
 {
-	if (!Item || Quantity <= 0 || !HasAuthority())
+	if (!HasAuthority() || !CanAddItem(Item, Quantity))
 	{
 		return false;
 	}
@@ -31,11 +32,6 @@ bool UInventoryComponent::AddItem(UItemDefinition* Item, int32 Quantity)
 	}
 	else
 	{
-		if (MaxSlots > 0 && Items.Num() >= MaxSlots)
-		{
-			return false;
-		}
-
 		FInventoryEntry& Entry = Items.AddDefaulted_GetRef();
 		Entry.Item = Item;
 		Entry.Quantity = Quantity;
@@ -43,6 +39,16 @@ bool UInventoryComponent::AddItem(UItemDefinition* Item, int32 Quantity)
 
 	OnInventoryChanged.Broadcast();
 	return true;
+}
+
+bool UInventoryComponent::CanAddItem(const UItemDefinition* Item, int32 Quantity) const
+{
+	if (!Item || Quantity <= 0)
+	{
+		return false;
+	}
+
+	return MaxSlots == 0 || Items.Num() < MaxSlots || FindEntryIndex(Item) != INDEX_NONE;
 }
 
 bool UInventoryComponent::RemoveItem(UItemDefinition* Item, int32 Quantity)
