@@ -18,18 +18,31 @@ bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 		&& PlayerIndex == ActivePlayerIndex;
 }
 
+void ATurnManager::SetPhase(ETurnPhase NewPhase)
+{
+	if (CurrentPhase == NewPhase)
+	{
+		return;
+	}
+
+	CurrentPhase = NewPhase;
+	OnPhaseChanged.Broadcast(NewPhase);
+}
+
 void ATurnManager::StartTurn() 
 {
 	// Set the current phase to item choice
-	CurrentPhase = ETurnPhase::ItemChoice;
+	SetPhase(ETurnPhase::ItemChoice);
 
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Round %d: Player %d starts. Waiting for item choice."),
+		TEXT("Round %d: Player %d starting. Waiting for item choice."),
 		RoundNumber,
 		ActivePlayerIndex + 1
 	);
+
+	OnTurnStarted.Broadcast(ActivePlayerIndex, RoundNumber);
 }
 
 bool ATurnManager::UseItem(int32 PlayerIndex)
@@ -60,7 +73,7 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 	}
 
 	// Update the current phase to using item
-	CurrentPhase = ETurnPhase::UsingItem;
+	SetPhase(ETurnPhase::UsingItem);
 
 	UE_LOG(
 		LogTemp,
@@ -87,7 +100,7 @@ void ATurnManager::OnItemUseFinished()
 	}
 
 	// Update the current phase to waiting for slot result
-	CurrentPhase = ETurnPhase::ReadyForSlot;
+	SetPhase(ETurnPhase::ReadyForSlot);
 
 	UE_LOG(
 		LogTemp,
@@ -125,7 +138,7 @@ bool ATurnManager::SkipItem(int32 PlayerIndex)
 	}
 
 	// Update the current phase to waiting for slot result
-	CurrentPhase = ETurnPhase::ReadyForSlot;
+	SetPhase(ETurnPhase::ReadyForSlot);
 
 	UE_LOG(
 		LogTemp,
@@ -164,7 +177,7 @@ bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 		return false;
 	}
 	
-	CurrentPhase = ETurnPhase::WaitingForSlotResult;
+	SetPhase(ETurnPhase::WaitingForSlotResult);
 	
 	UE_LOG(
 		LogTemp,
@@ -210,7 +223,7 @@ void ATurnManager::OnSlotResult(int32 Steps)
 
 	PendingMovementSteps = Steps;
 	// Update the current phase to moving
-	CurrentPhase = ETurnPhase::Moving;
+	SetPhase(ETurnPhase::Moving);
 
 	UE_LOG(
 		LogTemp,
@@ -220,8 +233,9 @@ void ATurnManager::OnSlotResult(int32 Steps)
 		Steps
 	);
 	
-	//TODO Move the player for real, and check for landing tile effects. 
-	// For now just simulate the movement finishing immediately.
+	// Tell the movement system to move the player.
+	// It calls OnMovementFinished() when the player has finished moving.
+	OnMoveRequested.Broadcast(ActivePlayerIndex, Steps);
 }
 
 void ATurnManager::OnMovementFinished()
@@ -239,7 +253,7 @@ void ATurnManager::OnMovementFinished()
 	}
 	
 	// Update the current phase to resolving tile effect
-	CurrentPhase = ETurnPhase::ResolvingTile;
+	SetPhase(ETurnPhase::ResolvingTile);
 	
 	UE_LOG(
 		LogTemp,
@@ -298,7 +312,7 @@ void ATurnManager::EndTurn()
 
 void ATurnManager::EndGame()
 {
-	CurrentPhase = ETurnPhase::GameOver;
+	SetPhase(ETurnPhase::GameOver);
 	PendingMovementSteps = 0;
 
 	UE_LOG(

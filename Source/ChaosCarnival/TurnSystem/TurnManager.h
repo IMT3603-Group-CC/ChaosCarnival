@@ -27,6 +27,32 @@ enum class ETurnPhase : uint8
 	GameOver        // The game has ended, no more turns can be taken
 };
 
+// Sent when a new turn starts. PlayerIndex is 0-based (0 = Player 1).
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+	FTurnStarted,
+	int32,
+	PlayerIndex,
+	int32,
+	RoundNumber
+);
+
+// Sent every time the turn phase changes.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FPhaseChanged,
+	ETurnPhase,
+	NewPhase
+);
+
+// Sent when the active player should move. The movement system listens for this
+// and calls OnMovementFinished() when the player has finished moving.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+	FMoveRequested,
+	int32,
+	PlayerIndex,
+	int32,
+	Steps
+);
+
 
 UCLASS()
 class CHAOSCARNIVAL_API ATurnManager : public AActor
@@ -65,6 +91,15 @@ public:
 	
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
 	FGameOver OnGameOver;
+
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FTurnStarted OnTurnStarted;
+
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FPhaseChanged OnPhaseChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FMoveRequested OnMoveRequested;
 	
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
@@ -93,6 +128,7 @@ private:
 	void StartTurn();
 	void EndTurn();
 	void EndGame();
+	void SetPhase(ETurnPhase NewPhase);
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	int32 PlayerCount = 2;
