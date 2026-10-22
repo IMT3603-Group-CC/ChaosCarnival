@@ -41,6 +41,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	bool AddItem(UItemDefinition* Item, int32 Quantity = 1);
 
+	/** Returns true if AddItem would succeed. Check this before charging for an item, e.g. in the shop. */
+	UFUNCTION(BlueprintPure, Category = "Inventory")
+	bool CanAddItem(const UItemDefinition* Item, int32 Quantity = 1) const;
+
 	/** Removes Quantity of Item. Returns false (and removes nothing) if there are not enough. */
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	bool RemoveItem(UItemDefinition* Item, int32 Quantity = 1);
