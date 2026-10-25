@@ -1,4 +1,4 @@
-﻿#include "ChaosCarnivalGameModeBase.h"
+#include "ChaosCarnivalGameModeBase.h"
 #include "PlayerResources/TicketPlayerState.h"
 
 AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
