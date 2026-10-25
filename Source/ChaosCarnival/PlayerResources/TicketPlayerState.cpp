@@ -15,7 +15,7 @@ ATicketPlayerState::ATicketPlayerState()
  * @brief Registers properties for network replication.
  * 
  * Configures which properties should be replicated from the server to all clients.
- * The Tickets property is replicated and triggers OnRep_Tickets when changed on clients.
+ * Ticket and Card property is replicated and triggers OnRep_Tickets when changed on clients.
  * 
  * @param OutLifetimeProps Output array of replicated properties to register.
  */
@@ -23,6 +23,7 @@ void ATicketPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATicketPlayerState, Tickets);
+	DOREPLIFETIME(ATicketPlayerState, JokerCards); 
 }
 
 /**
@@ -90,4 +91,74 @@ bool ATicketPlayerState::SpendTickets(int32 Amount)
 void ATicketPlayerState::OnRep_Tickets(int32 OldTickets)
 {
 	OnTicketsChanged.Broadcast(Tickets, Tickets - OldTickets); // client-side listeners
+}
+
+/**
+ * @brief Awards Joker Cards to the player (server only).
+ * @param Amount Cards to add. Must be positive. Capped at MAX_int32.
+ */
+void ATicketPlayerState::AddJokerCards(int32 Amount)
+{
+	if (!HasAuthority() || Amount <= 0) return;
+
+	const int32 Old = JokerCards;
+	JokerCards = (int32)FMath::Min<int64>((int64)JokerCards + Amount, MAX_int32);
+	if (JokerCards != Old)
+	{
+		OnJokerCardsChanged.Broadcast(JokerCards, JokerCards - Old);
+	}
+}
+
+/**
+ * @brief Removes Joker Cards from the player (server only).
+ * @param Amount Cards to remove. Must be positive.
+ * @return true if removed; false if not server, invalid amount, or too few cards.
+ */
+bool ATicketPlayerState::RemoveJokerCards(int32 Amount)
+{
+	if (!HasAuthority() || Amount <= 0 || JokerCards < Amount) return false;
+
+	const int32 Old = JokerCards;
+	JokerCards -= Amount;
+	OnJokerCardsChanged.Broadcast(JokerCards, JokerCards - Old);
+	return true;
+}
+
+/**
+ * @brief Moves Joker Cards from this player to another (server only).
+ * @param Receiver Player receiving the cards. Must be valid and not this player.
+ * @param Amount Cards to transfer. Must be positive.
+ * @return true if transferred; false otherwise.
+ */
+bool ATicketPlayerState::TransferJokerCards(ATicketPlayerState* Receiver, int32 Amount)
+{
+	if (!HasAuthority() || !IsValid(Receiver) || Receiver == this) return false;
+
+	if (!RemoveJokerCards(Amount)) return false;
+	Receiver->AddJokerCards(Amount);
+	return true;
+}
+
+/**
+ * @brief Called on clients when JokerCards replicates from the server.
+ * @param OldJokerCards Previous Joker Card count.
+ */
+void ATicketPlayerState::OnRep_JokerCards(int32 OldJokerCards)
+{
+	OnJokerCardsChanged.Broadcast(JokerCards, JokerCards - OldJokerCards);
+}
+
+/**
+ * @brief Copies Tickets and Joker Cards to the new PlayerState during seamless travel.
+ * @param PlayerState The new PlayerState in the next level.
+ */
+void ATicketPlayerState::CopyProperties(APlayerState* PlayerState)
+{
+	Super::CopyProperties(PlayerState);
+
+	if (ATicketPlayerState* NewPS = Cast<ATicketPlayerState>(PlayerState))
+	{
+		NewPS->Tickets = Tickets;
+		NewPS->JokerCards = JokerCards;
+	}
 }
