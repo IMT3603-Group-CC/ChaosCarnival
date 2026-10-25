@@ -12,6 +12,13 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnTicketsChanged, int32, NewTickets, int32, Delta);
 
 /**
+ * @brief Delegate fired when a player's Joker Card count changes.
+ * @param NewJokerCards Current Joker Card count after change
+ * @param Delta Amount changed (positive for gain, negative for loss)
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJokerCardsChanged, int32, NewJokerCards, int32, Delta);
+
+/**
  * @brief Manages player ticket balance with network replication.
  * 
  * Handles earning and spending tickets across multiplayer sessions.
@@ -65,7 +72,52 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	
+	/**
+ * @brief Gets the current Joker Card count.
+ * @return Number of Joker Cards owned
+ */
+	UFUNCTION(BlueprintPure, Category="Joker Cards")
+	int32 GetJokerCards() const { return JokerCards; }
+
+	/**
+	 * @brief Awards Joker Cards to the player (server only).
+	 * @param Amount Cards to add (must be positive)
+	 */
+	UFUNCTION(BlueprintCallable, Category="Joker Cards")
+	void AddJokerCards(int32 Amount = 1);
+
+	/**
+	 * @brief Removes Joker Cards from the player (server only).
+	 * @param Amount Cards to remove (must be positive)
+	 * @return true if successful; false if the player owns too few cards or not server
+	 */
+	UFUNCTION(BlueprintCallable, Category="Joker Cards")
+	bool RemoveJokerCards(int32 Amount = 1);
+
+	/**
+	 * @brief Moves Joker Cards from this player to another (server only).
+	 * @param Receiver Player receiving the cards (must be a different player)
+	 * @param Amount Cards to transfer (must be positive)
+	 * @return true if successful; false if invalid receiver, too few cards, or not server
+	 */
+	UFUNCTION(BlueprintCallable, Category="Joker Cards")
+	bool TransferJokerCards(ATicketPlayerState* Receiver, int32 Amount = 1);
+
+	/**
+	 * @brief Fired when the Joker Card count changes.
+	 * Bind to this for HUD updates.
+	 */
+	UPROPERTY(BlueprintAssignable, Category="Joker Cards")
+	FOnJokerCardsChanged OnJokerCardsChanged;
+
 protected:
+	/**
+     * @brief Copies Tickets and Joker Cards to the new PlayerState during seamless travel.
+     * @param PlayerState The new PlayerState created in the next level
+     */
+    virtual void CopyProperties(APlayerState* PlayerState) override;
+	
 	/** @brief Current ticket balance (replicated to clients) */
 	UPROPERTY(ReplicatedUsing=OnRep_Tickets, VisibleAnywhere, BlueprintReadOnly, Category="Tickets")
 	int32 Tickets = 0;
@@ -76,4 +128,15 @@ protected:
 	 */
 	UFUNCTION()
 	void OnRep_Tickets(int32 OldTickets);
+	
+	/** @brief Current Joker Card count (replicated to clients) */
+	UPROPERTY(ReplicatedUsing=OnRep_JokerCards, VisibleAnywhere, BlueprintReadOnly, Category="Joker Cards")
+	int32 JokerCards = 0;
+
+	/**
+	 * @brief Called on clients when JokerCards replicates from server.
+	 * @param OldJokerCards Previous Joker Card count
+	 */
+	UFUNCTION()
+	void OnRep_JokerCards(int32 OldJokerCards);
 };
