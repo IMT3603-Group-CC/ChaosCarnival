@@ -4,6 +4,8 @@
 #include "Components/ActorComponent.h"
 #include "ShopTransactionComponent.generated.h"
 
+class UItemDefinition;
+
 UCLASS(ClassGroup = (Shop), meta = (BlueprintSpawnableComponent))
 class CHAOSCARNIVAL_API UShopTransactionComponent : public UActorComponent
 {
@@ -13,6 +15,6 @@ public:
 	UShopTransactionComponent();
 
 
-	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Shop Transaction")
-	void Server_AttemptPurchase(const FString& ItemName, int32 ItemPrice);
+	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Shop")
+	void Server_AttemptPurchase(UItemDefinition* Item, int32 Price);
 };
