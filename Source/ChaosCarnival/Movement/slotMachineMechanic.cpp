@@ -5,6 +5,7 @@
 #include "Algo/Sort.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SBoxPanel.h"
@@ -95,6 +96,13 @@ bool USlotMachineMechanic::Spin()
 		return false;
 	}
 
+	// A component without reels has nothing to show, so it must not roll or open a prompt.
+	if (Reels.Num() == 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: Spin ignored, this slot machine has no reels."), *GetNameSafe(GetOwner()));
+		return false;
+	}
+
 	// Only indices that actually have a symbol can land on the payline.
 	TArray<int32> Candidates;
 	const int32 NumSlots = FMath::Min(FMath::Max(1, SymbolsPerReel), ReelSymbols.Num());
@@ -111,8 +119,8 @@ bool USlotMachineMechanic::Spin()
 		return false;
 	}
 
-	// One symbol per reel. Without reels we still roll four so the logic can be tested.
-	const int32 NumResults = Reels.Num() > 0 ? Reels.Num() : 4;
+	// One symbol per reel.
+	const int32 NumResults = Reels.Num();
 	RolledSlots.SetNum(NumResults);
 	RolledSymbols.SetNum(NumResults);
 	for (int32 i = 0; i < NumResults; ++i)
@@ -122,12 +130,6 @@ bool USlotMachineMechanic::Spin()
 	}
 
 	OnSpinStarted.Broadcast();
-
-	if (Reels.Num() == 0)
-	{
-		FinishSpin(); // nothing to animate, report straight away
-		return true;
-	}
 
 	bIsSpinning = true;
 	Elapsed = 0.f;
@@ -272,12 +274,25 @@ void USlotMachineMechanic::FinishSpin()
 
 	if (bShowChoicePrompt && bAwaitingChoice) // a listener may already have chosen
 	{
-		ShowChoicePrompt();
+		// Give the player a moment to see where the reels stopped.
+		if (ChoicePromptDelay > 0.f && GetWorld())
+		{
+			GetWorld()->GetTimerManager().SetTimer(ChoicePromptTimer, this, &USlotMachineMechanic::ShowChoicePrompt, ChoicePromptDelay, false);
+		}
+		else
+		{
+			ShowChoicePrompt();
+		}
 	}
 }
 
 void USlotMachineMechanic::ShowChoicePrompt()
 {
+	if (!bAwaitingChoice)
+	{
+		return; // already chosen while waiting for the delay
+	}
+
 	UWorld* World = GetWorld();
 	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
 	if (!Viewport)
@@ -360,6 +375,11 @@ void USlotMachineMechanic::ShowChoicePrompt()
 
 void USlotMachineMechanic::HideChoicePrompt()
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ChoicePromptTimer);
+	}
+
 	if (!ChoicePrompt.IsValid())
 	{
 		return;

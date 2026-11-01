@@ -100,6 +100,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Slot Machine")
 	bool bShowChoicePrompt = true;
 
+	/** Seconds to wait after the last reel stops before the choice prompt appears. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine", meta=(ClampMin="0"))
+	float ChoicePromptDelay = 2.f;
+
 	/** Components with this tag are picked up as reels automatically (sorted by name). */
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels")
 	FName ReelTag = TEXT("Reel");
@@ -151,6 +155,7 @@ private:
 	TArray<ESlotSymbol> RolledSymbols;  // per reel: symbol at that index
 
 	TSharedPtr<SWidget> ChoicePrompt;
+	FTimerHandle ChoicePromptTimer;
 	bool bPrevShowMouseCursor = false;
 
 	void ApplyReelRotation(int32 Index);
