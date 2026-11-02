@@ -1,14 +1,18 @@
 ﻿#include "TicketPlayerState.h"
 #include "Net/UnrealNetwork.h"
+#include "Health/HealthComponent.h"
 
 /**
  * @brief Constructor for ATicketPlayerState.
- * 
- * Initializes a new player state instance with zero tickets at the start of a match.
+ *
+ * Every player starts a match with 0 Tickets and 0 Joker Cards,
+ * and gets a HealthComponent for health and damage.
  */
 ATicketPlayerState::ATicketPlayerState()
 {
+	JokerCards = 0; // every player starts a match with 0
 	Tickets = 0; // every player starts a match with 0
+	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
 }
 
 /**
@@ -27,18 +31,8 @@ void ATicketPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 }
 
 /**
- * @brief Attempts to spend tickets from the player's balance.
- * 
- * Server-only method that deducts the specified number of tickets from the player's total.
- * Only succeeds if the player has sufficient tickets available.
- * Broadcasts ticket change notification on successful spend.
- * 
- * @param Amount The number of tickets to spend. Must be positive.
- * @return true if the spend was successful; false if the player lacks authority, the amount is invalid, 
- *         or the player has insufficient tickets.
- * 
- * @note This method requires server authority (HasAuthority() must return true).
- * @note Triggers OnTicketsChanged delegate only on successful transaction.
+ * @brief Adds tickets to the player's balance (server only).
+ * @param Amount Tickets to add. Must be positive. Capped at MAX_int32.
  */
 void ATicketPlayerState::AddTickets(int32 Amount)
 {
@@ -149,7 +143,7 @@ void ATicketPlayerState::OnRep_JokerCards(int32 OldJokerCards)
 }
 
 /**
- * @brief Copies Tickets and Joker Cards to the new PlayerState during seamless travel.
+ * @brief Copies Tickets, Joker Cards and Health to the new PlayerState during seamless travel.
  * @param PlayerState The new PlayerState in the next level.
  */
 void ATicketPlayerState::CopyProperties(APlayerState* PlayerState)
@@ -160,5 +154,10 @@ void ATicketPlayerState::CopyProperties(APlayerState* PlayerState)
 	{
 		NewPS->Tickets = Tickets;
 		NewPS->JokerCards = JokerCards;
+
+		if (HealthComponent && NewPS->HealthComponent)
+		{
+			NewPS->HealthComponent->CopyFrom(*HealthComponent);
+		}
 	}
 }

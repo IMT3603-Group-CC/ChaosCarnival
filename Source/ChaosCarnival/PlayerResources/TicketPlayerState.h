@@ -18,6 +18,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnTicketsChanged, int32, NewTicket
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJokerCardsChanged, int32, NewJokerCards, int32, Delta);
 
+class UHealthComponent;
+
 /**
  * @brief Manages player ticket balance with network replication.
  * 
@@ -30,6 +32,11 @@ class CHAOSCARNIVAL_API ATicketPlayerState : public APlayerState
 	GENERATED_BODY()
 
 public:
+	
+	/** @brief Gets this player's health component. */
+	UFUNCTION(BlueprintPure, Category="Health")
+	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
+	
 	/** @brief Constructor - initializes tickets to 0 */
 	ATicketPlayerState();
 
@@ -74,9 +81,9 @@ public:
 
 	
 	/**
- * @brief Gets the current Joker Card count.
- * @return Number of Joker Cards owned
- */
+	 * @brief Gets the current Joker Card count.
+	 * @return Number of Joker Cards owned
+	 */
 	UFUNCTION(BlueprintPure, Category="Joker Cards")
 	int32 GetJokerCards() const { return JokerCards; }
 
@@ -112,6 +119,11 @@ public:
 	FOnJokerCardsChanged OnJokerCardsChanged;
 
 protected:
+	
+	/** @brief The player's health. Lives on the PlayerState so it survives respawns. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Health")
+	TObjectPtr<UHealthComponent> HealthComponent;
+	
 	/**
      * @brief Copies Tickets and Joker Cards to the new PlayerState during seamless travel.
      * @param PlayerState The new PlayerState created in the next level
