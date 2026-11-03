@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "DamageInfo.h"
 #include "HealthComponent.generated.h"
 
 /**
@@ -12,6 +13,14 @@
  * @param Delta Amount changed (negative for damage, positive for healing)
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnHealthChanged, int32, NewHealth, int32, MaxHealth, int32, Delta);
+
+/**
+ * @brief Delegate fired on the server when damage is applied.
+ *
+ * @param DamageInfo Information about the hit (amount actually applied, source, causer)
+ * @param NewHealth Health after the hit
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDamaged, const FDamageInfo&, DamageInfo, int32, NewHealth);
 
 /**
  * @brief Delegate fired when health reaches zero.
@@ -52,12 +61,15 @@ public:
 
     /**
      * @brief Common entry point for all damage: weapons, traps, events and players (server only).
-     * @param Amount Damage to apply (must be positive)
-     * @param DamageCauser Actor that caused the damage (optional)
+     * @param DamageInfo The hit, including amount and optional source information
      * @return Damage actually applied
      */
     UFUNCTION(BlueprintCallable, Category="Health")
-    int32 ApplyDamage(int32 Amount, AActor* DamageCauser = nullptr);
+    int32 ApplyDamage(const FDamageInfo& DamageInfo);
+
+    /** @brief Gets information about the most recent hit, for example what killed the player. */
+    UFUNCTION(BlueprintPure, Category="Health")
+    const FDamageInfo& GetLastDamageInfo() const { return LastDamageInfo; }
 
     /**
      * @brief Restores health, capped at MaxHealth (server only). Does nothing if dead.
@@ -73,6 +85,10 @@ public:
     /** @brief Fired when health changes. Bind to this for HUD updates. */
     UPROPERTY(BlueprintAssignable, Category="Health")
     FOnHealthChanged OnHealthChanged;
+
+    /** @brief Fired on the server whenever damage is applied, with information about the hit. */
+    UPROPERTY(BlueprintAssignable, Category="Health")
+    FOnDamaged OnDamaged;
 
     /** @brief Fired when health reaches zero. The GameMode and turn system can bind to this. */
     UPROPERTY(BlueprintAssignable, Category="Health")
@@ -95,6 +111,10 @@ protected:
     /** @brief Whether health has reached zero (replicated). */
     UPROPERTY(ReplicatedUsing=OnRep_IsDead, VisibleAnywhere, BlueprintReadOnly, Category="Health")
     bool bIsDead = false;
+
+    /** @brief The most recent hit (replicated, so clients can show what caused it). */
+    UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category="Health")
+    FDamageInfo LastDamageInfo;
 
     /** @brief Called on clients when Health replicates. */
     UFUNCTION()

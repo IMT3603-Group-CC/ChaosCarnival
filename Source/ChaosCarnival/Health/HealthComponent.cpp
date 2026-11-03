@@ -2,6 +2,9 @@
 #include "Net/UnrealNetwork.h"
 #include "Settings/ChaosCarnivalSettings.h"
 
+/**
+ * @brief Sets up the component: no ticking, replicated, and initialized on spawn.
+ */
 UHealthComponent::UHealthComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -24,27 +27,43 @@ void UHealthComponent::InitializeComponent()
 	}
 }
 
+
+/**
+ * @brief Registers which properties replicate from the server to clients.
+ *
+ * Health, MaxHealth, bIsDead and LastDamageInfo are sent to all clients,
+ * so UI can show each player's health and what caused their last hit.
+ *
+ * @param OutLifetimeProps Output array of replicated properties.
+ */
 void UHealthComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UHealthComponent, Health);
 	DOREPLIFETIME(UHealthComponent, MaxHealth);
 	DOREPLIFETIME(UHealthComponent, bIsDead);
+	DOREPLIFETIME(UHealthComponent, LastDamageInfo);
 }
 
 /**
- * @brief Reduces health (server only). Triggers death at zero.
- * @param Amount Damage to apply. Must be positive.
- * @param DamageCauser Actor that caused the damage (optional, for future use such as kill credit).
+ * @brief Reduces health and records where the damage came from (server only).
+ * Triggers death at zero.
+ * @param DamageInfo The hit. Amount must be positive; the rest is optional.
  * @return Damage actually applied.
  */
-int32 UHealthComponent::ApplyDamage(int32 Amount, AActor* DamageCauser)
+int32 UHealthComponent::ApplyDamage(const FDamageInfo& DamageInfo)
 {
-	if (!IsServer() || Amount <= 0 || bIsDead) return 0;
+	if (!IsServer() || DamageInfo.Amount <= 0 || bIsDead) return 0;
 
 	const int32 Old = Health;
-	Health = FMath::Max(0, Health - Amount);
+	Health = FMath::Max(0, Health - DamageInfo.Amount);
+	const int32 Applied = Old - Health;
+
+	LastDamageInfo = DamageInfo;
+	LastDamageInfo.Amount = Applied; // store what was actually applied
+
 	OnHealthChanged.Broadcast(Health, MaxHealth, Health - Old);
+	OnDamaged.Broadcast(LastDamageInfo, Health);
 
 	if (Health == 0)
 	{
@@ -52,7 +71,7 @@ int32 UHealthComponent::ApplyDamage(int32 Amount, AActor* DamageCauser)
 	}
 
 	GetOwner()->ForceNetUpdate(); // send the change to clients right away
-	return Old - Health;
+	return Applied;
 }
 
 /**
