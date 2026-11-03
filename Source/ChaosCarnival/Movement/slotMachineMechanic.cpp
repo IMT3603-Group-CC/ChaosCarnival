@@ -1,4 +1,5 @@
 #include "slotMachineMechanic.h"
+#include "SlotSymbolTypes.h"
 #include "Engine/Engine.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/MeshComponent.h"
@@ -81,6 +82,36 @@ namespace
 		}
 		return Meshes;
 	}
+
+	/**
+	 * Picks one row from Candidates, where each row counts as much as its symbol's weight
+	 * in USlotSymbolLibrary. Falls back to a uniform pick if every weight is 0.
+	 */
+	int32 PickWeightedRow(const TArray<int32>& Candidates, const TArray<ESlotSymbol>& Symbols)
+	{
+		float TotalWeight = 0.f;
+		for (int32 Candidate : Candidates)
+		{
+			TotalWeight += USlotSymbolLibrary::GetWeight(Symbols[Candidate]);
+		}
+
+		if (TotalWeight <= 0.f)
+		{
+			return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+		}
+
+		float Roll = FMath::FRandRange(0.f, TotalWeight);
+		for (int32 Candidate : Candidates)
+		{
+			const float Weight = USlotSymbolLibrary::GetWeight(Symbols[Candidate]);
+			if (Roll < Weight)
+			{
+				return Candidate;
+			}
+			Roll -= Weight;
+		}
+		return Candidates.Last(); // float rounding fallback
+	}
 }
 
 USlotMachineMechanic::USlotMachineMechanic()
@@ -92,6 +123,7 @@ USlotMachineMechanic::USlotMachineMechanic()
 
 	// The four fruit columns of T_Slots, top to bottom. Icons without a value (cherry, orange, crown,
 	// banana, diamond) are None so they scroll past but never land on the middle row. Plum counts as Grape.
+	// Which symbol lands is decided by the weights in USlotSymbolLibrary (SlotSymbolTypes.cpp).
 	using enum ESlotSymbol;
 	ReelStrips = {
 		{ { Seven, Apple, Lemon, None, Grape, Strawberry, None, Clover, None, Watermelon, None, None } },
@@ -207,7 +239,7 @@ bool USlotMachineMechanic::Spin()
 		return false;
 	}
 
-	// One symbol per reel, picked from the rows of that reel's strip that have a value.
+	// One symbol per reel, picked by weight from the rows of that reel's strip that have a value.
 	const int32 NumResults = Reels.Num();
 	TArray<int32> NewSlots;
 	TArray<ESlotSymbol> NewSymbols;
@@ -229,7 +261,7 @@ bool USlotMachineMechanic::Spin()
 			return false;
 		}
 
-		const int32 Row = Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+		const int32 Row = PickWeightedRow(Candidates, Strip->Symbols);
 		NewSlots.Add(Row);
 		NewSymbols.Add(Strip->Symbols[Row]);
 	}
