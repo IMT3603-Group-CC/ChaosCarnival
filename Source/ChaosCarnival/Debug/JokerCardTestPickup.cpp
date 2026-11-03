@@ -1,5 +1,6 @@
 ﻿#include "JokerCardTestPickup.h"
-#include "PlayerResources/TicketPlayerState.h"
+#include "PlayerState/ChaosCarnivalPlayerState.h"
+#include "PlayerResources/JokerCardComponent.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/Pawn.h"
 
@@ -32,9 +33,9 @@ void AJokerCardTestPickup::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor
 	const APawn* Pawn = Cast<APawn>(OtherActor);
 	if (!Pawn) return;
 
-	if (ATicketPlayerState* PS = Pawn->GetPlayerState<ATicketPlayerState>())
+	if (const AChaosCarnivalPlayerState* PS = Pawn->GetPlayerState<AChaosCarnivalPlayerState>())
 	{
-		PS->AddJokerCards(CardsToAward);
+		PS->GetJokerCardComponent()->AddJokerCards(CardsToAward);
 		Destroy();
 	}
 }
