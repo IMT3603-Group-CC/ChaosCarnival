@@ -1,13 +1,104 @@
 #include "slotMachineMechanic.h"
 #include "Engine/Engine.h"
 #include "Components/ChildActorComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/Actor.h"
 #include "Algo/Sort.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "GameFramework/PlayerController.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Text/STextBlock.h"
+
+#define LOCTEXT_NAMESPACE "SlotMachineMechanic"
+
+namespace
+{
+	/** World-space box around everything visible on a reel: the component, its children and any child actor. */
+	FBox GetReelVisualBounds(USceneComponent* Reel)
+	{
+		FBox Box(ForceInit);
+		auto AddComponent = [&Box](USceneComponent* Comp)
+		{
+			if (const UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Comp))
+			{
+				if (Prim->IsRegistered())
+				{
+					Box += Prim->Bounds.GetBox();
+				}
+			}
+		};
+
+		AddComponent(Reel);
+		TArray<USceneComponent*> Children;
+		Reel->GetChildrenComponents(true, Children);
+		for (USceneComponent* Child : Children)
+		{
+			AddComponent(Child);
+		}
+
+		if (const UChildActorComponent* ChildComp = Cast<UChildActorComponent>(Reel))
+		{
+			if (const AActor* ChildActor = ChildComp->GetChildActor())
+			{
+				Box += ChildActor->GetComponentsBoundingBox(true);
+			}
+		}
+		return Box;
+	}
+
+	/** Every mesh that draws a reel: the component, its children and any child actor's meshes. */
+	TArray<UMeshComponent*> GetReelMeshes(USceneComponent* Reel)
+	{
+		TArray<USceneComponent*> Candidates;
+		Candidates.Add(Reel);
+		Reel->GetChildrenComponents(true, Candidates);
+
+		if (const UChildActorComponent* ChildComp = Cast<UChildActorComponent>(Reel))
+		{
+			if (const AActor* ChildActor = ChildComp->GetChildActor())
+			{
+				TArray<USceneComponent*> ChildComponents;
+				ChildActor->GetComponents(ChildComponents);
+				Candidates.Append(ChildComponents);
+			}
+		}
+
+		TArray<UMeshComponent*> Meshes;
+		for (USceneComponent* Comp : Candidates)
+		{
+			if (UMeshComponent* Mesh = Cast<UMeshComponent>(Comp))
+			{
+				Meshes.AddUnique(Mesh);
+			}
+		}
+		return Meshes;
+	}
+}
 
 USlotMachineMechanic::USlotMachineMechanic()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false; // only ticks while spinning
+
+	ReelMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Casino_Free/Materials/M_SlotReel.M_SlotReel")));
+
+	// The four fruit columns of T_Slots, top to bottom. Icons without a value (cherry, orange, crown,
+	// banana, diamond) are None so they scroll past but never land on the middle row. Plum counts as Grape.
+	using enum ESlotSymbol;
+	ReelStrips = {
+		{ { Seven, Apple, Lemon, None, Grape, Strawberry, None, Clover, None, Watermelon, None, None } },
+		{ { Grape, Watermelon, None, Clover, None, None, Apple, None, None, Seven, Strawberry, Lemon } },
+		{ { Lemon, Clover, Strawberry, None, Apple, None, Grape, Seven, Watermelon, None, None, None } },
+		{ { Watermelon, Apple, None, None, Seven, Clover, None, Lemon, None, Strawberry, Grape, None } },
+	};
 }
 
 void USlotMachineMechanic::BeginPlay()
@@ -17,12 +108,23 @@ void USlotMachineMechanic::BeginPlay()
 	if (Reels.Num() == 0 && GetOwner())
 	{
 		TArray<UActorComponent*> Tagged = GetOwner()->GetComponentsByTag(USceneComponent::StaticClass(), ReelTag);
-		Algo::Sort(Tagged, [](const UActorComponent* A, const UActorComponent* B) { return A->GetName() < B->GetName(); });
 
-		TArray<USceneComponent*> Found;
+		// Order the reels left to right so they match ReelStrips.
+		const FTransform OwnerTransform = GetOwner()->GetActorTransform();
+		TArray<TPair<float, USceneComponent*>> Sorted;
 		for (UActorComponent* C : Tagged)
 		{
-			Found.Add(Cast<USceneComponent>(C));
+			USceneComponent* Reel = Cast<USceneComponent>(C);
+			const FBox Bounds = GetReelVisualBounds(Reel);
+			const FVector Center = Bounds.IsValid ? Bounds.GetCenter() : Reel->GetComponentLocation();
+			Sorted.Emplace(OwnerTransform.InverseTransformPosition(Center).X, Reel);
+		}
+		Algo::SortBy(Sorted, [](const TPair<float, USceneComponent*>& Pair) { return Pair.Key; });
+
+		TArray<USceneComponent*> Found;
+		for (const TPair<float, USceneComponent*>& Pair : Sorted)
+		{
+			Found.Add(Pair.Value);
 		}
 		SetReels(Found);
 
@@ -34,10 +136,23 @@ void USlotMachineMechanic::BeginPlay()
 	}
 }
 
+void USlotMachineMechanic::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	HideChoicePrompt();
+	Super::EndPlay(EndPlayReason);
+}
+
 void USlotMachineMechanic::SetReels(const TArray<USceneComponent*>& InReels)
 {
 	Reels.Reset();
 	ReelRuntime.Reset();
+
+	UMaterialInterface* ScrollMaterial = ReelMaterial.IsNull() ? nullptr : ReelMaterial.LoadSynchronous();
+	if (!ReelMaterial.IsNull() && !ScrollMaterial)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: reel material %s not found, reels will not scroll."),
+			*GetNameSafe(GetOwner()), *ReelMaterial.ToString());
+	}
 
 	for (USceneComponent* Reel : InReels)
 	{
@@ -46,44 +161,82 @@ void USlotMachineMechanic::SetReels(const TArray<USceneComponent*>& InReels)
 			continue;
 		}
 
-		// Static components can't move at runtime.
-		Reel->SetMobility(EComponentMobility::Movable);
-		if (UChildActorComponent* ChildComp = Cast<UChildActorComponent>(Reel))
+		// The reels stay in place; the symbols move by scrolling the texture on each reel mesh.
+		FSlotReelRuntime Runtime;
+		for (UMeshComponent* Mesh : GetReelMeshes(Reel))
 		{
-			if (AActor* Child = ChildComp->GetChildActor())
+			for (int32 Element = 0; Element < Mesh->GetNumMaterials(); ++Element)
 			{
-				if (USceneComponent* ChildRoot = Child->GetRootComponent())
+				if (UMaterialInstanceDynamic* MID = Mesh->CreateDynamicMaterialInstance(Element, ScrollMaterial))
 				{
-					ChildRoot->SetMobility(EComponentMobility::Movable);
+					Runtime.Materials.Add(MID);
 				}
 			}
 		}
+		if (Runtime.Materials.Num() == 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: reel %s has no mesh to scroll."), *GetNameSafe(GetOwner()), *Reel->GetName());
+		}
 
-		FSlotReelRuntime Runtime;
-		Runtime.BaseRotation = Reel->GetRelativeRotation().Quaternion();
 		Reels.Add(Reel);
 		ReelRuntime.Add(Runtime);
+		ApplyReelScroll(ReelRuntime.Num() - 1);
 	}
 }
 
-int32 USlotMachineMechanic::Spin()
+const FSlotReelStrip* USlotMachineMechanic::GetStrip(int32 ReelIndex) const
 {
-	if (bIsSpinning)
+	if (ReelStrips.Num() == 0)
 	{
-		return 0;
+		return nullptr;
+	}
+	return &ReelStrips[FMath::Min(ReelIndex, ReelStrips.Num() - 1)];
+}
+
+bool USlotMachineMechanic::Spin()
+{
+	if (bIsSpinning || bAwaitingChoice)
+	{
+		return false;
 	}
 
-	const int32 Lo = FMath::Min(MinMove, MaxMove);
-	const int32 Hi = FMath::Max(MinMove, MaxMove);
-	PendingResult = FMath::RandRange(Lo, Hi);
-
-	OnSpinStarted.Broadcast();
-
+	// A component without reels has nothing to show, so it must not roll or open a prompt.
 	if (Reels.Num() == 0)
 	{
-		FinishSpin(); // nothing to animate, report straight away
-		return PendingResult;
+		UE_LOG(LogTemp, Warning, TEXT("%s: Spin ignored, this slot machine has no reels."), *GetNameSafe(GetOwner()));
+		return false;
 	}
+
+	// One symbol per reel, picked from the rows of that reel's strip that have a value.
+	const int32 NumResults = Reels.Num();
+	TArray<int32> NewSlots;
+	TArray<ESlotSymbol> NewSymbols;
+	for (int32 i = 0; i < NumResults; ++i)
+	{
+		const FSlotReelStrip* Strip = GetStrip(i);
+		TArray<int32> Candidates;
+		const int32 NumRows = Strip ? FMath::Min(FMath::Max(1, SymbolsPerReel), Strip->Symbols.Num()) : 0;
+		for (int32 Row = 0; Row < NumRows; ++Row)
+		{
+			if (Strip->Symbols[Row] != ESlotSymbol::None)
+			{
+				Candidates.Add(Row);
+			}
+		}
+		if (Candidates.Num() == 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: reel %d has no symbols in ReelStrips, can't spin."), *GetNameSafe(GetOwner()), i);
+			return false;
+		}
+
+		const int32 Row = Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+		NewSlots.Add(Row);
+		NewSymbols.Add(Strip->Symbols[Row]);
+	}
+	RolledSlots = MoveTemp(NewSlots);
+	RolledSymbols = MoveTemp(NewSymbols);
+
+	OnSpinStarted.Broadcast();
 
 	bIsSpinning = true;
 	Elapsed = 0.f;
@@ -94,7 +247,33 @@ int32 USlotMachineMechanic::Spin()
 	}
 	SetComponentTickEnabled(true);
 
-	return PendingResult;
+	return true;
+}
+
+bool USlotMachineMechanic::ChooseMove(int32 ReelIndex)
+{
+	if (!bAwaitingChoice || !RolledSymbols.IsValidIndex(ReelIndex))
+	{
+		return false;
+	}
+
+	bAwaitingChoice = false;
+	HideChoicePrompt();
+
+	const int32 MoveAmount = GetSymbolValue(RolledSymbols[ReelIndex]);
+	UE_LOG(LogTemp, Log, TEXT("Slot machine move chosen: %d"), MoveAmount);
+	OnMoveChosen.Broadcast(MoveAmount);
+	return true;
+}
+
+TArray<int32> USlotMachineMechanic::GetRolledValues() const
+{
+	TArray<int32> Values;
+	for (ESlotSymbol Symbol : RolledSymbols)
+	{
+		Values.Add(GetSymbolValue(Symbol));
+	}
+	return Values;
 }
 
 void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -107,8 +286,7 @@ void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, F
 	}
 
 	Elapsed += DeltaTime;
-	const float Step = 360.f / FMath::Max(1, SymbolsPerReel);
-	const float Dir = SpinSpeed >= 0.f ? 1.f : -1.f;
+	const int32 N = FMath::Max(1, SymbolsPerReel);
 	bool bAllStopped = true;
 
 	for (int32 i = 0; i < ReelRuntime.Num(); ++i)
@@ -117,23 +295,43 @@ void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, F
 
 		if (R.State == ESlotReelState::Spinning)
 		{
-			R.Angle = FMath::Fmod(R.Angle + R.Speed * DeltaTime, 360.f);
+			R.Position = FMath::Fmod(R.Position + R.Speed * DeltaTime, static_cast<float>(N));
 
 			if (Elapsed >= SpinDuration + i * StopDelay)
 			{
-				// Next symbol boundary in the direction of travel.
-				R.TargetAngle = (Dir > 0.f)
-					? FMath::CeilToFloat(R.Angle / Step) * Step
-					: FMath::FloorToFloat(R.Angle / Step) * Step;
+				// Scrolling down by one symbol moves the row above into the middle, so the rolled row
+				// is in the middle at position (MiddleRowAtRest - row).
+				const int32 Wanted = ((MiddleRowAtRest - RolledSlots[i]) % N + N) % N;
+
+				// Downward distance from the current position to that symbol.
+				float Ahead = FMath::Fmod(Wanted - R.Position, static_cast<float>(N));
+				if (Ahead < 0.f)
+				{
+					Ahead += N;
+				}
+				if (Ahead < 2.f)
+				{
+					Ahead += N; // leave room to slow down
+				}
+				Ahead += N * ExtraLoopsWhenStopping;
+
+				R.StartPosition = R.Position;
+				R.TargetPosition = R.Position + Ahead;
+				R.SettleElapsed = 0.f;
+				// Ease-out with exponent 3 starts at 3*dist/T, so this keeps the speed continuous.
+				R.SettleDuration = 3.f * Ahead / FMath::Max(1.f, R.Speed);
 				R.State = ESlotReelState::Settling;
 			}
 		}
 		else if (R.State == ESlotReelState::Settling)
 		{
-			R.Angle += Dir * SettleSpeed * DeltaTime;
-			if ((Dir > 0.f && R.Angle >= R.TargetAngle) || (Dir < 0.f && R.Angle <= R.TargetAngle))
+			R.SettleElapsed += DeltaTime;
+			const float Alpha = FMath::Clamp(R.SettleElapsed / R.SettleDuration, 0.f, 1.f);
+			R.Position = FMath::InterpEaseOut(R.StartPosition, R.TargetPosition, Alpha, 3.f);
+
+			if (Alpha >= 1.f)
 			{
-				R.Angle = R.TargetAngle;
+				R.Position = FMath::Fmod(R.TargetPosition, static_cast<float>(N));
 				R.State = ESlotReelState::Stopped;
 			}
 		}
@@ -142,7 +340,7 @@ void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, F
 		{
 			bAllStopped = false;
 		}
-		ApplyReelRotation(i);
+		ApplyReelScroll(i);
 	}
 
 	if (bAllStopped)
@@ -151,27 +349,161 @@ void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, F
 	}
 }
 
-void USlotMachineMechanic::ApplyReelRotation(int32 Index)
+void USlotMachineMechanic::ApplyReelScroll(int32 Index)
 {
-	if (USceneComponent* Reel = Reels[Index])
+	const FSlotReelRuntime& R = ReelRuntime[Index];
+	// Moving the texture up by one symbol height shows the strip one symbol further down.
+	const float Offset = FMath::Frac(-R.Position / FMath::Max(1, SymbolsPerReel));
+	for (const TWeakObjectPtr<UMaterialInstanceDynamic>& MID : R.Materials)
 	{
-		const FSlotReelRuntime& R = ReelRuntime[Index];
-		const FQuat Spin(SpinAxis.GetSafeNormal(), FMath::DegreesToRadians(R.Angle));
-		Reel->SetRelativeRotation(R.BaseRotation * Spin);
+		if (MID.IsValid())
+		{
+			MID->SetScalarParameterValue(ScrollParameterName, Offset);
+		}
 	}
 }
 
 void USlotMachineMechanic::FinishSpin()
 {
 	bIsSpinning = false;
+	bAwaitingChoice = true;
 	SetComponentTickEnabled(false);
 
-	UE_LOG(LogTemp, Log, TEXT("Slot machine rolled: %d"), PendingResult);
+	const TArray<int32> Values = GetRolledValues();
+	const FString ValuesText = FString::JoinBy(Values, TEXT(", "), [](int32 V) { return FString::FromInt(V); });
+
+	UE_LOG(LogTemp, Log, TEXT("Slot machine rolled: %s"), *ValuesText);
 	if (GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Yellow,
-			FString::Printf(TEXT("Move %d tiles"), PendingResult));
+		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Yellow, FString::Printf(TEXT("Rolled %s"), *ValuesText));
 	}
 
-	OnSpinFinished.Broadcast(PendingResult);
+	OnSpinFinished.Broadcast(Values);
+
+	if (bShowChoicePrompt && bAwaitingChoice) // a listener may already have chosen
+	{
+		// Give the player a moment to see where the reels stopped.
+		if (ChoicePromptDelay > 0.f && GetWorld())
+		{
+			GetWorld()->GetTimerManager().SetTimer(ChoicePromptTimer, this, &USlotMachineMechanic::ShowChoicePrompt, ChoicePromptDelay, false);
+		}
+		else
+		{
+			ShowChoicePrompt();
+		}
+	}
 }
+
+void USlotMachineMechanic::ShowChoicePrompt()
+{
+	if (!bAwaitingChoice)
+	{
+		return; // already chosen while waiting for the delay
+	}
+
+	UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport)
+	{
+		return;
+	}
+	HideChoicePrompt();
+
+	// One button per reel showing the symbol and its value.
+	TWeakObjectPtr<USlotMachineMechanic> WeakThis(this);
+	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
+	for (int32 i = 0; i < RolledSymbols.Num(); ++i)
+	{
+		const ESlotSymbol Symbol = RolledSymbols[i];
+		Buttons->AddSlot()
+		.AutoWidth()
+		.Padding(8.f)
+		[
+			SNew(SButton)
+			.ContentPadding(FMargin(20.f, 12.f))
+			.OnClicked_Lambda([WeakThis, i]()
+			{
+				if (WeakThis.IsValid())
+				{
+					WeakThis->ChooseMove(i);
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock)
+				.Justification(ETextJustify::Center)
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 20))
+				.Text(FText::Format(LOCTEXT("ChoiceButton", "{0}\n{1}"),
+					UEnum::GetDisplayValueAsText(Symbol), FText::AsNumber(GetSymbolValue(Symbol))))
+			]
+		];
+	}
+
+	ChoicePrompt = SNew(SBox)
+	.HAlign(HAlign_Center)
+	.VAlign(VAlign_Center)
+	[
+		SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.8f))
+		.Padding(24.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			.Padding(0.f, 0.f, 0.f, 12.f)
+			[
+				SNew(STextBlock)
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
+				.Text(LOCTEXT("ChoiceTitle", "Choose how many tiles to move"))
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			[
+				Buttons
+			]
+		]
+	];
+
+	Viewport->AddViewportWidgetContent(ChoicePrompt.ToSharedRef(), 100);
+
+	// The player needs a cursor to click the buttons.
+	if (APlayerController* PC = World->GetFirstPlayerController())
+	{
+		bPrevShowMouseCursor = PC->ShouldShowMouseCursor();
+		PC->SetShowMouseCursor(true);
+		FInputModeGameAndUI InputMode;
+		InputMode.SetWidgetToFocus(ChoicePrompt);
+		InputMode.SetHideCursorDuringCapture(false);
+		PC->SetInputMode(InputMode);
+	}
+}
+
+void USlotMachineMechanic::HideChoicePrompt()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ChoicePromptTimer);
+	}
+
+	if (!ChoicePrompt.IsValid())
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr)
+	{
+		Viewport->RemoveViewportWidgetContent(ChoicePrompt.ToSharedRef());
+	}
+	if (APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr)
+	{
+		PC->SetShowMouseCursor(bPrevShowMouseCursor);
+		PC->SetInputMode(FInputModeGameOnly());
+	}
+	ChoicePrompt.Reset();
+}
+
+#undef LOCTEXT_NAMESPACE

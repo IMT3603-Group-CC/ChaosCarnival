@@ -1,7 +1,7 @@
 #include "ChaosCarnivalGameModeBase.h"
-#include "PlayerResources/TicketPlayerState.h"
+#include "PlayerState/ChaosCarnivalPlayerState.h"
 
 AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
 {
-	PlayerStateClass = ATicketPlayerState::StaticClass();
+	PlayerStateClass = AChaosCarnivalPlayerState::StaticClass();
 }

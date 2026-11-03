@@ -4,18 +4,52 @@
 #include "Components/ActorComponent.h"
 #include "slotMachineMechanic.generated.h"
 
+class SWidget;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+
+/** Symbols on the reels. The enum value is how many tiles the symbol is worth. */
+UENUM(BlueprintType)
+enum class ESlotSymbol : uint8
+{
+	None = 0 UMETA(ToolTip="Blank or non-scoring icon; never lands on the middle row"),
+	Apple = 1,
+	Lemon = 2,
+	Strawberry = 3,
+	Grape = 4,
+	Watermelon = 5,
+	Clover = 6,
+	Seven = 7
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSpinStarted);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpinFinished, int32, MoveAmount);
+/** Fires when the reels stop. Values[i] is the value of the symbol reel i landed on. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpinFinished, const TArray<int32>&, Values);
+/** Fires when the player has picked which of the rolled values to move. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMoveChosen, int32, MoveAmount);
+
+/** The symbols on one reel strip, from the top of the texture column to the bottom. */
+USTRUCT(BlueprintType)
+struct FSlotReelStrip
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Slot Machine")
+	TArray<ESlotSymbol> Symbols;
+};
 
 /** Runtime state for one reel (not exposed to Blueprint). */
 enum class ESlotReelState : uint8 { Stopped, Spinning, Settling };
 
 struct FSlotReelRuntime
 {
-	FQuat BaseRotation = FQuat::Identity; // relative rotation the reel had before any spinning
-	float Angle = 0.f;                    // current spin angle in degrees around SpinAxis
-	float Speed = 0.f;                    // degrees per second while spinning
-	float TargetAngle = 0.f;              // where the reel settles (a symbol boundary)
+	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Materials; // scrolling materials on the reel's meshes
+	float Position = 0.f;                 // how many symbols the strip has scrolled down (0..SymbolsPerReel)
+	float Speed = 0.f;                    // symbols per second while spinning
+	float TargetPosition = 0.f;           // where the reel settles (unwrapped, lands on the rolled symbol)
+	float StartPosition = 0.f;            // position when settling began
+	float SettleElapsed = 0.f;            // seconds spent settling
+	float SettleDuration = 0.f;           // total seconds the settle takes
 	ESlotReelState State = ESlotReelState::Stopped;
 };
 
@@ -27,10 +61,15 @@ class CHAOSCARNIVAL_API USlotMachineMechanic : public UActorComponent
 public:
 	USlotMachineMechanic();
 
-	/** Starts the reels. Returns the rolled result right away; OnSpinFinished fires when the last reel stops.
-	 *  Returns 0 (and does nothing) if a spin is already running. */
+	/** Starts the reels; each reel rolls its own symbol. OnSpinFinished fires when the last reel stops,
+	 *  then the player chooses a value with ChooseMove. Returns false if a spin or choice is still pending. */
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
-	int32 Spin();
+	bool Spin();
+
+	/** Picks the value rolled on the given reel (0-based) as the move amount and fires OnMoveChosen.
+	 *  Returns false if there is no choice pending or the index is invalid. */
+	UFUNCTION(BlueprintCallable, Category="Slot Machine")
+	bool ChooseMove(int32 ReelIndex);
 
 	/** Manually choose which components are reels (in stop order). If never called, components tagged "Reel" are used. */
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
@@ -39,38 +78,67 @@ public:
 	UFUNCTION(BlueprintPure, Category="Slot Machine")
 	bool IsSpinning() const { return bIsSpinning; }
 
+	/** True after the reels stopped and before the player picked a value. */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	bool IsAwaitingChoice() const { return bAwaitingChoice; }
+
+	/** Symbols from the last spin, one per reel. */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	const TArray<ESlotSymbol>& GetRolledSymbols() const { return RolledSymbols; }
+
+	/** Values from the last spin, one per reel. */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	TArray<int32> GetRolledValues() const;
+
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	static int32 GetSymbolValue(ESlotSymbol Symbol) { return static_cast<int32>(Symbol); }
+
 	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
 	FOnSpinStarted OnSpinStarted;
 
 	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
 	FOnSpinFinished OnSpinFinished;
 
+	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
+	FOnMoveChosen OnMoveChosen;
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	UPROPERTY(EditAnywhere, Category="Slot Machine", meta=(ClampMin="1"))
-	int32 MinMove = 1;
+	/** Show the built-in on-screen prompt for choosing a value. Turn off to drive ChooseMove from your own UI. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine")
+	bool bShowChoicePrompt = true;
 
-	UPROPERTY(EditAnywhere, Category="Slot Machine", meta=(ClampMin="1"))
-	int32 MaxMove = 6;
+	/** Seconds to wait after the last reel stops before the choice prompt appears. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine", meta=(ClampMin="0"))
+	float ChoicePromptDelay = 2.f;
 
-	/** Components with this tag are picked up as reels automatically (sorted by name). */
+	/** Components with this tag are picked up as reels automatically (sorted left to right along the actor's X axis). */
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels")
 	FName ReelTag = TEXT("Reel");
 
-	/** Local axis each reel rotates around. Try (0,1,0) or (0,0,1) if the reels spin the wrong way. */
+	/** Material put on the reel meshes. Must have a scalar parameter (ScrollParameterName) that offsets the texture V.
+	 *  If empty, the meshes keep their own material and that one needs the parameter. */
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels")
-	FVector SpinAxis = FVector(1.f, 0.f, 0.f);
+	TSoftObjectPtr<UMaterialInterface> ReelMaterial;
 
-	/** How many symbols are around each reel; reels always stop with a symbol lined up. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels")
+	FName ScrollParameterName = TEXT("ScrollOffset");
+
+	/** Symbols on each reel strip, i.e. icon rows in one texture column. One symbol is 1/SymbolsPerReel of the texture height. */
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels", meta=(ClampMin="1"))
-	int32 SymbolsPerReel = 8;
+	int32 SymbolsPerReel = 12;
 
-	/** Spin speed in degrees per second (each reel gets +-15% random variation). Negative spins the other way. */
-	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels")
-	float SpinSpeed = 900.f;
+	/** Which strip row shows in the middle row of the screen before any scrolling. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels", meta=(ClampMin="0"))
+	int32 MiddleRowAtRest = 1;
+
+	/** Scroll speed in symbols per second (each reel gets +-15% random variation). */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels", meta=(ClampMin="1"))
+	float SpinSpeed = 18.f;
 
 	/** Seconds before the first reel starts stopping. */
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels", meta=(ClampMin="0"))
@@ -80,9 +148,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels", meta=(ClampMin="0"))
 	float StopDelay = 0.4f;
 
-	/** Speed (degrees per second) a reel uses to click into its final symbol. */
-	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels", meta=(ClampMin="1"))
-	float SettleSpeed = 200.f;
+	/** Extra full loops of the strip a reel makes while slowing down onto its symbol. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Reels", meta=(ClampMin="0"))
+	int32 ExtraLoopsWhenStopping = 0;
+
+	/** Per reel (left to right): the symbols on its strip, top to bottom. Entries that are missing or None never land
+	 *  on the middle row. Reels past the end of this list use the last strip. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Symbols")
+	TArray<FSlotReelStrip> ReelStrips;
 
 private:
 	UPROPERTY(Transient)
@@ -91,9 +164,18 @@ private:
 	TArray<FSlotReelRuntime> ReelRuntime;
 
 	bool bIsSpinning = false;
+	bool bAwaitingChoice = false;
 	float Elapsed = 0.f;
-	int32 PendingResult = 0;
+	TArray<int32> RolledSlots;          // per reel: strip row that lands on the middle row
+	TArray<ESlotSymbol> RolledSymbols;  // per reel: symbol at that index
 
-	void ApplyReelRotation(int32 Index);
+	TSharedPtr<SWidget> ChoicePrompt;
+	FTimerHandle ChoicePromptTimer;
+	bool bPrevShowMouseCursor = false;
+
+	const FSlotReelStrip* GetStrip(int32 ReelIndex) const;
+	void ApplyReelScroll(int32 Index);
 	void FinishSpin();
+	void ShowChoicePrompt();
+	void HideChoicePrompt();
 };
