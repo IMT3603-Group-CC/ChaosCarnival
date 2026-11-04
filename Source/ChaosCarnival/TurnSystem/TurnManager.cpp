@@ -24,7 +24,21 @@ void ATurnManager::BeginPlay()
 		}
 	}
 
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("TurnManager: %s"),
+		SlotMachine
+			? TEXT("slot machine connected, ActivateSlot spins it.")
+			: TEXT("no slot machine connected, slot results must come from OnSlotResult().")
+	);
+
 	StartTurn();
+}
+
+bool ATurnManager::HasSlotMachine() const
+{
+	return SlotMachine != nullptr;
 }
 
 bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {

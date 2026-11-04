@@ -122,6 +122,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetPlayerCount() const { return PlayerCount; }
 
+	// True when a slot machine is connected. ActivateSlot then spins it, and the value the player picks becomes the slot result.
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool HasSlotMachine() const;
+
 protected:
 	virtual void BeginPlay() override;
 
