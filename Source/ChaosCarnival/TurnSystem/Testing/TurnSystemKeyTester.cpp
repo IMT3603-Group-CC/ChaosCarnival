@@ -45,6 +45,7 @@ void ATurnSystemKeyTester::BeginPlay()
 
 	TurnManager->OnSlotRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleSlotRequested);
 	TurnManager->OnGameOver.AddDynamic(this, &ATurnSystemKeyTester::HandleGameOver);
+	TurnManager->OnMoveRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleMoveRequested);
 }
 
 void ATurnSystemKeyTester::Tick(float DeltaSeconds)
@@ -81,11 +82,19 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Three))
 	{
-		const int32 Steps = FMath::RandRange(1, 7);
-		RunAction(
-			FString::Printf(TEXT("[3] Slot result: %d steps"), Steps),
-			[&]() { TurnManager->OnSlotResult(Steps); }
-		);
+		if (TurnManager->HasSlotMachine())
+		{
+			// A fake result would skip the real slot machine and leave it waiting for a choice.
+			ShowMessage(TEXT("[3] Blocked: a slot machine is connected, click a value in its prompt instead"), FColor::Orange);
+		}
+		else
+		{
+			const int32 Steps = FMath::RandRange(1, 7);
+			RunAction(
+				FString::Printf(TEXT("[3] Slot result: %d steps"), Steps),
+				[&]() { TurnManager->OnSlotResult(Steps); }
+			);
+		}
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Four))
 	{
@@ -117,14 +126,26 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Nine))
 	{
-		RunAction(TEXT("[9] Whole turn"), [&]()
+		if (TurnManager->HasSlotMachine())
 		{
-			TurnManager->SkipItem(ActivePlayer);
-			TurnManager->ActivateSlot(ActivePlayer);
-			TurnManager->OnSlotResult(FMath::RandRange(1, 7));
-			TurnManager->OnMovementFinished();
-			TurnManager->OnTileResolved();
-		});
+			// The real slot machine gives the result. HandleMoveRequested finishes the turn after the click.
+			RunAction(TEXT("[9] Whole turn: skip item + spin"), [&]()
+			{
+				TurnManager->SkipItem(ActivePlayer);
+				bFinishTurnAfterMove = TurnManager->ActivateSlot(ActivePlayer);
+			});
+		}
+		else
+		{
+			RunAction(TEXT("[9] Whole turn"), [&]()
+			{
+				TurnManager->SkipItem(ActivePlayer);
+				TurnManager->ActivateSlot(ActivePlayer);
+				TurnManager->OnSlotResult(FMath::RandRange(1, 7));
+				TurnManager->OnMovementFinished();
+				TurnManager->OnTileResolved();
+			});
+		}
 	}
 }
 
@@ -159,10 +180,39 @@ void ATurnSystemKeyTester::RunAction(const FString& Label, TFunctionRef<void()> 
 
 void ATurnSystemKeyTester::HandleSlotRequested(int32 PlayerIndex)
 {
+	const TCHAR* Hint = TurnManager->HasSlotMachine()
+		? TEXT("click a value in the slot machine's prompt")
+		: TEXT("press 3 for a result");
+
 	ShowMessage(
-		FString::Printf(TEXT("Slot machine asked to spin for Player %d (press 3 for a result)"), PlayerIndex + 1),
+		FString::Printf(TEXT("Slot requested for Player %d (%s)"), PlayerIndex + 1, Hint),
 		FColor::Cyan
 	);
+}
+
+void ATurnSystemKeyTester::HandleMoveRequested(int32 PlayerIndex, int32 Steps)
+{
+	// Key 3 reports its own result, so only report results that came from the slot machine.
+	if (TurnManager->HasSlotMachine())
+	{
+		ShowMessage(
+			FString::Printf(
+				TEXT("Slot machine result: Player %d moves %d steps -> %s"),
+				PlayerIndex + 1,
+				Steps,
+				*PhaseName(TurnManager->GetCurrentPhase())
+			),
+			FColor::Green
+		);
+	}
+
+	if (bFinishTurnAfterMove)
+	{
+		bFinishTurnAfterMove = false;
+		TurnManager->OnMovementFinished();
+		TurnManager->OnTileResolved();
+		ShowMessage(TEXT("[9] Turn finished after the slot result"), FColor::Green);
+	}
 }
 
 void ATurnSystemKeyTester::HandleGameOver()
@@ -180,22 +230,22 @@ void ATurnSystemKeyTester::ShowStatus() const
 	const FString Status = TurnManager->GetCurrentPhase() == ETurnPhase::GameOver
 		? FString::Printf(TEXT("GAME OVER after %d rounds"), TurnManager->GetRoundNumber())
 		: FString::Printf(
-			TEXT("Round %d/%d  |  Player %d of %d  |  Phase: %s"),
+			TEXT("Round %d/%d  |  Player %d of %d  |  Phase: %s  |  Slot: %s"),
 			TurnManager->GetRoundNumber(),
 			TurnManager->GetMaxRounds(),
 			TurnManager->GetActivePlayerIndex() + 1,
 			TurnManager->GetPlayerCount(),
-			*PhaseName(TurnManager->GetCurrentPhase())
+			*PhaseName(TurnManager->GetCurrentPhase()),
+			TurnManager->HasSlotMachine() ? TEXT("machine") : TEXT("keys (3)")
 		);
 
 	// Duration 0 = show for one frame. Re-added every tick, so it stays on screen.
 	GEngine->AddOnScreenDebugMessage(StatusMessageId, 0.f, FColor::Yellow, Status);
-	GEngine->AddOnScreenDebugMessage(
-		HelpMessageId,
-		0.f,
-		FColor::Silver,
-		TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn")
-	);
+	const TCHAR* Help = TurnManager->HasSlotMachine()
+		? TEXT("Turn: 1 Skip item > 2 Spin > click a value > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Skip + spin, turn ends after the click")
+		: TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn");
+
+	GEngine->AddOnScreenDebugMessage(HelpMessageId, 0.f, FColor::Silver, Help);
 }
 
 void ATurnSystemKeyTester::ShowMessage(const FString& Message, const FColor& Color, float Seconds) const

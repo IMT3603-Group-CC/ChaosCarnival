@@ -15,6 +15,8 @@ class APlayerController;
 //   1  Skip item              (ItemChoice    -> ReadyForSlot)
 //   2  Activate slot          (ReadyForSlot  -> WaitingForSlotResult)
 //   3  Slot result, 1-7 steps (WaitingForSlotResult -> Moving)
+//      Blocked when a slot machine is connected to the TurnManager:
+//      click a value in the slot machine's prompt instead.
 //   4  Movement finished      (Moving        -> ResolvingTile)
 //   5  Tile resolved          (ResolvingTile -> next player's ItemChoice, or GameOver)
 // Item path instead of 1:
@@ -22,7 +24,8 @@ class APlayerController;
 //   7  Item use finished      (UsingItem     -> ReadyForSlot)
 // Extra:
 //   8  Wrong player tries to skip (should be rejected)
-//   9  Play a whole turn at once
+//   9  Play a whole turn at once. With a slot machine connected it skips the item and spins,
+//      and the turn finishes by itself after you click a value.
 UCLASS()
 class CHAOSCARNIVAL_API ATurnSystemKeyTester : public AActor
 {
@@ -50,6 +53,12 @@ private:
 
 	UFUNCTION()
 	void HandleGameOver();
+
+	UFUNCTION()
+	void HandleMoveRequested(int32 PlayerIndex, int32 Steps);
+
+	// Set by key 9 when a slot machine is connected: finish the turn as soon as the slot result arrives.
+	bool bFinishTurnAfterMove = false;
 
 	void HandleKeys(APlayerController* PlayerController);
 
