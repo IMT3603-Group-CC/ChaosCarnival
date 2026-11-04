@@ -6,30 +6,39 @@
 
 class USlotMachineMechanic;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
-	FSlotRequested,
-	int32,
-	PlayerIndex
-);
-
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGameOver);
-
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
+
+/**
+ * The current phase of the turn system. This is used to determine what actions are allowed.
+ */
 UENUM(BlueprintType)
 enum class ETurnPhase : uint8
 {
-	NotStarted,     // No turn has started yet
-	ItemChoice,     // The active player can use an item or skip
-	UsingItem,       // Waiting for the item to finish being used
-	ReadyForSlot,     // The active player is ready for the slot machine to roll
-	WaitingForSlotResult, // Waiting for the movement slot machine to return how many spaces to move
-	Moving,         // Waiting for the player to finish moving across the board
-	ResolvingTile,   // Waiting for the landing tiles effect to finish eg give ticket or whatever.
-	GameOver        // The game has ended, no more turns can be taken
+	// No turn has started yet
+	NotStarted,
+	// The active player can use an item or skip
+	ItemChoice,     
+	// Waiting for the item to finish being used
+	UsingItem,       
+	// The active player is ready for the slot machine to roll
+	ReadyForSlot,     
+	// Waiting for the movement slot machine to return how many spaces to move
+	WaitingForSlotResult, 
+	// Waiting for the player to finish moving across the board
+	Moving,         
+	// Waiting for the landing tiles effect to finish eg give ticket or whatever.
+	ResolvingTile,   
+	// The game has ended, no more turns can be taken
+	GameOver        
 };
 
-// Sent when a new turn starts. PlayerIndex is 0-based (0 = Player 1).
+/**
+ * Delegate fired when a new turn starts
+ * 
+ * @param PlayerIndex The index of the player whose turn it
+ * @param RoundNumber The current round number
+ */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	FTurnStarted,
 	int32,
@@ -38,15 +47,38 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	RoundNumber
 );
 
-// Sent every time the turn phase changes.
+/**
+ * Delegate fired when the turn phase changes
+ * 
+ * @param NewPhase The new phase of the turn
+ */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 	FPhaseChanged,
 	ETurnPhase,
 	NewPhase
 );
 
+/**
+ * Delegate fired when the active player activates the slot machine.
+ * 
+ * @param PlayerIndex The index of the player who activated it
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FSlotRequested,
+	int32,
+	PlayerIndex
+);
+
 // Sent when the active player should move. The movement system listens for this
 // and calls OnMovementFinished() when the player has finished moving.
+
+/**
+ * Delegate fired every time the turn phase changes
+ * Movement system listen for this and calls OnMovementFinished() when the player has finished moving.
+ * 
+ * @param PlayerIndex The index of the player who should move
+ * @param Steps The number of steps to move
+ */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	FMoveRequested,
 	int32,
@@ -55,7 +87,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	Steps
 );
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGameOver);
 
+/**
+ * Runs the turn order:
+ * whose turn it is, which phase the turn is in, and when the game ends.
+ */
 UCLASS()
 class CHAOSCARNIVAL_API ATurnManager : public AActor
 {
@@ -64,98 +101,140 @@ class CHAOSCARNIVAL_API ATurnManager : public AActor
 public:
 	ATurnManager();
 
-	UFUNCTION(BlueprintCallable, Category = "Turn")
-	bool IsActivePlayer(int32 PlayerIndex) const;
-	
+	/**
+	 * Skips using an item and moves on to the slot machine (ItemChoice -> ReadyForSlot).
+	 * 
+	 * @param PlayerIndex The player asking (must be the active player)
+	 * @return true if accepted; false if not the active player or not in ItemChoice
+	 */
 	UFUNCTION(BlueprintCallable, Category="Turn")
 	bool SkipItem(int32 PlayerIndex);
-	
+
+	/**
+	 * Starts using an item (ItemChoice -> UsingItem). Call OnItemUseFinished when the item is done.
+	 * 
+	 * @param PlayerIndex The player asking (must be the active player)
+	 * @return true if accepted; false if not the active player or not in ItemChoice
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool UseItem(int32 PlayerIndex);
 
+	/** Called when the item is done being used (UsingItem -> ReadyForSlot). */
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void OnItemUseFinished();
-	
+
+	/**
+	 * Activates the slot machine (ReadyForSlot -> WaitingForSlotResult).
+	 * Spins the connected slot machine, if there is one, and fires OnSlotRequested.
+	 * @param PlayerIndex The player asking (must be the active player)
+	 * @return true if accepted; false if not the active player, not in ReadyForSlot, or the slot machine could not spin
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool ActivateSlot(int32 PlayerIndex);
-	
-	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FSlotRequested OnSlotRequested;
-	
-	UFUNCTION(BlueprintCallable, Category = "Turn")
-    void OnSlotResult(int32 Steps);
-    
-    UFUNCTION(BlueprintCallable, Category = "Turn")
-    void OnMovementFinished();
-    
-    UFUNCTION(BlueprintCallable, Category = "Turn")
-    void OnTileResolved();
-	
-	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FGameOver OnGameOver;
 
+	/**
+	 * Takes the slot result and asks for the player to be moved (WaitingForSlotResult -> Moving).
+	 * Called automatically by a connected slot machine. Without one, call it yourself (e.g. the key tester).
+	 * @param Steps How many tiles to move (must be positive)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	void OnSlotResult(int32 Steps);
+
+	/** Called by the movement system when the player has finished moving (Moving -> ResolvingTile). */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	void OnMovementFinished();
+
+	/** Called when the landing tile's effect is done. Ends the turn. */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	void OnTileResolved();
+
+	/** Fired when a new turn starts. Bind to this for HUD updates. */
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
 	FTurnStarted OnTurnStarted;
 
+	/** Fired every time the turn phase changes. Bind to this for HUD updates. */
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
 	FPhaseChanged OnPhaseChanged;
 
+	/** Fired when the slot machine is activated. */
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FSlotRequested OnSlotRequested;
+
+	/** Fired when the active player should move. The movement system binds to this. */
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
 	FMoveRequested OnMoveRequested;
-	
-	UFUNCTION(BlueprintPure, Category = "Turn")
-	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
 
-	// Read-only access to the turn state, for UI and test tools.
-	UFUNCTION(BlueprintPure, Category = "Turn")
-	ETurnPhase GetCurrentPhase() const { return CurrentPhase; }
+	/** Fired once when the game ends. */
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FGameOver OnGameOver;
 
+	/**
+	 * True if PlayerIndex is the player whose turn it is.
+	 * 
+	 * @param PlayerIndex Player to check
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	bool IsActivePlayer(int32 PlayerIndex) const;
+
+	/** Gets the player whose turn it is. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetActivePlayerIndex() const { return ActivePlayerIndex; }
 
+	/** Gets the current phase of the turn. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	ETurnPhase GetCurrentPhase() const { return CurrentPhase; }
+
+	/** Gets the current round. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetRoundNumber() const { return RoundNumber; }
 
+	/** Gets how many rounds the game lasts. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetMaxRounds() const { return MaxRounds; }
 
+	/** Gets how many players take turns. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetPlayerCount() const { return PlayerCount; }
 
-	// True when a slot machine is connected. ActivateSlot then spins it, and the value the player picks becomes the slot result.
+	/** True once the game has ended. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
+
+	/** True if a slot machine is connected. ActivateSlot then spins it, and the value the player picks becomes the slot result. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool HasSlotMachine() const;
 
 protected:
+	/** Connects the slot machine, if SlotMachineActor is set, and starts the first turn. */
 	virtual void BeginPlay() override;
 
-	// Starting values
 private:
 	void StartTurn();
+	void SetPhase(ETurnPhase NewPhase);
 	void EndTurn();
 	void EndGame();
-	void SetPhase(ETurnPhase NewPhase);
-	
+
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
 
-	// Slot machine actor in the level. Leave empty to give slot results by hand (TurnSystemKeyTester).
 	UPROPERTY(EditAnywhere, Category = "Turn")
-	TObjectPtr<AActor> SlotMachineActor;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USlotMachineMechanic> SlotMachine;
-
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	//TODO: Make playercount editable
 	int32 PlayerCount = 2;
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
+	//TODO: Make MaxRounds editable
 	int32 MaxRounds = 2;
+
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	TObjectPtr<AActor> SlotMachineActor;
+
+	UPROPERTY(VisibleAnywhere, Category="Turn")
+	ETurnPhase CurrentPhase = ETurnPhase::NotStarted;
 
 	int32 ActivePlayerIndex = 0;
 	int32 RoundNumber = 1;
 	int32 PendingMovementSteps = 0;
-	
-	UPROPERTY(VisibleAnywhere, Category="Turn")
-	ETurnPhase CurrentPhase = ETurnPhase::NotStarted;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USlotMachineMechanic> SlotMachine;
 };
