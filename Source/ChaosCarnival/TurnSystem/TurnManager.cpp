@@ -1,12 +1,17 @@
 #include "TurnManager.h"
 #include "Movement/slotMachineMechanic.h"
 
+/**
+ * Sets up the turn manager and initializes the first turn.
+ */
 ATurnManager::ATurnManager()
 {
-	// Turn changes happen through function calls, not every frame.
 	PrimaryActorTick.bCanEverTick = false;
 }
 
+/**
+ * Connects the slot machine and starts the first turn
+ */
 void ATurnManager::BeginPlay()
 {
 	Super::BeginPlay();
@@ -36,17 +41,29 @@ void ATurnManager::BeginPlay()
 	StartTurn();
 }
 
+/**
+ * @return True if a slot machine was found on SlotMachineActor in beginPlay.
+ */
 bool ATurnManager::HasSlotMachine() const
 {
 	return SlotMachine != nullptr;
 }
 
+/**
+ * Checks if the given player is the active player.
+ * @param PlayerIndex The index of the player to check
+ * @return True if the player is the active player
+ */
 bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 	return PlayerIndex >= 0
 		&& PlayerIndex < PlayerCount
 		&& PlayerIndex == ActivePlayerIndex;
 }
 
+/**
+ * Sets the current phase of the turn.
+ * @param NewPhase The new phase to set
+ */
 void ATurnManager::SetPhase(ETurnPhase NewPhase)
 {
 	if (CurrentPhase == NewPhase)
@@ -58,6 +75,10 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 	OnPhaseChanged.Broadcast(NewPhase);
 }
 
+/**
+ * Starts a new turn for the active player, 
+ * setting the phase to item choice and notifying listeners.
+ */
 void ATurnManager::StartTurn() 
 {
 	// Set the current phase to item choice
@@ -74,6 +95,11 @@ void ATurnManager::StartTurn()
 	OnTurnStarted.Broadcast(ActivePlayerIndex, RoundNumber);
 }
 
+/**
+ * Uses an item for the specified player.
+ * @param PlayerIndex The index of the player using the item
+ * @return True if the item was used successfully
+ */
 bool ATurnManager::UseItem(int32 PlayerIndex)
 {
 	// Check if the player is active
@@ -101,6 +127,8 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 		return false;
 	}
 
+	//TODO: Actually use the item here. For now, we just wait for OnItemUseFinished to be called.
+	
 	// Update the current phase to using item
 	SetPhase(ETurnPhase::UsingItem);
 
@@ -114,6 +142,9 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 	return true;
 }
 
+/**
+ * Called when the item use is finished, transitioning to the ready-for-slot phase.
+ */
 void ATurnManager::OnItemUseFinished()
 {
 	// Check if the current phase is using item
@@ -139,6 +170,11 @@ void ATurnManager::OnItemUseFinished()
 	);
 }
 
+/**
+ * Skips the item use for the specified player.
+ * @param PlayerIndex The index of the player skipping the item use
+ * @return True if the skip was successful
+ */
 bool ATurnManager::SkipItem(int32 PlayerIndex)
 {
 	// Check if the player is active
@@ -179,6 +215,12 @@ bool ATurnManager::SkipItem(int32 PlayerIndex)
 	return true;
 }
 
+/**
+ * Activates the slot amchine for the active player
+ * 
+ * @param PlayerIndex The index of the player activating the slot machine
+ * @return True if the slot machine was activated successfully
+ */
 bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 {
 	//Check if the player is active
@@ -228,6 +270,10 @@ bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 	return true;
 }
 
+/**
+ * Called when the slot machine returns a result.
+ * @param Steps The number of steps the player will move.
+ */
 void ATurnManager::OnSlotResult(int32 Steps) 
 {
 	// Check if the current phase is waiting for slot result
@@ -256,6 +302,7 @@ void ATurnManager::OnSlotResult(int32 Steps)
 	}
 
 	PendingMovementSteps = Steps;
+	
 	// Update the current phase to moving
 	SetPhase(ETurnPhase::Moving);
 
@@ -272,11 +319,18 @@ void ATurnManager::OnSlotResult(int32 Steps)
 	OnMoveRequested.Broadcast(ActivePlayerIndex, Steps);
 }
 
+/**
+ * Handles the choice of a move amount.
+ * @param MoveAmount The number of steps the player will move.
+ */
 void ATurnManager::HandleMoveChosen(int32 MoveAmount)
 {
 	OnSlotResult(MoveAmount);
 }
 
+/**
+ * Called by the movement system when the player has finished moving.
+ */
 void ATurnManager::OnMovementFinished()
 {
 	// Check if the current phase is moving
@@ -301,9 +355,12 @@ void ATurnManager::OnMovementFinished()
 		ActivePlayerIndex + 1
 	);
 	
-	//TODO Resolve the landing tile effect for real
+	//TODO: Notify the tile system to resolve the landing tile effect. It should call OnTileResolved() when done.
 }
 
+/**
+ * Called when the landing tile's effect is done. Ends the turn.
+ */
 void ATurnManager::OnTileResolved()
 {
 	// Check if the current phase is resolving tile effect
@@ -321,6 +378,9 @@ void ATurnManager::OnTileResolved()
 	EndTurn();
 }
 
+/**
+ * Ends the current turn and starts the next one, or ends the game if the last round is over.
+ */
 void ATurnManager::EndTurn()
 {
 	UE_LOG(
@@ -349,6 +409,9 @@ void ATurnManager::EndTurn()
 	StartTurn();
 }
 
+/**
+ * Ends the game, setting the phase to GameOver and notifying listeners.
+ */
 void ATurnManager::EndGame()
 {
 	SetPhase(ETurnPhase::GameOver);
