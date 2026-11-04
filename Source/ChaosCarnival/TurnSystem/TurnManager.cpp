@@ -1,4 +1,5 @@
 #include "TurnManager.h"
+#include "Movement/slotMachineMechanic.h"
 
 ATurnManager::ATurnManager()
 {
@@ -9,6 +10,20 @@ ATurnManager::ATurnManager()
 void ATurnManager::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (SlotMachineActor)
+	{
+		SlotMachine = SlotMachineActor->FindComponentByClass<USlotMachineMechanic>();
+		if (SlotMachine)
+		{
+			SlotMachine->OnMoveChosen.AddDynamic(this, &ATurnManager::HandleMoveChosen);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("TurnManager: %s has no SlotMachineMechanic."), *SlotMachineActor->GetName());
+		}
+	}
+
 	StartTurn();
 }
 
@@ -176,18 +191,23 @@ bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 
 		return false;
 	}
-	
+
+	// Spin the real slot machine if one is connected. Without one, the result comes from OnSlotResult (e.g. the key tester).
+	if (SlotMachine && !SlotMachine->Spin())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Slot activation rejected: the slot machine could not spin."));
+		return false;
+	}
+
 	SetPhase(ETurnPhase::WaitingForSlotResult);
-	
+
 	UE_LOG(
 		LogTemp,
 		Warning,
 		TEXT("Player %d activated the slot machine. Waiting for slot result."),
 		PlayerIndex + 1
 	);
-	
-	//TODO: Send a spin request to the slot system.
-	
+
 	// Notify any listeners that the slot machine has been activated.
 	OnSlotRequested.Broadcast(PlayerIndex);
 	
@@ -236,6 +256,11 @@ void ATurnManager::OnSlotResult(int32 Steps)
 	// Tell the movement system to move the player.
 	// It calls OnMovementFinished() when the player has finished moving.
 	OnMoveRequested.Broadcast(ActivePlayerIndex, Steps);
+}
+
+void ATurnManager::HandleMoveChosen(int32 MoveAmount)
+{
+	OnSlotResult(MoveAmount);
 }
 
 void ATurnManager::OnMovementFinished()

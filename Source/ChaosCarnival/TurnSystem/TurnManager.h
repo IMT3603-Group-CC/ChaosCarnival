@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "TurnManager.generated.h"
 
+class USlotMachineMechanic;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 	FSlotRequested,
 	int32,
@@ -129,6 +131,16 @@ private:
 	void EndTurn();
 	void EndGame();
 	void SetPhase(ETurnPhase NewPhase);
+	
+	UFUNCTION()
+	void HandleMoveChosen(int32 MoveAmount);
+
+	// Slot machine actor in the level. Leave empty to give slot results by hand (TurnSystemKeyTester).
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	TObjectPtr<AActor> SlotMachineActor;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USlotMachineMechanic> SlotMachine;
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	int32 PlayerCount = 2;
