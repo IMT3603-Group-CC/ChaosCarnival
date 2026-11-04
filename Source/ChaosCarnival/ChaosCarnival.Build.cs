@@ -7,8 +7,15 @@ public class ChaosCarnival : ModuleRules
 	public ChaosCarnival(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+<<<<<<< HEAD
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "NetCore" });
+=======
+
+		PublicIncludePaths.Add(ModuleDirectory);
+
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
+>>>>>>> origin/feature/47-Implement-the-Basic-Shop-System
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 
