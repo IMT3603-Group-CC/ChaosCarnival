@@ -1,44 +1,67 @@
 #include "ShopTransactionComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemDefinition.h"
+#include "ticketManagenent/TicketPlayerState.h"
+#include "GameFramework/PlayerState.h"
+#include "GameFramework/Controller.h"
 
 UShopTransactionComponent::UShopTransactionComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+    PrimaryComponentTick.bCanEverTick = false;
 }
-
 
 void UShopTransactionComponent::Server_AttemptPurchase_Implementation(UItemDefinition* Item, int32 Price)
 {
-	// TODO (Issue #29): Check if player has enough Tickets via TicketSystem Component
+    UE_LOG(LogTemp, Warning, TEXT("SHOP DEBUG: Server_AttemptPurchase RPC reached the server!"));
 
-	// TODO (Issue #29): Deduct the tickets from the player
+    if (!Item)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: Invalid Item passed to server!"));
+        return;
+    }
 
-	// TODO (Issue #53 / #42 Merge): Get the UInventoryComponent and call AddItem()
+    AActor* OwningPlayer = GetOwner();
+    if (!OwningPlayer)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: OwningPlayer is NULL!"));
+        return;
+    }
 
-	// Sample/dummy, print a bright yellow warning to the server log to prove the network bridge works!
-	if (!Item)
-	{
-		UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: Invalid Item passed to server!"));
-		return;
-	}
+    AController* OwningController = Cast<AController>(OwningPlayer);
+    if (!OwningController)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: Owner is not a Controller!"));
+        return;
+    }
 
-	AActor* OwningPlayer = GetOwner();
-	if (OwningPlayer)
-	{
-		UInventoryComponent* Inventory = OwningPlayer->FindComponentByClass<UInventoryComponent>();
+    if (!OwningController->PlayerState)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: Controller has no PlayerState!"));
+        return;
+    }
 
-		if (Inventory)
-		{
-			// Call your teammate's AddItem function, defaulting to a quantity of 1
-			Inventory->AddItem(Item, 1);
+    ATicketPlayerState* TicketPS = Cast<ATicketPlayerState>(OwningController->PlayerState);
+    if (!TicketPS)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: PlayerState is NOT set to TicketPlayerState in BP_TestGameMode!"));
+        return;
+    }
 
-			// Read the item's FText Name for the success log
-			UE_LOG(LogTemp, Warning, TEXT("SHOP SUCCESS: [%s] purchased and sent to inventory!"), *Item->Name.ToString());
-		}
-		else
-		{
-			UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: Player has no InventoryComponent attached!"));
-		}
-	}
+    if (TicketPS->SpendTickets(Price))
+    {
+        UInventoryComponent* Inventory = OwningPlayer->FindComponentByClass<UInventoryComponent>();
+        if (Inventory)
+        {
+            Inventory->AddItem(Item, 1);
+            UE_LOG(LogTemp, Warning, TEXT("SHOP SUCCESS: [%s] purchased for %d tickets and sent to inventory!"), *Item->Name.ToString(), Price);
+        }
+        else
+        {
+            UE_LOG(LogTemp, Error, TEXT("SHOP ERROR: Player has no InventoryComponent attached!"));
+        }
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SHOP FAILURE: Insufficient tickets (Current: %d, Price: %d)."), TicketPS->GetTickets(), Price);
+    }
 }
