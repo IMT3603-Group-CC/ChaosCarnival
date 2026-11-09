@@ -8,12 +8,40 @@
 #include "GameFramework/GameStateBase.h"
 
 /**
- * @return The only player with the most Joker Cards, or nullptr on a tie or with no players.
+ * @return The player with the most Joker Cards, or nullptr on an unbroken tie or with no players.
  */
 AChaosCarnivalPlayerState* UMatchWinnerLibrary::GetJokerCardWinner(const UObject* WorldContextObject)
 {
 	const TArray<AChaosCarnivalPlayerState*> Leaders = GetPlayersWithMostJokerCards(WorldContextObject);
-	return Leaders.Num() == 1 ? Leaders[0] : nullptr;
+
+	if (Leaders.Num() == 1)
+	{
+		return Leaders[0];
+	}
+
+	if (Leaders.Num() > 1)
+	{
+		return BreakJokerCardTie(Leaders);
+	}
+
+	return nullptr;
+}
+
+/**
+ * @return True if two or more players have the same, highest number of Joker Cards.
+ */
+bool UMatchWinnerLibrary::IsJokerCardTie(const UObject* WorldContextObject)
+{
+	return GetPlayersWithMostJokerCards(WorldContextObject).Num() > 1;
+}
+
+/**
+ * Placeholder: the tie-break rule has not been decided yet (GDD 2.4), so a tie has no winner.
+ * Put the rule here once it is decided. GetJokerCardWinner and the results screen will then use it.
+ */
+AChaosCarnivalPlayerState* UMatchWinnerLibrary::BreakJokerCardTie(const TArray<AChaosCarnivalPlayerState*>& TiedPlayers)
+{
+	return nullptr;
 }
 
 /**
