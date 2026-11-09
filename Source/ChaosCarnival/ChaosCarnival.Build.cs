@@ -16,12 +16,6 @@ public class ChaosCarnival : ModuleRules
 		// Lets includes start from the module root, e.g. "PlayerResources/TicketPlayerState.h"
 		PublicIncludePaths.Add(ModuleDirectory);
 
-<<<<<<< HEAD
-=======
-		// Slate is used for the slot machine's move choice prompt
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-		
->>>>>>> origin/19-connect-reel-to-board-movement
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 
