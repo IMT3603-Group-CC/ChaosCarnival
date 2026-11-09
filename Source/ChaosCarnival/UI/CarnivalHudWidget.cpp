@@ -11,6 +11,8 @@
 #include "Player/Health/HealthComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerResources/JokerCardComponent.h"
+#include "Player/PlayerStatus/PlayerStatusComponent.h"
+
 
 /**
  * @brief Loads the HUD page and starts the refresh timer.
@@ -73,10 +75,19 @@ FString UCarnivalHudWidget::BuildHudJson() const
 
 	if (GameState)
 	{
-		// Same order on every machine: sorted by the server-assigned player ID (join order)
-		TArray<APlayerState*> SortedPlayers = GameState->PlayerArray;
-		SortedPlayers.Sort([](const APlayerState& A, const APlayerState& B)
+		// Same order on every machine: turn order first, then server-assigned player ID
+		TArray<TObjectPtr<APlayerState>> SortedPlayers = GameState->PlayerArray;
+		auto TurnIndexOf = [](const APlayerState& PlayerState) -> int32
 		{
+			const AChaosCarnivalPlayerState* CPS = Cast<const AChaosCarnivalPlayerState>(&PlayerState);
+			const UPlayerStatusComponent* Status = CPS ? CPS->GetPlayerStatusComponent() : nullptr;
+			return (Status && Status->GetTurnIndex() != INDEX_NONE) ? Status->GetTurnIndex() : MAX_int32;
+		};
+		SortedPlayers.Sort([&TurnIndexOf](const APlayerState& A, const APlayerState& B)
+		{
+			const int32 TurnA = TurnIndexOf(A);
+			const int32 TurnB = TurnIndexOf(B);
+			if (TurnA != TurnB) return TurnA < TurnB;
 			return A.GetPlayerId() < B.GetPlayerId();
 		});
 
@@ -105,9 +116,11 @@ FString UCarnivalHudWidget::BuildHudJson() const
 				Player->SetNumberField(TEXT("jokers"), JokerCards->GetJokerCards());
 			}
 
-			Player->SetBoolField(TEXT("eliminated"), PS->IsOnlyASpectator());   // TODO: switch to the elimination status once connected
+			Player->SetBoolField(TEXT("eliminated"), PS->IsSpectator());   // set by TurnManager::EliminatePlayer
+
+			const UPlayerStatusComponent* Status = PS->GetPlayerStatusComponent();
+			Player->SetBoolField(TEXT("active"), Status && Status->IsActiveTurn());
 			Player->SetBoolField(TEXT("skipped"), false);   // TODO: skipped turns once they exist
-			Player->SetBoolField(TEXT("active"), false);    // TODO: active turn once TurnManager replicates it
 			Player->SetBoolField(TEXT("isLocal"), PS == LocalPlayerState);
 
 			Players.Add(MakeShared<FJsonValueObject>(Player));
