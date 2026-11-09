@@ -73,7 +73,14 @@ FString UCarnivalHudWidget::BuildHudJson() const
 
 	if (GameState)
 	{
-		for (APlayerState* PlayerStateBase : GameState->PlayerArray)
+		// Same order on every machine: sorted by the server-assigned player ID (join order)
+		TArray<APlayerState*> SortedPlayers = GameState->PlayerArray;
+		SortedPlayers.Sort([](const APlayerState& A, const APlayerState& B)
+		{
+			return A.GetPlayerId() < B.GetPlayerId();
+		});
+
+		for (APlayerState* PlayerStateBase : SortedPlayers)
 		{
 			const AChaosCarnivalPlayerState* PS = Cast<AChaosCarnivalPlayerState>(PlayerStateBase);
 			if (!PS) continue;
