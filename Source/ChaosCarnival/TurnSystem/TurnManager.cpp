@@ -1,5 +1,6 @@
 #include "TurnManager.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
+#include "Minigames/MinigameManager.h"
 #include "Player/Health/HealthComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -18,7 +19,8 @@ ATurnManager::ATurnManager()
 }
 
 /**
- * Connects the slot machine and starts the first turn
+ * Connects the slot machine and the minigame manager, and registers players already in the world.
+ * The first turn starts once every player is registered.
  */
 void ATurnManager::BeginPlay()
 {
@@ -26,6 +28,12 @@ void ATurnManager::BeginPlay()
 	if (GetNetMode() == NM_Client)
 	{
 		return;
+	}
+
+	// Continue with the next round once the players are back from the end-of-round minigame.
+	if (MinigameManager)
+	{
+		MinigameManager->OnMinigameEnded.AddDynamic(this, &ATurnManager::HandleMinigameEnded);
 	}
 
 	if (SlotMachineActor)
@@ -585,7 +593,7 @@ void ATurnManager::OnTileResolved()
 }
 
 /**
- * Ends the current turn and starts the next one, or ends the game if the last round is over.
+ * Ends the current turn and starts the next player's turn, or ends the round after the last player.
  * Eliminated players are skipped.
  */
 void ATurnManager::EndTurn()
@@ -604,24 +612,82 @@ void ATurnManager::EndTurn()
 	do
 	{
 		ActivePlayerIndex++;
-
-		// After the last player, either end the game or start a new round.
-		if (ActivePlayerIndex >= PlayerCount)
-		{
-			if (HasReachedRoundLimit())
-			{
-				EndGame();
-				return;
-			}
-
-			ActivePlayerIndex = 0;
-			RoundNumber++;
-		}
 	}
-	while (IsPlayerEliminated(ActivePlayerIndex));
+	while (ActivePlayerIndex < PlayerCount && IsPlayerEliminated(ActivePlayerIndex));
+
+	// Every player has had their turn this round.
+	if (ActivePlayerIndex >= PlayerCount)
+	{
+		EndRound();
+		return;
+	}
 
 	PendingMovementSteps = 0;
 	StartTurn();
+}
+
+/**
+ * Called when every player has finished their turn this round.
+ * Starts the end-of-round minigame if there is a MinigameManager, otherwise goes straight on to the next round.
+ */
+void ATurnManager::EndRound()
+{
+	PendingMovementSteps = 0;
+
+	if (MinigameManager && MinigameManager->StartRandomMinigame())
+	{
+		SetPhase(ETurnPhase::PlayingMinigame);
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Round %d is over. Starting the end-of-round minigame."),
+			RoundNumber
+		);
+
+		return;
+	}
+
+	StartNextRound();
+}
+
+/**
+ * Starts the next round with the first player still in the match, or ends the game if the last round is over.
+ */
+void ATurnManager::StartNextRound()
+{
+	if (HasReachedRoundLimit())
+	{
+		EndGame();
+		return;
+	}
+
+	RoundNumber++;
+	ActivePlayerIndex = 0;
+
+	// At least one player is left, otherwise the game would already be over.
+	while (IsPlayerEliminated(ActivePlayerIndex))
+	{
+		ActivePlayerIndex++;
+	}
+
+	PendingMovementSteps = 0;
+	StartTurn();
+}
+
+/**
+ * Called when the end-of-round minigame is over and the players are back on the board.
+ * Starts the next round, or ends the game if that was the last round.
+ */
+void ATurnManager::HandleMinigameEnded()
+{
+	// The game may have ended during the minigame, for example if all but one player was eliminated.
+	if (CurrentPhase != ETurnPhase::PlayingMinigame)
+	{
+		return;
+	}
+
+	StartNextRound();
 }
 
 /**
