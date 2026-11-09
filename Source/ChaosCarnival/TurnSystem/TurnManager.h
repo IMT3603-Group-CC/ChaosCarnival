@@ -5,6 +5,9 @@
 #include "TurnManager.generated.h"
 
 class USlotMachineMechanic;
+class AChaosCarnivalPlayerState;
+class AGameModeBase;
+class APlayerController;
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -127,6 +130,7 @@ public:
 	 * @param PlayerIndex The player asking (must be the active player)
 	 * @return true if accepted; false if not the active player or not in ItemChoice
 	 */
+	//TODO: Add which item is used and which player it targets as parameters.
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool UseItem(int32 PlayerIndex);
 
@@ -238,6 +242,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool IsPlayerEliminated(int32 PlayerIndex) const { return EliminatedPlayers.Contains(PlayerIndex); }
 
+	/** Registers a player's health component when they join the match. */
+	void RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState);
+
 	/** Gets how many players are still in the match. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetRemainingPlayerCount() const { return PlayerCount - EliminatedPlayers.Num(); }
@@ -254,6 +261,9 @@ protected:
 	/** Connects the slot machine, if SlotMachineActor is set, and starts the first turn. */
 	virtual void BeginPlay() override;
 
+	/** Stops listening for players joining. */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
 	void StartTurn();
 	void SetPhase(ETurnPhase NewPhase);
@@ -263,9 +273,21 @@ private:
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
 
+	/** Binds to player health components so a death eliminates that player. */
+	void BindPlayerDeaths();
+
+	/** Eliminates the player whose health reached zero. */
+	UFUNCTION()
+	void HandlePlayerDied(AActor* DeadActor);
+
+	/** Registers a player who joins after the match has started. */
+	void HandlePlayerJoined(AGameModeBase* GameMode, APlayerController* NewPlayer);
+
+	FDelegateHandle PlayerJoinedHandle;
+
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
-	int32 PlayerCount = 2;
+	int32 PlayerCount = 4;
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make MaxRounds editable

@@ -1,5 +1,12 @@
 #include "TurnManager.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/Health/HealthComponent.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -39,6 +46,7 @@ void ATurnManager::BeginPlay()
 	);
 
 	StartTurn();
+	BindPlayerDeaths();
 }
 
 /**
@@ -79,6 +87,11 @@ bool ATurnManager::HasReachedRoundLimit() const
  */
 bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 {
+	if (!HasAuthority())
+	{
+		return false;
+	}
+
 	// Only eliminate players while the match is running
 	if (CurrentPhase == ETurnPhase::NotStarted || isGameOver())
 	{
@@ -105,6 +118,18 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 	}
 
 	EliminatedPlayers.Add(PlayerIndex);
+
+	// Mark the engine PlayerState as a spectator. Camera/input behavior is left
+	// to the game's eventual spectator design.
+	if (const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr)
+	{
+		if (APlayerState* PlayerState = GameState->PlayerArray.IsValidIndex(PlayerIndex)
+			? GameState->PlayerArray[PlayerIndex]
+			: nullptr)
+		{
+			PlayerState->SetIsSpectator(true);
+		}
+	}
 
 	UE_LOG(
 		LogTemp,
@@ -162,6 +187,108 @@ int32 ATurnManager::GetLastPlayerStanding() const
 	}
 
 	return INDEX_NONE;
+}
+
+/**
+ * Stops listening for players joining.
+ */
+void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	FGameModeEvents::GameModePostLoginEvent.Remove(PlayerJoinedHandle);
+	Super::EndPlay(EndPlayReason);
+}
+
+/**
+ * Listens for every player's death, including players who join later.
+ * The player's position in GameState's PlayerArray is their turn index.
+ */
+void ATurnManager::BindPlayerDeaths()
+{
+	// Elimination is server-only, so clients have nothing to listen for.
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	PlayerJoinedHandle = FGameModeEvents::GameModePostLoginEvent.AddUObject(this, &ATurnManager::HandlePlayerJoined);
+
+	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+	if (!GameState)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: no GameState, player deaths will not eliminate anyone."));
+		return;
+	}
+
+	if (GameState->PlayerArray.Num() != PlayerCount)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("TurnManager: PlayerCount is %d but %d players are in the match. Missing players can never die."),
+			PlayerCount,
+			GameState->PlayerArray.Num()
+		);
+	}
+
+	for (APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		RegisterPlayerState(Cast<AChaosCarnivalPlayerState>(PlayerState));
+	}
+}
+
+/** Binds health death notifications for a player and handles an already-dead player. */
+void ATurnManager::RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState)
+{
+	UHealthComponent* Health = PlayerState ? PlayerState->GetHealthComponent() : nullptr;
+	if (!Health)
+	{
+		return;
+	}
+
+	Health->OnDied.AddUniqueDynamic(this, &ATurnManager::HandlePlayerDied);
+	if (Health->IsDead())
+	{
+		HandlePlayerDied(PlayerState);
+	}
+}
+
+/**
+ * Called when a player joins. The event is shared by every world, so ignore other worlds' players.
+ */
+void ATurnManager::HandlePlayerJoined(AGameModeBase* GameMode, APlayerController* NewPlayer)
+{
+	if (GameMode && NewPlayer && GameMode->GetWorld() == GetWorld())
+	{
+		RegisterPlayerState(NewPlayer->GetPlayerState<AChaosCarnivalPlayerState>());
+	}
+}
+
+/**
+ * Called when a player's health reaches zero. Removes them from the match.
+ * @param DeadActor The PlayerState that owns the HealthComponent that died
+ */
+void ATurnManager::HandlePlayerDied(AActor* DeadActor)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+	if (!GameState)
+	{
+		return;
+	}
+
+	const int32 PlayerIndex = GameState->PlayerArray.IndexOfByKey(Cast<APlayerState>(DeadActor));
+	if (PlayerIndex == INDEX_NONE)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: %s died but is not a player in the match."), *GetNameSafe(DeadActor));
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d lost all health."), PlayerIndex + 1);
+	EliminatePlayer(PlayerIndex);
 }
 
 /**
@@ -232,6 +359,8 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 	}
 
 	//TODO: Actually use the item here. For now, we just wait for OnItemUseFinished to be called.
+	//TODO: Let the player choose which player to attack. Eliminated players (IsPlayerEliminated) can't be chosen.
+	//TODO: Damage the chosen player with HealthComponent->ApplyDamage(). Set InstigatorPlayer to the attacker. Death and elimination are handled by HandlePlayerDied.
 	
 	// Update the current phase to using item
 	SetPhase(ETurnPhase::UsingItem);
