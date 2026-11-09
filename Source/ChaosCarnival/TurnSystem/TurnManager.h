@@ -200,6 +200,37 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
 
+	/** True once every player has finished their turn in the final round (the normal match end). */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool HasReachedRoundLimit() const;
+
+	/**
+	 * Removes a player from the match, for example when they die. Their turns are skipped from now on.
+	 * Ends the game straight away if only one player is left (last player standing).
+	 * If the eliminated player is the active player, the turn passes to the next player.
+	 *
+	 * @param PlayerIndex The player to eliminate
+	 * @return true if eliminated; false if the index is invalid, the player is already out, or the game is not running
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	bool EliminatePlayer(int32 PlayerIndex);
+
+	/**
+	 * True if the player has been eliminated.
+	 *
+	 * @param PlayerIndex Player to check
+	 */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool IsPlayerEliminated(int32 PlayerIndex) const { return EliminatedPlayers.Contains(PlayerIndex); }
+
+	/** Gets how many players are still in the match. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetRemainingPlayerCount() const { return PlayerCount - EliminatedPlayers.Num(); }
+
+	/** Gets the only player left in the match, or -1 while more than one player remains. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetLastPlayerStanding() const;
+
 	/** True if a slot machine is connected. ActivateSlot then spins it, and the value the player picks becomes the slot result. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool HasSlotMachine() const;
@@ -217,11 +248,11 @@ private:
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
 
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
 	int32 PlayerCount = 2;
 
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make MaxRounds editable
 	int32 MaxRounds = 2;
 
@@ -230,6 +261,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Turn")
 	ETurnPhase CurrentPhase = ETurnPhase::NotStarted;
+
+	/** Players who are out of the match. Their turns are skipped. */
+	UPROPERTY(VisibleAnywhere, Category = "Turn")
+	TSet<int32> EliminatedPlayers;
 
 	int32 ActivePlayerIndex = 0;
 	int32 RoundNumber = 1;

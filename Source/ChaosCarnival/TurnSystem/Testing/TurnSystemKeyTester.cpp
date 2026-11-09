@@ -147,6 +147,13 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 			});
 		}
 	}
+	else if (PlayerController->WasInputKeyJustPressed(EKeys::Zero))
+	{
+		RunAction(
+			FString::Printf(TEXT("[0] Eliminate Player %d"), ActivePlayer + 1),
+			[&]() { TurnManager->EliminatePlayer(ActivePlayer); }
+		);
+	}
 }
 
 void ATurnSystemKeyTester::RunAction(const FString& Label, TFunctionRef<void()> Action, bool bShouldBeRejected)
@@ -227,14 +234,20 @@ void ATurnSystemKeyTester::ShowStatus() const
 		return;
 	}
 
+	const int32 LastPlayerStanding = TurnManager->GetLastPlayerStanding();
+	const FString GameOverStatus = LastPlayerStanding != INDEX_NONE
+		? FString::Printf(TEXT("GAME OVER: Player %d is the last player standing"), LastPlayerStanding + 1)
+		: FString::Printf(TEXT("GAME OVER after %d rounds"), TurnManager->GetRoundNumber());
+
 	const FString Status = TurnManager->GetCurrentPhase() == ETurnPhase::GameOver
-		? FString::Printf(TEXT("GAME OVER after %d rounds"), TurnManager->GetRoundNumber())
+		? GameOverStatus
 		: FString::Printf(
-			TEXT("Round %d/%d  |  Player %d of %d  |  Phase: %s  |  Slot: %s"),
+			TEXT("Round %d/%d  |  Player %d of %d  |  Players left: %d  |  Phase: %s  |  Slot: %s"),
 			TurnManager->GetRoundNumber(),
 			TurnManager->GetMaxRounds(),
 			TurnManager->GetActivePlayerIndex() + 1,
 			TurnManager->GetPlayerCount(),
+			TurnManager->GetRemainingPlayerCount(),
 			*PhaseName(TurnManager->GetCurrentPhase()),
 			TurnManager->HasSlotMachine() ? TEXT("machine") : TEXT("keys (3)")
 		);
@@ -242,8 +255,8 @@ void ATurnSystemKeyTester::ShowStatus() const
 	// Duration 0 = show for one frame. Re-added every tick, so it stays on screen.
 	GEngine->AddOnScreenDebugMessage(StatusMessageId, 0.f, FColor::Yellow, Status);
 	const TCHAR* Help = TurnManager->HasSlotMachine()
-		? TEXT("Turn: 1 Skip item > 2 Spin > click a value > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Skip + spin, turn ends after the click")
-		: TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn");
+		? TEXT("Turn: 1 Skip item > 2 Spin > click a value > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Skip + spin, turn ends after the click   0 Eliminate active player")
+		: TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn   0 Eliminate active player");
 
 	GEngine->AddOnScreenDebugMessage(HelpMessageId, 0.f, FColor::Silver, Help);
 }

@@ -61,6 +61,107 @@ bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 }
 
 /**
+ * Checks for the normal match end: every player has finished their turn in the final round.
+ * @return True if the last round is complete
+ */
+bool ATurnManager::HasReachedRoundLimit() const
+{
+	// EndTurn moves ActivePlayerIndex past the last player when a round is complete.
+	const bool bRoundComplete = ActivePlayerIndex >= PlayerCount;
+	return bRoundComplete && RoundNumber >= MaxRounds;
+}
+
+/**
+ * Removes a player from the match. Ends the game if only one player is left.
+ * @param PlayerIndex The player to eliminate
+ * @return True if the player was eliminated
+ */
+bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
+{
+	// Only eliminate players while the match is running
+	if (CurrentPhase == ETurnPhase::NotStarted || isGameOver())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Elimination rejected: The match is not running.")
+		);
+
+		return false;
+	}
+
+	// Check if the player exists and is still in the match
+	if (PlayerIndex < 0 || PlayerIndex >= PlayerCount || IsPlayerEliminated(PlayerIndex))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Elimination rejected: Player %d is not in the match."),
+			PlayerIndex + 1
+		);
+
+		return false;
+	}
+
+	EliminatedPlayers.Add(PlayerIndex);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d was eliminated. %d players remain."),
+		PlayerIndex + 1,
+		GetRemainingPlayerCount()
+	);
+
+	// Last player standing wins straight away, even in the middle of a turn.
+	if (GetRemainingPlayerCount() <= 1)
+	{
+		const int32 Winner = GetLastPlayerStanding();
+		if (Winner != INDEX_NONE)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d is the last player standing."),
+				Winner + 1
+			);
+		}
+
+		EndGame();
+		return true;
+	}
+
+	// An eliminated player can't finish their turn, so pass it on.
+	if (PlayerIndex == ActivePlayerIndex)
+	{
+		EndTurn();
+	}
+
+	return true;
+}
+
+/**
+ * @return The only player left in the match, or INDEX_NONE (-1) while more than one player remains.
+ */
+int32 ATurnManager::GetLastPlayerStanding() const
+{
+	if (GetRemainingPlayerCount() != 1)
+	{
+		return INDEX_NONE;
+	}
+
+	for (int32 PlayerIndex = 0; PlayerIndex < PlayerCount; PlayerIndex++)
+	{
+		if (!IsPlayerEliminated(PlayerIndex))
+		{
+			return PlayerIndex;
+		}
+	}
+
+	return INDEX_NONE;
+}
+
+/**
  * Sets the current phase of the turn.
  * @param NewPhase The new phase to set
  */
@@ -380,6 +481,7 @@ void ATurnManager::OnTileResolved()
 
 /**
  * Ends the current turn and starts the next one, or ends the game if the last round is over.
+ * Eliminated players are skipped.
  */
 void ATurnManager::EndTurn()
 {
@@ -389,22 +491,27 @@ void ATurnManager::EndTurn()
 		TEXT("Player %d ended their turn."),
 		ActivePlayerIndex + 1
 	);
-	
-	ActivePlayerIndex++;
-	
-	// After the last player, either end the game or start a new round.
-	if (ActivePlayerIndex >= PlayerCount)
-	{
-		if (RoundNumber >= MaxRounds)
-		{
-			EndGame();
-			return;
-		}
 
-		ActivePlayerIndex = 0;
-		RoundNumber++;
+	// Move on to the next player who is still in the match.
+	do
+	{
+		ActivePlayerIndex++;
+
+		// After the last player, either end the game or start a new round.
+		if (ActivePlayerIndex >= PlayerCount)
+		{
+			if (HasReachedRoundLimit())
+			{
+				EndGame();
+				return;
+			}
+
+			ActivePlayerIndex = 0;
+			RoundNumber++;
+		}
 	}
-	
+	while (IsPlayerEliminated(ActivePlayerIndex));
+
 	PendingMovementSteps = 0;
 	StartTurn();
 }
