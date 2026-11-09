@@ -97,6 +97,10 @@ private:
 	UFUNCTION()
 	void HandleMinigameLevelShown();
 
+	/** Called when the minigame finishes. */
+	UFUNCTION()
+	void HandleMinigameFinished(AMinigameBase* Minigame);
+
 	/** Gives each player a minigame pawn at their spawn point and has them control it. */
 	TArray<AChaosCarnivalPlayerState*> MovePlayersIntoMinigame(const TArray<AChaosCarnivalPlayerState*>& Players);
 
