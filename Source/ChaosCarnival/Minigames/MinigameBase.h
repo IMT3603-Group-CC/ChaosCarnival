@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Minigames/MinigameTypes.h"
 #include "MinigameBase.generated.h"
 
 class AChaosCarnivalPlayerState;
@@ -25,6 +26,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
  * Each minigame is its own level with one actor of a subclass of this in it (C++ or Blueprint).
  * The minigame is told which players take part through StartMinigame, and sets itself up in OnMinigameStarted.
  * It finishes when the time limit runs out, when every player is marked as finished, or when FinishMinigame is called.
+ * While it runs, it records each player's score with AddScore or SetScore. When it finishes, the scores
+ * are turned into placements, available from GetResults.
  *
  * Minigames must not damage players through the HealthComponent on their PlayerState.
  * That health belongs to the board, and dying there eliminates the player from the whole match.
@@ -72,6 +75,40 @@ public:
 	/** Gets the seconds left before the time limit runs out, or 0 if there is no time limit or the minigame is not running. */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	float GetTimeRemaining() const;
+
+	/**
+	 * Adds to a player's score. Only works while the minigame is running.
+	 *
+	 * @param Player The player to give points to
+	 * @param Amount The points to add (can be negative)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Minigame")
+	void AddScore(AChaosCarnivalPlayerState* Player, float Amount);
+
+	/**
+	 * Sets a player's score, for example their time in a race. Only works while the minigame is running.
+	 *
+	 * @param Player The player whose score to set
+	 * @param Score The new score
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Minigame")
+	void SetScore(AChaosCarnivalPlayerState* Player, float Score);
+
+	/**
+	 * Gets a player's score.
+	 *
+	 * @param Player The player to check
+	 * @return The player's score, or 0 if they have none
+	 */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	float GetScore(const AChaosCarnivalPlayerState* Player) const;
+
+	/**
+	 * Gets every player's result, best placement first. Empty until the minigame has finished.
+	 * Players without a score are placed last.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	TArray<FMinigameResult> GetResults() const { return Results; }
 
 	/** Fired once when the minigame finishes. The MinigameManager listens for this. */
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
@@ -140,6 +177,10 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
 	float TimeLimit = 30.f;
 
+	/** True if the highest score wins. Turn off when the lowest score wins, for example the fastest time. */
+	UPROPERTY(EditAnywhere, Category = "Minigame")
+	bool bHigherScoreWins = true;
+
 	/** Where players start, relative to this actor. Drag them in the viewport. */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MakeEditWidget))
 	TArray<FTransform> SpawnPoints;
@@ -151,6 +192,17 @@ private:
 	/** The players who are done. */
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Minigame")
 	TArray<TObjectPtr<AChaosCarnivalPlayerState>> FinishedPlayers;
+
+	/** Each player's score. Players who never got a score are not in here. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Minigame")
+	TMap<TObjectPtr<AChaosCarnivalPlayerState>, float> Scores;
+
+	/** The placements, filled in when the minigame finishes. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Minigame")
+	TArray<FMinigameResult> Results;
+
+	/** Turns the scores into placements and logs them. */
+	void RecordResults();
 
 	bool bIsRunning = false;
 

@@ -40,6 +40,8 @@ void AMinigameBase::StartMinigame(const TArray<AChaosCarnivalPlayerState*>& InPl
 
 	Players.Reset();
 	FinishedPlayers.Reset();
+	Scores.Reset();
+	Results.Reset();
 	for (AChaosCarnivalPlayerState* Player : InPlayers)
 	{
 		if (Player)
@@ -86,8 +88,103 @@ void AMinigameBase::FinishMinigame()
 		*MinigameName.ToString()
 	);
 
+	RecordResults();
+
 	OnMinigameFinished();
 	OnFinished.Broadcast(this);
+}
+
+/**
+ * Adds to a player's score while the minigame is running.
+ * @param Player The player to give points to
+ * @param Amount The points to add
+ */
+void AMinigameBase::AddScore(AChaosCarnivalPlayerState* Player, float Amount)
+{
+	SetScore(Player, GetScore(Player) + Amount);
+}
+
+/**
+ * Sets a player's score while the minigame is running.
+ * @param Player The player whose score to set
+ * @param Score The new score
+ */
+void AMinigameBase::SetScore(AChaosCarnivalPlayerState* Player, float Score)
+{
+	// Scores are locked once the minigame is over, and only players in the minigame can score.
+	if (!bIsRunning || !Players.Contains(Player))
+	{
+		return;
+	}
+
+	Scores.Add(Player, Score);
+}
+
+/**
+ * @param Player The player to check
+ * @return The player's score, or 0 if they have none
+ */
+float AMinigameBase::GetScore(const AChaosCarnivalPlayerState* Player) const
+{
+	for (const TPair<TObjectPtr<AChaosCarnivalPlayerState>, float>& Entry : Scores)
+	{
+		if (Entry.Key == Player)
+		{
+			return Entry.Value;
+		}
+	}
+
+	return 0.f;
+}
+
+/**
+ * Turns the scores into placements, best first. Tied players share a placement (1, 1, 3),
+ * and players without a score are placed last.
+ */
+void AMinigameBase::RecordResults()
+{
+	Results.Reset();
+
+	for (AChaosCarnivalPlayerState* Player : Players)
+	{
+		FMinigameResult& Result = Results.AddDefaulted_GetRef();
+		Result.Player = Player;
+		Result.bHasScore = Scores.Contains(Player);
+		Result.Score = GetScore(Player);
+	}
+
+	// Best first. Players without a score go after everyone with one.
+	Results.StableSort([this](const FMinigameResult& A, const FMinigameResult& B)
+	{
+		if (A.bHasScore != B.bHasScore)
+		{
+			return A.bHasScore;
+		}
+
+		return bHigherScoreWins ? A.Score > B.Score : A.Score < B.Score;
+	});
+
+	for (int32 Index = 0; Index < Results.Num(); Index++)
+	{
+		FMinigameResult& Result = Results[Index];
+		const FMinigameResult* Previous = Index > 0 ? &Results[Index - 1] : nullptr;
+
+		// A tie with the player above shares their placement.
+		const bool bTied = Previous
+			&& Previous->bHasScore == Result.bHasScore
+			&& (!Result.bHasScore || Previous->Score == Result.Score);
+
+		Result.Placement = bTied ? Previous->Placement : Index + 1;
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Minigame result: %d. %s (%s)"),
+			Result.Placement,
+			Result.Player ? *Result.Player->GetPlayerName() : TEXT("Unknown"),
+			Result.bHasScore ? *FString::SanitizeFloat(Result.Score) : TEXT("no score")
+		);
+	}
 }
 
 /**
