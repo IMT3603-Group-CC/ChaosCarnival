@@ -156,6 +156,46 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 		TEXT("Minigame %s is over."),
 		*Minigame->GetMinigameName().ToString()
 	);
+
+	GiveRewards(*Minigame);
+}
+
+/**
+ * Gives each player the reward for their placement. Tied players get the same reward.
+ * @param Minigame The minigame that finished
+ */
+void AMinigameManager::GiveRewards(const AMinigameBase& Minigame)
+{
+	for (const FMinigameResult& Result : Minigame.GetResults())
+	{
+		AChaosCarnivalPlayerState* Player = Result.Player;
+		if (!Player)
+		{
+			continue;
+		}
+
+		const FMinigameReward Reward = Minigame.GetRewardForPlacement(Result.Placement);
+
+		if (UTicketComponent* Tickets = Player->GetTicketComponent())
+		{
+			Tickets->AddTickets(Reward.Tickets);
+		}
+
+		if (UJokerCardComponent* JokerCards = Player->GetJokerCardComponent())
+		{
+			JokerCards->AddJokerCards(Reward.JokerCards);
+		}
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("%s placed %d and got %d Tickets and %d Joker Cards."),
+			*Player->GetPlayerName(),
+			Result.Placement,
+			Reward.Tickets,
+			Reward.JokerCards
+		);
+	}
 }
 
 /**

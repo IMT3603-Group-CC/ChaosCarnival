@@ -18,6 +18,12 @@ AMinigameBase::AMinigameBase()
 	// Gives the minigame a location for its spawn points.
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
+
+	// Placeholder Tickets for 1st to 4th place. The reward amounts are not decided yet (GDD 2.2.2).
+	for (const int32 Tickets : {10, 5, 3, 1})
+	{
+		PlacementRewards.AddDefaulted_GetRef().Tickets = Tickets;
+	}
 }
 
 /**
@@ -135,6 +141,16 @@ float AMinigameBase::GetScore(const AChaosCarnivalPlayerState* Player) const
 	}
 
 	return 0.f;
+}
+
+/**
+ * @param Placement 1 for first place
+ * @return The reward for the placement, or an empty reward if there is none
+ */
+FMinigameReward AMinigameBase::GetRewardForPlacement(int32 Placement) const
+{
+	const int32 Index = Placement - 1;
+	return PlacementRewards.IsValidIndex(Index) ? PlacementRewards[Index] : FMinigameReward();
 }
 
 /**

@@ -104,6 +104,9 @@ private:
 	/** Gives each player a minigame pawn at their spawn point and has them control it. */
 	TArray<AChaosCarnivalPlayerState*> MovePlayersIntoMinigame(const TArray<AChaosCarnivalPlayerState*>& Players);
 
+	/** Gives each player the reward for their placement in the minigame. */
+	void GiveRewards(const AMinigameBase& Minigame);
+
 	/** Saves the player's board state and parks their board pawn while they play the minigame. */
 	void SaveBoardPlayer(AChaosCarnivalPlayerState* Player, APlayerController* Controller);
 

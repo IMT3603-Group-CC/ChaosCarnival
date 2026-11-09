@@ -110,6 +110,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	TArray<FMinigameResult> GetResults() const { return Results; }
 
+	/**
+	 * Gets the reward for a placement.
+	 *
+	 * @param Placement 1 for first place
+	 * @return The reward, or nothing if there is no reward for that placement
+	 */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	FMinigameReward GetRewardForPlacement(int32 Placement) const;
+
 	/** Fired once when the minigame finishes. The MinigameManager listens for this. */
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameFinished OnFinished;
@@ -176,6 +185,10 @@ private:
 	/** How long the minigame lasts, in seconds. 0 means no time limit. */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
 	float TimeLimit = 30.f;
+
+	/** What each placement gets: the first entry is for 1st place, the second for 2nd, and so on. Placements past the end get nothing. */
+	UPROPERTY(EditAnywhere, Category = "Minigame")
+	TArray<FMinigameReward> PlacementRewards;
 
 	/** True if the highest score wins. Turn off when the lowest score wins, for example the fastest time. */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
