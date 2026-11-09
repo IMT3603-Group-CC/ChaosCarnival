@@ -6,12 +6,17 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "GameFramework/GameStateBase.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/Health/HealthComponent.h"
+#include "Player/Health/DamageInfo.h"
 
 namespace
 {
 	// Fixed ids so the status lines are replaced every frame instead of piling up.
 	constexpr int32 StatusMessageId = 9001;
 	constexpr int32 HelpMessageId = 9002;
+	constexpr int32 HealthMessageId = 9003;
 
 	FString PhaseName(ETurnPhase Phase)
 	{
@@ -46,6 +51,44 @@ void ATurnSystemKeyTester::BeginPlay()
 	TurnManager->OnSlotRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleSlotRequested);
 	TurnManager->OnGameOver.AddDynamic(this, &ATurnSystemKeyTester::HandleGameOver);
 	TurnManager->OnMoveRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleMoveRequested);
+
+	if (bAddTestPlayers)
+	{
+		AddTestPlayers();
+	}
+}
+
+void ATurnSystemKeyTester::AddTestPlayers()
+{
+	// With several windows the real players are still joining, so only fill slots when playing alone.
+	AGameStateBase* GameState = GetWorld()->GetGameState();
+	if (GetNetMode() != NM_Standalone || !GameState)
+	{
+		return;
+	}
+
+	int32 Added = 0;
+	while (GameState->PlayerArray.Num() < TurnManager->GetPlayerCount())
+	{
+		// A new PlayerState adds itself to the GameState's PlayerArray, which is the turn order.
+		AChaosCarnivalPlayerState* TestPlayer = GetWorld()->SpawnActor<AChaosCarnivalPlayerState>();
+		if (!TestPlayer)
+		{
+			break;
+		}
+
+		TestPlayer->SetPlayerName(FString::Printf(TEXT("Test Player %d"), GameState->PlayerArray.Num()));
+		TestPlayer->SetIsABot(true);
+
+		// The TurnManager may already have bound player deaths before this player existed.
+		TurnManager->RegisterPlayerState(TestPlayer);
+		Added++;
+	}
+
+	if (Added > 0)
+	{
+		ShowMessage(FString::Printf(TEXT("Added %d test players so all %d players have health"), Added, TurnManager->GetPlayerCount()), FColor::Cyan);
+	}
 }
 
 void ATurnSystemKeyTester::Tick(float DeltaSeconds)
@@ -149,11 +192,95 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Zero))
 	{
+		// Kill through health, so it is the same death as H. Without health, eliminate directly.
 		RunAction(
-			FString::Printf(TEXT("[0] Eliminate Player %d"), ActivePlayer + 1),
-			[&]() { TurnManager->EliminatePlayer(ActivePlayer); }
+			FString::Printf(TEXT("[0] Kill Player %d"), ActivePlayer + 1),
+			[&]()
+			{
+				if (UHealthComponent* Health = GetPlayerHealth(ActivePlayer))
+				{
+					FDamageInfo Damage;
+					Damage.Amount = Health->GetHealth();
+					Health->ApplyDamage(Damage);
+				}
+				else
+				{
+					TurnManager->EliminatePlayer(ActivePlayer);
+				}
+			}
 		);
 	}
+	else if (PlayerController->WasInputKeyJustPressed(EKeys::H))
+	{
+		HurtActivePlayer();
+	}
+}
+
+void ATurnSystemKeyTester::HurtActivePlayer()
+{
+	const int32 ActivePlayer = TurnManager->GetActivePlayerIndex();
+
+	if (TurnManager->isGameOver())
+	{
+		ShowMessage(TEXT("[H] Blocked: the game is over"), FColor::Orange);
+		return;
+	}
+
+	UHealthComponent* Health = GetPlayerHealth(ActivePlayer);
+	if (!Health)
+	{
+		ShowMessage(FString::Printf(TEXT("[H] Player %d does not exist, so has no health"), ActivePlayer + 1), FColor::Orange);
+		return;
+	}
+
+	//TODO: Remove when items deal damage. Only here to test death and elimination.
+	FDamageInfo Damage;
+	Damage.Amount = TestDamageAmount;
+	Damage.SourceType = EDamageSourceType::Unknown;
+
+	const int32 HealthBefore = Health->GetHealth();
+	const int32 Applied = Health->ApplyDamage(Damage);
+
+	if (Applied == 0)
+	{
+		ShowMessage(FString::Printf(TEXT("[H] Player %d took no damage (already dead, or this window is not the server)"), ActivePlayer + 1), FColor::Orange);
+		return;
+	}
+
+	ShowMessage(
+		FString::Printf(TEXT("[H] Player %d took %d damage (%d -> %d health)"),
+			ActivePlayer + 1, Applied, HealthBefore, Health->GetHealth()),
+		FColor::Green
+	);
+
+	if (!Health->IsDead())
+	{
+		return;
+	}
+
+	// Death should eliminate the player and pass the turn on, the same as key 0.
+	if (TurnManager->IsPlayerEliminated(ActivePlayer))
+	{
+		const FString Next = TurnManager->isGameOver()
+			? FString(TEXT("game over"))
+			: FString::Printf(TEXT("Player %d's turn"), TurnManager->GetActivePlayerIndex() + 1);
+
+		ShowMessage(FString::Printf(TEXT("[H] Player %d died -> %s"), ActivePlayer + 1, *Next), FColor::Green);
+	}
+	else
+	{
+		ShowMessage(FString::Printf(TEXT("[H] Player %d died but was NOT eliminated (see Output Log)"), ActivePlayer + 1), FColor::Red);
+	}
+}
+
+UHealthComponent* ATurnSystemKeyTester::GetPlayerHealth(int32 PlayerIndex) const
+{
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	const AChaosCarnivalPlayerState* Player = GameState && GameState->PlayerArray.IsValidIndex(PlayerIndex)
+		? Cast<AChaosCarnivalPlayerState>(GameState->PlayerArray[PlayerIndex])
+		: nullptr;
+
+	return Player ? Player->GetHealthComponent() : nullptr;
 }
 
 void ATurnSystemKeyTester::RunAction(const FString& Label, TFunctionRef<void()> Action, bool bShouldBeRejected)
@@ -254,9 +381,49 @@ void ATurnSystemKeyTester::ShowStatus() const
 
 	// Duration 0 = show for one frame. Re-added every tick, so it stays on screen.
 	GEngine->AddOnScreenDebugMessage(StatusMessageId, 0.f, FColor::Yellow, Status);
-	const TCHAR* Help = TurnManager->HasSlotMachine()
-		? TEXT("Turn: 1 Skip item > 2 Spin > click a value > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Skip + spin, turn ends after the click   0 Eliminate active player")
-		: TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn   0 Eliminate active player");
+
+	// One entry per player, for example "P1 75/100 (turn)" or "P2 DEAD".
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	FString HealthLine = TEXT("Health:");
+	for (int32 PlayerIndex = 0; PlayerIndex < TurnManager->GetPlayerCount(); PlayerIndex++)
+	{
+		const UHealthComponent* Health = GetPlayerHealth(PlayerIndex);
+
+		FString PlayerHealth;
+		if (TurnManager->IsPlayerEliminated(PlayerIndex) || (Health && Health->IsDead()))
+		{
+			PlayerHealth = TEXT("DEAD");
+		}
+		else if (!Health)
+		{
+			// A player without health is not a ChaosCarnivalPlayerState, so the level uses another GameMode.
+			PlayerHealth = GameState && GameState->PlayerArray.IsValidIndex(PlayerIndex)
+				? TEXT("no health (wrong GameMode)")
+				: TEXT("no player");
+		}
+		else
+		{
+			PlayerHealth = FString::Printf(TEXT("%d/%d"), Health->GetHealth(), Health->GetMaxHealth());
+		}
+
+		const bool bIsTurn = PlayerIndex == TurnManager->GetActivePlayerIndex() && !TurnManager->isGameOver();
+		HealthLine += FString::Printf(TEXT("%s P%d %s%s"),
+			PlayerIndex > 0 ? TEXT("   |  ") : TEXT(""),
+			PlayerIndex + 1,
+			*PlayerHealth,
+			bIsTurn ? TEXT(" (turn)") : TEXT(""));
+	}
+
+	GEngine->AddOnScreenDebugMessage(HealthMessageId, 0.f, FColor::Cyan, HealthLine);
+
+	const TCHAR* TurnHelp = TurnManager->HasSlotMachine()
+		? TEXT("Turn: 1 Skip item > 2 Spin > click a value > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Skip + spin, turn ends after the click")
+		: TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn");
+	const FString Help = FString::Printf(
+		TEXT("%s\nPlayers: 0 Kill active player   |   H Hurt active player (%d damage, dies at 0 health)"),
+		TurnHelp,
+		TestDamageAmount
+	);
 
 	GEngine->AddOnScreenDebugMessage(HelpMessageId, 0.f, FColor::Silver, Help);
 }
