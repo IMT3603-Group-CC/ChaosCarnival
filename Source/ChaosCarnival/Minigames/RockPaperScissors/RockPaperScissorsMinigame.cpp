@@ -1,8 +1,7 @@
 #include "RockPaperScissorsMinigame.h"
 
-#include "Minigames/RockPaperScissors/SRockPaperScissorsScreen.h"
+#include "Minigames/RockPaperScissors/RockPaperScissorsPlayerComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
@@ -13,6 +12,11 @@ namespace
 {
 	FString ChoiceName(ERockPaperScissorsChoice Choice)
 	{
+		if (Choice == ERockPaperScissorsChoice::None)
+		{
+			return TEXT("no pick");
+		}
+
 		return UEnum::GetDisplayValueAsText(Choice).ToString();
 	}
 
@@ -20,9 +24,6 @@ namespace
 	{
 		return Player ? Player->GetPlayerName() : TEXT("Unknown");
 	}
-
-	// Above the slot machine prompt (100), below the match results screen (200).
-	constexpr int32 ScreenZOrder = 150;
 }
 
 ARockPaperScissorsMinigame::ARockPaperScissorsMinigame()
@@ -31,7 +32,8 @@ ARockPaperScissorsMinigame::ARockPaperScissorsMinigame()
 	Instructions = LOCTEXT(
 		"Instructions",
 		"Pick rock, paper or scissors. Rock beats scissors, scissors beats paper, paper beats rock.\n"
-		"Matches are best of 3. Winners play for the top places, losers for the bottom places."
+		"Pick in time, or you lose the throw. Matches are best of 3.\n"
+		"Winners play for the top places, losers for the bottom places."
 	);
 
 	// The minigame ends when every player has a placement, not on a timer.
@@ -62,7 +64,7 @@ void ARockPaperScissorsMinigame::OnMinigameStarted_Implementation()
 	Placements.Reset();
 	BracketRound = 0;
 
-	ShowScreen();
+	AddPlayerComponents();
 	StartBracketRound();
 }
 
@@ -97,6 +99,10 @@ bool ARockPaperScissorsMinigame::SubmitChoice(AChaosCarnivalPlayerState* Player,
 	if (HaveAllPlayersPicked())
 	{
 		ResolveThrow();
+	}
+	else
+	{
+		RefreshViews();
 	}
 
 	return true;
@@ -140,6 +146,7 @@ void ARockPaperScissorsMinigame::StartBracketRound()
 	// Everyone has a placement: show them for a moment, then end the minigame.
 	if (Groups.IsEmpty())
 	{
+		RefreshViews();
 		GetWorldTimerManager().SetTimer(FinishTimer, this, &ARockPaperScissorsMinigame::FinishBracket, ResultsTime, false);
 		return;
 	}
@@ -184,8 +191,7 @@ void ARockPaperScissorsMinigame::StartBracketRound()
 }
 
 /**
- * Starts a throw in every match that isn't decided yet.
- * Players who can't pick on this machine get a random pick straight away.
+ * Starts a throw in every match that isn't decided yet, and gives the players PickTime to pick.
  */
 void ARockPaperScissorsMinigame::StartThrow()
 {
@@ -198,17 +204,12 @@ void ARockPaperScissorsMinigame::StartThrow()
 			continue;
 		}
 
-		Match.ChoiceA = CanPickThemselves(Match.PlayerA) ? ERockPaperScissorsChoice::None : GetRandomChoice();
-		Match.ChoiceB = CanPickThemselves(Match.PlayerB) ? ERockPaperScissorsChoice::None : GetRandomChoice();
-	}
-
-	if (HaveAllPlayersPicked())
-	{
-		ResolveThrow();
-		return;
+		Match.ChoiceA = ERockPaperScissorsChoice::None;
+		Match.ChoiceB = ERockPaperScissorsChoice::None;
 	}
 
 	GetWorldTimerManager().SetTimer(PickTimer, this, &ARockPaperScissorsMinigame::ResolveThrow, PickTime, false);
+	RefreshViews();
 }
 
 /**
@@ -234,17 +235,7 @@ void ARockPaperScissorsMinigame::ResolveThrow()
 			continue;
 		}
 
-		// Out of time: pick for them.
-		if (Match.ChoiceA == ERockPaperScissorsChoice::None)
-		{
-			Match.ChoiceA = GetRandomChoice();
-		}
-
-		if (Match.ChoiceB == ERockPaperScissorsChoice::None)
-		{
-			Match.ChoiceB = GetRandomChoice();
-		}
-
+		// A player who didn't pick in time has None, which loses the throw.
 		const int32 Outcome = CompareChoices(Match.ChoiceA, Match.ChoiceB);
 		if (Outcome > 0)
 		{
@@ -283,6 +274,8 @@ void ARockPaperScissorsMinigame::ResolveThrow()
 	{
 		GetWorldTimerManager().SetTimer(RevealTimer, this, &ARockPaperScissorsMinigame::StartThrow, RevealTime, false);
 	}
+
+	RefreshViews();
 }
 
 /**
@@ -347,7 +340,7 @@ void ARockPaperScissorsMinigame::FinishBracket()
 }
 
 /**
- * Stops any throw in progress, for example if the minigame is ended early, and removes the screen.
+ * Stops any throw in progress, for example if the minigame is ended early, and removes the popups.
  */
 void ARockPaperScissorsMinigame::OnMinigameFinished_Implementation()
 {
@@ -358,7 +351,7 @@ void ARockPaperScissorsMinigame::OnMinigameFinished_Implementation()
 	GetWorldTimerManager().ClearTimer(RevealTimer);
 	GetWorldTimerManager().ClearTimer(FinishTimer);
 
-	HideScreen();
+	RemovePlayerComponents();
 }
 
 void ARockPaperScissorsMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -366,70 +359,68 @@ void ARockPaperScissorsMinigame::EndPlay(const EEndPlayReason::Type EndPlayReaso
 	GetWorldTimerManager().ClearTimer(PickTimer);
 	GetWorldTimerManager().ClearTimer(RevealTimer);
 	GetWorldTimerManager().ClearTimer(FinishTimer);
-	HideScreen();
+	RemovePlayerComponents();
 	Super::EndPlay(EndPlayReason);
 }
 
 /**
- * Shows the picking screen to the player on this machine, if they are playing, and gives them a cursor to click with.
+ * Gives every player a component on their PlayerController. It shows them the popup on their own machine
+ * and sends their pick back to the server.
  */
-void ARockPaperScissorsMinigame::ShowScreen()
+void ARockPaperScissorsMinigame::AddPlayerComponents()
 {
-	UWorld* World = GetWorld();
-	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
-	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
-	if (!Viewport || !Controller || !Controller->IsLocalController())
+	RemovePlayerComponents();
+
+	for (AChaosCarnivalPlayerState* Player : GetPlayers())
 	{
-		return;
+		APlayerController* Controller = Player ? Player->GetPlayerController() : nullptr;
+		if (!Controller)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Rock Paper Scissors: %s has no controller and can't pick."),
+				*PlayerName(Player)
+			);
+
+			continue;
+		}
+
+		URockPaperScissorsPlayerComponent* Component = NewObject<URockPaperScissorsPlayerComponent>(Controller);
+		Component->Init(this, Player);
+		Component->RegisterComponent();
+		PlayerComponents.Add(Component);
 	}
-
-	AChaosCarnivalPlayerState* LocalPlayer = Controller->GetPlayerState<AChaosCarnivalPlayerState>();
-	if (!LocalPlayer || !GetPlayers().Contains(LocalPlayer))
-	{
-		return;
-	}
-
-	HideScreen();
-
-	Screen = SNew(SRockPaperScissorsScreen)
-		.Minigame(this)
-		.Player(LocalPlayer);
-
-	Viewport->AddViewportWidgetContent(Screen.ToSharedRef(), ScreenZOrder);
-
-	bPrevShowMouseCursor = Controller->ShouldShowMouseCursor();
-	Controller->SetShowMouseCursor(true);
-
-	// Focus the screen so keys 1-3 reach it.
-	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(Screen);
-	InputMode.SetHideCursorDuringCapture(false);
-	Controller->SetInputMode(InputMode);
 }
 
 /**
- * Removes the picking screen and gives back normal game input.
+ * Removes the players' components, which also removes their popups.
  */
-void ARockPaperScissorsMinigame::HideScreen()
+void ARockPaperScissorsMinigame::RemovePlayerComponents()
 {
-	if (!Screen.IsValid())
+	for (URockPaperScissorsPlayerComponent* Component : PlayerComponents)
 	{
-		return;
+		if (IsValid(Component))
+		{
+			Component->DestroyComponent();
+		}
 	}
 
-	UWorld* World = GetWorld();
-	if (UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr)
-	{
-		Viewport->RemoveViewportWidgetContent(Screen.ToSharedRef());
-	}
+	PlayerComponents.Reset();
+}
 
-	if (APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr)
+/**
+ * Sends every player their current view.
+ */
+void ARockPaperScissorsMinigame::RefreshViews()
+{
+	for (URockPaperScissorsPlayerComponent* Component : PlayerComponents)
 	{
-		Controller->SetShowMouseCursor(bPrevShowMouseCursor);
-		Controller->SetInputMode(FInputModeGameOnly());
+		if (IsValid(Component))
+		{
+			Component->UpdateView();
+		}
 	}
-
-	Screen.Reset();
 }
 
 /**
@@ -602,33 +593,26 @@ bool ARockPaperScissorsMinigame::HaveAllPlayersPicked() const
 }
 
 /**
- * @return True if the player is controlled on this machine, so they can pick themselves
- */
-bool ARockPaperScissorsMinigame::CanPickThemselves(const AChaosCarnivalPlayerState* Player)
-{
-	const APlayerController* Controller = Player ? Player->GetPlayerController() : nullptr;
-	return Controller && Controller->IsLocalController();
-}
-
-/**
- * @return Rock, paper or scissors, at random
- */
-ERockPaperScissorsChoice ARockPaperScissorsMinigame::GetRandomChoice()
-{
-	return static_cast<ERockPaperScissorsChoice>(FMath::RandRange(
-		static_cast<int32>(ERockPaperScissorsChoice::Rock),
-		static_cast<int32>(ERockPaperScissorsChoice::Scissors)
-	));
-}
-
-/**
- * @return 1 if A beats B, -1 if B beats A, 0 for a draw
+ * Decides a throw. Not picking (None) loses against any pick.
+ * @return 1 if A wins, -1 if B wins, 0 for a draw (same pick, or neither picked)
  */
 int32 ARockPaperScissorsMinigame::CompareChoices(ERockPaperScissorsChoice A, ERockPaperScissorsChoice B)
 {
+	// The same pick, or neither picked.
 	if (A == B)
 	{
 		return 0;
+	}
+
+	// Not picking loses.
+	if (A == ERockPaperScissorsChoice::None)
+	{
+		return -1;
+	}
+
+	if (B == ERockPaperScissorsChoice::None)
+	{
+		return 1;
 	}
 
 	const bool bAWins = (A == ERockPaperScissorsChoice::Rock && B == ERockPaperScissorsChoice::Scissors)

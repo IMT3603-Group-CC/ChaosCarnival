@@ -5,7 +5,7 @@
 #include "RockPaperScissorsMinigame.generated.h"
 
 class AChaosCarnivalPlayerState;
-class SWidget;
+class URockPaperScissorsPlayerComponent;
 
 /**
  * A rock, paper or scissors pick.
@@ -72,8 +72,9 @@ struct FRockPaperScissorsGroup
  * With 4 players: two matches, then a winners final (1st/2nd) and a losers final (3rd/4th).
  * With an odd number of players in a group, one player gets a bye and counts as a winner.
  *
- * Players on this machine pick with SubmitChoice, through the on-screen buttons or keys 1-3.
- * Everyone else gets a random pick, and so does anyone who hasn't picked when the pick time runs out.
+ * Every player picks on their own machine: the minigame adds a URockPaperScissorsPlayerComponent to each
+ * player's PlayerController, which shows them a popup (buttons or keys 1-3) and sends their pick back here.
+ * A player who hasn't picked when the pick time runs out loses the throw.
  */
 UCLASS()
 class CHAOSCARNIVAL_API ARockPaperScissorsMinigame : public AMinigameBase
@@ -156,7 +157,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
 	int32 GetPlacement(const AChaosCarnivalPlayerState* Player) const;
 
-	/** @return 1 if A beats B, -1 if B beats A, 0 for a draw */
+	/**
+	 * Decides a throw. Not picking (None) loses against any pick.
+	 *
+	 * @return 1 if A wins, -1 if B wins, 0 for a draw (same pick, or neither picked)
+	 */
 	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
 	static int32 CompareChoices(ERockPaperScissorsChoice A, ERockPaperScissorsChoice B);
 
@@ -174,9 +179,9 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Rock Paper Scissors", meta = (ClampMin = "1"))
 	int32 ThrowsToWin = 2;
 
-	/** Seconds players get to pick. Anyone who hasn't picked by then gets a random pick. */
+	/** Seconds players get to pick. Anyone who hasn't picked by then loses the throw. */
 	UPROPERTY(EditAnywhere, Category = "Rock Paper Scissors", meta = (ClampMin = "1", Units = "s"))
-	float PickTime = 5.f;
+	float PickTime = 30.f;
 
 	/** Seconds the picks are shown before the next throw. */
 	UPROPERTY(EditAnywhere, Category = "Rock Paper Scissors", meta = (ClampMin = "0.1", Units = "s"))
@@ -201,9 +206,12 @@ private:
 	/** Ends the minigame once every player has a placement. */
 	void FinishBracket();
 
-	/** Shows the picking screen to the player on this machine, if they are playing. */
-	void ShowScreen();
-	void HideScreen();
+	/** Gives every player a component that shows them the popup on their own machine. */
+	void AddPlayerComponents();
+	void RemovePlayerComponents();
+
+	/** Sends every player their current view. Call after anything changes. */
+	void RefreshViews();
 
 	FRockPaperScissorsMatch* FindUndecidedMatch(const AChaosCarnivalPlayerState* Player);
 
@@ -212,9 +220,6 @@ private:
 	bool IsMatchDecided(const FRockPaperScissorsMatch& Match) const;
 	bool HaveAllPlayersPicked() const;
 
-	/** True if the player is on this machine, so they can pick themselves. */
-	static bool CanPickThemselves(const AChaosCarnivalPlayerState* Player);
-	static ERockPaperScissorsChoice GetRandomChoice();
 
 	/** Groups still playing for their placements. */
 	UPROPERTY(Transient)
@@ -235,7 +240,7 @@ private:
 	FTimerHandle RevealTimer;
 	FTimerHandle FinishTimer;
 
-	/** The picking screen on this machine. */
-	TSharedPtr<SWidget> Screen;
-	bool bPrevShowMouseCursor = false;
+	/** One per player, on their PlayerController. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<URockPaperScissorsPlayerComponent>> PlayerComponents;
 };

@@ -4,28 +4,27 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Minigames/RockPaperScissors/RockPaperScissorsMinigame.h"
 
-class AChaosCarnivalPlayerState;
+class URockPaperScissorsPlayerComponent;
+struct FRockPaperScissorsView;
 
 /**
- * The Rock Paper Scissors screen for the player on this machine.
+ * The Rock Paper Scissors popup, shown on each player's own machine.
  *
  * Shows who they play, the score and the result of each throw, and lets them pick
  * with the buttons or keys 1 (rock), 2 (paper) and 3 (scissors).
- * Everything is read from the minigame every frame, so the screen never needs to be told about changes.
+ * Everything is read from the player's component every frame, so the popup never needs to be told about changes.
  */
 class SRockPaperScissorsScreen : public SCompoundWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SRockPaperScissorsScreen) {}
-		/** The minigame being played. */
-		SLATE_ARGUMENT(TWeakObjectPtr<ARockPaperScissorsMinigame>, Minigame)
-		/** The player on this machine. */
-		SLATE_ARGUMENT(TWeakObjectPtr<AChaosCarnivalPlayerState>, Player)
+		/** The component that connects this player to the minigame. */
+		SLATE_ARGUMENT(TWeakObjectPtr<URockPaperScissorsPlayerComponent>, Component)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
 
-	/** Lets the screen receive keys 1-3. */
+	/** Lets the popup receive keys 1-3. */
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 
 	/** Picks with keys 1 (rock), 2 (paper) and 3 (scissors). */
@@ -47,8 +46,8 @@ private:
 	/** The buttons are only shown while the player has to pick. */
 	EVisibility GetButtonsVisibility() const;
 
-	bool IsReady() const { return Minigame.IsValid() && Player.IsValid(); }
+	/** The player's current view, or nullptr once the minigame is over. */
+	const FRockPaperScissorsView* GetView() const;
 
-	TWeakObjectPtr<ARockPaperScissorsMinigame> Minigame;
-	TWeakObjectPtr<AChaosCarnivalPlayerState> Player;
+	TWeakObjectPtr<URockPaperScissorsPlayerComponent> Component;
 };

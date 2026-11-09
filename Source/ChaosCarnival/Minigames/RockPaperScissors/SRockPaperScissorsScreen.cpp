@@ -1,6 +1,6 @@
 #include "SRockPaperScissorsScreen.h"
 
-#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Minigames/RockPaperScissors/RockPaperScissorsPlayerComponent.h"
 #include "InputCoreTypes.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SBoxPanel.h"
@@ -14,19 +14,18 @@ namespace
 {
 	FText ChoiceText(ERockPaperScissorsChoice Choice)
 	{
-		return UEnum::GetDisplayValueAsText(Choice);
-	}
+		if (Choice == ERockPaperScissorsChoice::None)
+		{
+			return LOCTEXT("NoPick", "No pick");
+		}
 
-	FText NameText(const AChaosCarnivalPlayerState* Player)
-	{
-		return FText::FromString(Player ? Player->GetPlayerName() : TEXT("Unknown"));
+		return UEnum::GetDisplayValueAsText(Choice);
 	}
 }
 
 void SRockPaperScissorsScreen::Construct(const FArguments& InArgs)
 {
-	Minigame = InArgs._Minigame;
-	Player = InArgs._Player;
+	Component = InArgs._Component;
 
 	ChildSlot
 	.HAlign(HAlign_Center)
@@ -142,123 +141,125 @@ TSharedRef<SWidget> SRockPaperScissorsScreen::MakeChoiceButton(ERockPaperScissor
 }
 
 /**
- * Sends the player's pick to the minigame.
+ * Sends the player's pick to the server.
  */
 FReply SRockPaperScissorsScreen::Pick(ERockPaperScissorsChoice Choice)
 {
-	if (IsReady())
+	const FRockPaperScissorsView* View = GetView();
+	if (View && View->bCanPick)
 	{
-		Minigame->SubmitChoice(Player.Get(), Choice);
+		Component->SubmitChoice(Choice);
 	}
 
-	// Handled even if the pick was too late, so the key doesn't reach the game.
+	// Handled even if it isn't time to pick, so the key doesn't reach the game.
 	return FReply::Handled();
+}
+
+const FRockPaperScissorsView* SRockPaperScissorsScreen::GetView() const
+{
+	return Component.IsValid() ? &Component->GetView() : nullptr;
 }
 
 FText SRockPaperScissorsScreen::GetMatchText() const
 {
-	if (!IsReady())
+	const FRockPaperScissorsView* View = GetView();
+	if (!View)
 	{
 		return FText::GetEmpty();
 	}
 
-	const FText Round = FText::AsNumber(Minigame->GetBracketRound());
-	const AChaosCarnivalPlayerState* Opponent = Minigame->GetOpponent(Player.Get());
+	const FText Round = FText::AsNumber(View->BracketRound);
 
-	if (!Opponent)
+	if (View->OpponentName.IsEmpty())
 	{
 		return FText::Format(LOCTEXT("RoundOnly", "Round {0}"), Round);
 	}
 
-	return FText::Format(LOCTEXT("RoundMatch", "Round {0}: You vs {1}"), Round, NameText(Opponent));
+	return FText::Format(
+		LOCTEXT("RoundMatch", "Round {0}: You vs {1}"),
+		Round,
+		FText::FromString(View->OpponentName)
+	);
 }
 
 FText SRockPaperScissorsScreen::GetScoreText() const
 {
-	if (!IsReady() || !Minigame->GetOpponent(Player.Get()))
+	const FRockPaperScissorsView* View = GetView();
+	if (!View || View->OpponentName.IsEmpty())
 	{
 		return FText::GetEmpty();
 	}
 
-	int32 Wins = 0;
-	int32 OpponentWins = 0;
-	Minigame->GetMatchScore(Player.Get(), Wins, OpponentWins);
-
 	return FText::Format(
 		LOCTEXT("Score", "{0} - {1}   (first to {2})"),
-		FText::AsNumber(Wins),
-		FText::AsNumber(OpponentWins),
-		FText::AsNumber(Minigame->GetThrowsToWin())
+		FText::AsNumber(View->Wins),
+		FText::AsNumber(View->OpponentWins),
+		FText::AsNumber(View->ThrowsToWin)
 	);
 }
 
 FText SRockPaperScissorsScreen::GetStatusText() const
 {
-	if (!IsReady())
+	const FRockPaperScissorsView* View = GetView();
+	if (!View)
 	{
 		return FText::GetEmpty();
 	}
 
-	const int32 Placement = Minigame->GetPlacement(Player.Get());
-	if (Placement > 0)
+	if (View->Placement > 0)
 	{
-		return FText::Format(LOCTEXT("Placement", "You finished in place {0}!"), FText::AsNumber(Placement));
+		return FText::Format(LOCTEXT("Placement", "You finished in place {0}!"), FText::AsNumber(View->Placement));
 	}
 
-	const AChaosCarnivalPlayerState* Opponent = Minigame->GetOpponent(Player.Get());
-	if (!Opponent)
+	if (View->OpponentName.IsEmpty())
 	{
 		return LOCTEXT("Bye", "You have a bye this round.\nWaiting for the other matches...");
 	}
 
-	if (Minigame->IsWaitingForChoice(Player.Get()))
+	if (View->bCanPick)
 	{
 		return FText::Format(
 			LOCTEXT("Pick", "Pick! {0}"),
-			FText::AsNumber(FMath::CeilToInt(Minigame->GetPickTimeRemaining()))
+			FText::AsNumber(FMath::CeilToInt(Component->GetPickTimeRemaining()))
 		);
 	}
 
-	// The last throw: "You: Rock   Player 2: Scissors"
-	ERockPaperScissorsChoice Choice = ERockPaperScissorsChoice::None;
-	ERockPaperScissorsChoice OpponentChoice = ERockPaperScissorsChoice::None;
-	Minigame->GetLastThrow(Player.Get(), Choice, OpponentChoice);
+	const bool bMatchDecided = View->Wins >= View->ThrowsToWin || View->OpponentWins >= View->ThrowsToWin;
 
-	if (Choice == ERockPaperScissorsChoice::None || OpponentChoice == ERockPaperScissorsChoice::None)
+	// The picks stay hidden until everyone has picked.
+	if (!View->bShowingThrow && !bMatchDecided)
 	{
 		return LOCTEXT("Waiting", "Waiting...");
 	}
 
+	// The last throw: "You: Rock   Player 2: Scissors". A missed pick shows as "No pick".
+	const FText OpponentName = FText::FromString(View->OpponentName);
 	const FText Picks = FText::Format(
 		LOCTEXT("Picks", "You: {0}   {1}: {2}"),
-		ChoiceText(Choice),
-		NameText(Opponent),
-		ChoiceText(OpponentChoice)
+		ChoiceText(View->Choice),
+		OpponentName,
+		ChoiceText(View->OpponentChoice)
 	);
 
-	int32 Wins = 0;
-	int32 OpponentWins = 0;
-	Minigame->GetMatchScore(Player.Get(), Wins, OpponentWins);
-
 	FText Result;
-	if (Wins >= Minigame->GetThrowsToWin())
+	if (View->Wins >= View->ThrowsToWin)
 	{
 		Result = LOCTEXT("WonMatch", "You won the match!");
 	}
-	else if (OpponentWins >= Minigame->GetThrowsToWin())
+	else if (View->OpponentWins >= View->ThrowsToWin)
 	{
-		Result = FText::Format(LOCTEXT("LostMatch", "{0} won the match."), NameText(Opponent));
+		Result = FText::Format(LOCTEXT("LostMatch", "{0} won the match."), OpponentName);
 	}
 	else
 	{
-		const int32 Outcome = ARockPaperScissorsMinigame::CompareChoices(Choice, OpponentChoice);
+		const int32 Outcome = ARockPaperScissorsMinigame::CompareChoices(View->Choice, View->OpponentChoice);
 		if (Outcome > 0)
 		{
 			Result = LOCTEXT("WonThrow", "You win the throw!");
 		}
 		else if (Outcome < 0)
 		{
-			Result = FText::Format(LOCTEXT("LostThrow", "{0} wins the throw."), NameText(Opponent));
+			Result = FText::Format(LOCTEXT("LostThrow", "{0} wins the throw."), OpponentName);
 		}
 		else
 		{
@@ -271,9 +272,8 @@ FText SRockPaperScissorsScreen::GetStatusText() const
 
 EVisibility SRockPaperScissorsScreen::GetButtonsVisibility() const
 {
-	return IsReady() && Minigame->IsWaitingForChoice(Player.Get())
-		? EVisibility::Visible
-		: EVisibility::Hidden;
+	const FRockPaperScissorsView* View = GetView();
+	return View && View->bCanPick ? EVisibility::Visible : EVisibility::Hidden;
 }
 
 #undef LOCTEXT_NAMESPACE
