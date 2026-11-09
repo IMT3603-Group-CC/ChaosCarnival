@@ -5,6 +5,7 @@
 #include "RockPaperScissorsMinigame.generated.h"
 
 class AChaosCarnivalPlayerState;
+class SWidget;
 
 /**
  * A rock, paper or scissors pick.
@@ -71,8 +72,8 @@ struct FRockPaperScissorsGroup
  * With 4 players: two matches, then a winners final (1st/2nd) and a losers final (3rd/4th).
  * With an odd number of players in a group, one player gets a bye and counts as a winner.
  *
- * Players on this machine pick with SubmitChoice. Everyone else gets a random pick, and so does
- * anyone who hasn't picked when the pick time runs out.
+ * Players on this machine pick with SubmitChoice, through the on-screen buttons or keys 1-3.
+ * Everyone else gets a random pick, and so does anyone who hasn't picked when the pick time runs out.
  */
 UCLASS()
 class CHAOSCARNIVAL_API ARockPaperScissorsMinigame : public AMinigameBase
@@ -91,6 +92,73 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Rock Paper Scissors")
 	bool SubmitChoice(AChaosCarnivalPlayerState* Player, ERockPaperScissorsChoice Choice);
+
+	/** Gets the current bracket round, starting at 1. */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	int32 GetBracketRound() const { return BracketRound; }
+
+	/** Gets how many throws a player must win to win a match. */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	int32 GetThrowsToWin() const { return ThrowsToWin; }
+
+	/**
+	 * True if the player is in a match and still has to pick for the current throw.
+	 *
+	 * @param Player Player to check
+	 */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	bool IsWaitingForChoice(const AChaosCarnivalPlayerState* Player) const;
+
+	/** True while the picks of the last throw are being shown. */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	bool IsShowingThrow() const;
+
+	/** Gets the seconds left to pick, or 0 when it isn't time to pick. */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	float GetPickTimeRemaining() const;
+
+	/**
+	 * Gets who the player plays this bracket round.
+	 *
+	 * @param Player Player to check
+	 * @return The opponent, or nullptr if the player has a bye or a placement
+	 */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	AChaosCarnivalPlayerState* GetOpponent(const AChaosCarnivalPlayerState* Player) const;
+
+	/**
+	 * Gets the throws won in the player's match this bracket round.
+	 *
+	 * @param Player Player to check
+	 * @param OutWins Throws the player has won
+	 * @param OutOpponentWins Throws their opponent has won
+	 */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	void GetMatchScore(const AChaosCarnivalPlayerState* Player, int32& OutWins, int32& OutOpponentWins) const;
+
+	/**
+	 * Gets the picks of the player's latest throw. Both are None while picks are still being made,
+	 * so the opponent's pick can't be seen early.
+	 *
+	 * @param Player Player to check
+	 * @param OutChoice The player's pick
+	 * @param OutOpponentChoice Their opponent's pick
+	 */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	void GetLastThrow(const AChaosCarnivalPlayerState* Player, ERockPaperScissorsChoice& OutChoice, ERockPaperScissorsChoice& OutOpponentChoice) const;
+
+	/**
+	 * Gets the player's final placement.
+	 *
+	 * @param Player Player to check
+	 * @return 1 for first place, or 0 while the player is still playing
+	 */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	int32 GetPlacement(const AChaosCarnivalPlayerState* Player) const;
+
+	/** @return 1 if A beats B, -1 if B beats A, 0 for a draw */
+	UFUNCTION(BlueprintPure, Category = "Rock Paper Scissors")
+	static int32 CompareChoices(ERockPaperScissorsChoice A, ERockPaperScissorsChoice B);
 
 protected:
 	/** Sets up the bracket and starts the first round. */
@@ -114,6 +182,10 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Rock Paper Scissors", meta = (ClampMin = "0.1", Units = "s"))
 	float RevealTime = 1.5f;
 
+	/** Seconds the final placements are shown before the minigame ends. */
+	UPROPERTY(EditAnywhere, Category = "Rock Paper Scissors", meta = (ClampMin = "0.1", Units = "s"))
+	float ResultsTime = 3.f;
+
 	/** Places players whose group is down to one player, and pairs up everyone else. */
 	void StartBracketRound();
 
@@ -126,16 +198,23 @@ private:
 	/** Splits each group into winners and losers. */
 	void FinishBracketRound();
 
+	/** Ends the minigame once every player has a placement. */
+	void FinishBracket();
+
+	/** Shows the picking screen to the player on this machine, if they are playing. */
+	void ShowScreen();
+	void HideScreen();
+
 	FRockPaperScissorsMatch* FindUndecidedMatch(const AChaosCarnivalPlayerState* Player);
+
+	/** Finds the player's match this bracket round, decided or not. */
+	const FRockPaperScissorsMatch* FindMatch(const AChaosCarnivalPlayerState* Player) const;
 	bool IsMatchDecided(const FRockPaperScissorsMatch& Match) const;
 	bool HaveAllPlayersPicked() const;
 
 	/** True if the player is on this machine, so they can pick themselves. */
 	static bool CanPickThemselves(const AChaosCarnivalPlayerState* Player);
 	static ERockPaperScissorsChoice GetRandomChoice();
-
-	/** @return 1 if A beats B, -1 if B beats A, 0 for a draw */
-	static int32 CompareChoices(ERockPaperScissorsChoice A, ERockPaperScissorsChoice B);
 
 	/** Groups still playing for their placements. */
 	UPROPERTY(Transient)
@@ -145,9 +224,18 @@ private:
 	UPROPERTY(Transient)
 	TArray<FRockPaperScissorsMatch> Matches;
 
+	/** The final placement of each player who has one. */
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<AChaosCarnivalPlayerState>, int32> Placements;
+
 	int32 BracketRound = 0;
 	bool bWaitingForPicks = false;
 
 	FTimerHandle PickTimer;
 	FTimerHandle RevealTimer;
+	FTimerHandle FinishTimer;
+
+	/** The picking screen on this machine. */
+	TSharedPtr<SWidget> Screen;
+	bool bPrevShowMouseCursor = false;
 };

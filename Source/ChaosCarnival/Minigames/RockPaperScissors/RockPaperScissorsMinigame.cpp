@@ -1,6 +1,9 @@
 #include "RockPaperScissorsMinigame.h"
 
+#include "Minigames/RockPaperScissors/SRockPaperScissorsScreen.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
@@ -17,6 +20,9 @@ namespace
 	{
 		return Player ? Player->GetPlayerName() : TEXT("Unknown");
 	}
+
+	// Above the slot machine prompt (100), below the match results screen (200).
+	constexpr int32 ScreenZOrder = 150;
 }
 
 ARockPaperScissorsMinigame::ARockPaperScissorsMinigame()
@@ -53,8 +59,10 @@ void ARockPaperScissorsMinigame::OnMinigameStarted_Implementation()
 
 	Groups.Reset();
 	Groups.Add(Everyone);
+	Placements.Reset();
 	BracketRound = 0;
 
+	ShowScreen();
 	StartBracketRound();
 }
 
@@ -111,6 +119,7 @@ void ARockPaperScissorsMinigame::StartBracketRound()
 		{
 			// The score is the placement (lowest wins).
 			SetScore(Group.Players[0], static_cast<float>(Group.FirstPlacement));
+			Placements.Add(Group.Players[0], Group.FirstPlacement);
 
 			UE_LOG(
 				LogTemp,
@@ -128,9 +137,10 @@ void ARockPaperScissorsMinigame::StartBracketRound()
 
 	Groups = StillPlaying;
 
+	// Everyone has a placement: show them for a moment, then end the minigame.
 	if (Groups.IsEmpty())
 	{
-		FinishMinigame();
+		GetWorldTimerManager().SetTimer(FinishTimer, this, &ARockPaperScissorsMinigame::FinishBracket, ResultsTime, false);
 		return;
 	}
 
@@ -329,7 +339,15 @@ void ARockPaperScissorsMinigame::FinishBracketRound()
 }
 
 /**
- * Stops any throw in progress, for example if the minigame is ended early.
+ * Ends the minigame once every player has a placement.
+ */
+void ARockPaperScissorsMinigame::FinishBracket()
+{
+	FinishMinigame();
+}
+
+/**
+ * Stops any throw in progress, for example if the minigame is ended early, and removes the screen.
  */
 void ARockPaperScissorsMinigame::OnMinigameFinished_Implementation()
 {
@@ -338,13 +356,192 @@ void ARockPaperScissorsMinigame::OnMinigameFinished_Implementation()
 	bWaitingForPicks = false;
 	GetWorldTimerManager().ClearTimer(PickTimer);
 	GetWorldTimerManager().ClearTimer(RevealTimer);
+	GetWorldTimerManager().ClearTimer(FinishTimer);
+
+	HideScreen();
 }
 
 void ARockPaperScissorsMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(PickTimer);
 	GetWorldTimerManager().ClearTimer(RevealTimer);
+	GetWorldTimerManager().ClearTimer(FinishTimer);
+	HideScreen();
 	Super::EndPlay(EndPlayReason);
+}
+
+/**
+ * Shows the picking screen to the player on this machine, if they are playing, and gives them a cursor to click with.
+ */
+void ARockPaperScissorsMinigame::ShowScreen()
+{
+	UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	if (!Viewport || !Controller || !Controller->IsLocalController())
+	{
+		return;
+	}
+
+	AChaosCarnivalPlayerState* LocalPlayer = Controller->GetPlayerState<AChaosCarnivalPlayerState>();
+	if (!LocalPlayer || !GetPlayers().Contains(LocalPlayer))
+	{
+		return;
+	}
+
+	HideScreen();
+
+	Screen = SNew(SRockPaperScissorsScreen)
+		.Minigame(this)
+		.Player(LocalPlayer);
+
+	Viewport->AddViewportWidgetContent(Screen.ToSharedRef(), ScreenZOrder);
+
+	bPrevShowMouseCursor = Controller->ShouldShowMouseCursor();
+	Controller->SetShowMouseCursor(true);
+
+	// Focus the screen so keys 1-3 reach it.
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(Screen);
+	InputMode.SetHideCursorDuringCapture(false);
+	Controller->SetInputMode(InputMode);
+}
+
+/**
+ * Removes the picking screen and gives back normal game input.
+ */
+void ARockPaperScissorsMinigame::HideScreen()
+{
+	if (!Screen.IsValid())
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr)
+	{
+		Viewport->RemoveViewportWidgetContent(Screen.ToSharedRef());
+	}
+
+	if (APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr)
+	{
+		Controller->SetShowMouseCursor(bPrevShowMouseCursor);
+		Controller->SetInputMode(FInputModeGameOnly());
+	}
+
+	Screen.Reset();
+}
+
+/**
+ * @param Player Player to check
+ * @return True if the player still has to pick for the current throw
+ */
+bool ARockPaperScissorsMinigame::IsWaitingForChoice(const AChaosCarnivalPlayerState* Player) const
+{
+	const FRockPaperScissorsMatch* Match = FindMatch(Player);
+	if (!bWaitingForPicks || !Match || IsMatchDecided(*Match))
+	{
+		return false;
+	}
+
+	const ERockPaperScissorsChoice Pick = Match->PlayerA == Player ? Match->ChoiceA : Match->ChoiceB;
+	return Pick == ERockPaperScissorsChoice::None;
+}
+
+/**
+ * @return True while the picks of the last throw are being shown
+ */
+bool ARockPaperScissorsMinigame::IsShowingThrow() const
+{
+	return !bWaitingForPicks && GetWorldTimerManager().IsTimerActive(RevealTimer);
+}
+
+/**
+ * @return The seconds left to pick, or 0 when it isn't time to pick
+ */
+float ARockPaperScissorsMinigame::GetPickTimeRemaining() const
+{
+	if (!bWaitingForPicks || !GetWorldTimerManager().IsTimerActive(PickTimer))
+	{
+		return 0.f;
+	}
+
+	return GetWorldTimerManager().GetTimerRemaining(PickTimer);
+}
+
+/**
+ * @param Player Player to check
+ * @return The player's opponent this bracket round, or nullptr if they have none
+ */
+AChaosCarnivalPlayerState* ARockPaperScissorsMinigame::GetOpponent(const AChaosCarnivalPlayerState* Player) const
+{
+	const FRockPaperScissorsMatch* Match = FindMatch(Player);
+	if (!Match)
+	{
+		return nullptr;
+	}
+
+	return Match->PlayerA == Player ? Match->PlayerB : Match->PlayerA;
+}
+
+/**
+ * Gets the throws won in the player's match this bracket round.
+ * @param Player Player to check
+ * @param OutWins Throws the player has won
+ * @param OutOpponentWins Throws their opponent has won
+ */
+void ARockPaperScissorsMinigame::GetMatchScore(const AChaosCarnivalPlayerState* Player, int32& OutWins, int32& OutOpponentWins) const
+{
+	OutWins = 0;
+	OutOpponentWins = 0;
+
+	if (const FRockPaperScissorsMatch* Match = FindMatch(Player))
+	{
+		const bool bIsA = Match->PlayerA == Player;
+		OutWins = bIsA ? Match->WinsA : Match->WinsB;
+		OutOpponentWins = bIsA ? Match->WinsB : Match->WinsA;
+	}
+}
+
+/**
+ * Gets the picks of the player's latest throw. None while picks are still being made.
+ * @param Player Player to check
+ * @param OutChoice The player's pick
+ * @param OutOpponentChoice Their opponent's pick
+ */
+void ARockPaperScissorsMinigame::GetLastThrow(const AChaosCarnivalPlayerState* Player, ERockPaperScissorsChoice& OutChoice, ERockPaperScissorsChoice& OutOpponentChoice) const
+{
+	OutChoice = ERockPaperScissorsChoice::None;
+	OutOpponentChoice = ERockPaperScissorsChoice::None;
+
+	const FRockPaperScissorsMatch* Match = FindMatch(Player);
+
+	// Keep the picks hidden until everyone in the match has picked.
+	if (!Match || (bWaitingForPicks && !IsMatchDecided(*Match)))
+	{
+		return;
+	}
+
+	const bool bIsA = Match->PlayerA == Player;
+	OutChoice = bIsA ? Match->ChoiceA : Match->ChoiceB;
+	OutOpponentChoice = bIsA ? Match->ChoiceB : Match->ChoiceA;
+}
+
+/**
+ * @param Player Player to check
+ * @return The player's final placement, or 0 while they are still playing
+ */
+int32 ARockPaperScissorsMinigame::GetPlacement(const AChaosCarnivalPlayerState* Player) const
+{
+	for (const TPair<TObjectPtr<AChaosCarnivalPlayerState>, int32>& Entry : Placements)
+	{
+		if (Entry.Key == Player)
+		{
+			return Entry.Value;
+		}
+	}
+
+	return 0;
 }
 
 /**
@@ -355,6 +552,22 @@ FRockPaperScissorsMatch* ARockPaperScissorsMinigame::FindUndecidedMatch(const AC
 	for (FRockPaperScissorsMatch& Match : Matches)
 	{
 		if ((Match.PlayerA == Player || Match.PlayerB == Player) && !IsMatchDecided(Match))
+		{
+			return &Match;
+		}
+	}
+
+	return nullptr;
+}
+
+/**
+ * @return The player's match this bracket round, decided or not, or nullptr if they have none
+ */
+const FRockPaperScissorsMatch* ARockPaperScissorsMinigame::FindMatch(const AChaosCarnivalPlayerState* Player) const
+{
+	for (const FRockPaperScissorsMatch& Match : Matches)
+	{
+		if (Match.PlayerA == Player || Match.PlayerB == Player)
 		{
 			return &Match;
 		}
