@@ -1,0 +1,31 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MinigameTypes.generated.h"
+
+class AChaosCarnivalPlayerState;
+
+/**
+ * How one player did in a minigame.
+ */
+USTRUCT(BlueprintType)
+struct FMinigameResult
+{
+	GENERATED_BODY()
+
+	/** The player this result is for. */
+	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
+	TObjectPtr<AChaosCarnivalPlayerState> Player;
+
+	/** The player's score when the minigame finished. */
+	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
+	float Score = 0.f;
+
+	/** False if the player never got a score, for example if they didn't finish a race. */
+	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
+	bool bHasScore = false;
+
+	/** 1 for first place. Tied players share a placement (1, 1, 3). */
+	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
+	int32 Placement = 0;
+};
