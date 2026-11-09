@@ -1,0 +1,442 @@
+#include "MinigameManager.h"
+
+#include "Minigames/MinigameBase.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/TicketComponent.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
+#include "Player/Health/HealthComponent.h"
+#include "Results/MatchWinnerLibrary.h"
+#include "Engine/Level.h"
+#include "Engine/LevelStreamingDynamic.h"
+#include "Engine/World.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
+
+AMinigameManager::AMinigameManager()
+{
+	PrimaryActorTick.bCanEverTick = false;
+}
+
+/**
+ * Picks a random minigame and starts loading its level.
+ * @return True if a minigame is loading
+ */
+bool AMinigameManager::StartRandomMinigame()
+{
+	// Only the server moves players around.
+	if (!HasAuthority())
+	{
+		return false;
+	}
+
+	if (IsPlayingMinigame())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Minigame start rejected: A minigame is already running.")
+		);
+
+		return false;
+	}
+
+	if (UMatchWinnerLibrary::GetPlayersInMatch(this).IsEmpty())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Minigame start rejected: No players. Is the level using the Chaos Carnival GameMode?")
+		);
+
+		return false;
+	}
+
+	// Pick a random minigame, skipping empty entries in the list.
+	TArray<TSoftObjectPtr<UWorld>> Levels = MinigameLevels;
+	Levels.RemoveAll([](const TSoftObjectPtr<UWorld>& Level) { return Level.IsNull(); });
+
+	if (Levels.IsEmpty())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Minigame start rejected: No minigame levels are set on the MinigameManager.")
+		);
+
+		return false;
+	}
+
+	const TSoftObjectPtr<UWorld>& Level = Levels[FMath::RandRange(0, Levels.Num() - 1)];
+
+	// Load the minigame into the board world, far away from the board.
+	bool bLoading = false;
+	MinigameLevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
+		this,
+		Level,
+		MinigameLocation,
+		FRotator::ZeroRotator,
+		bLoading
+	);
+
+	if (!bLoading || !MinigameLevel)
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("Minigame start failed: Could not load %s."),
+			*Level.ToString()
+		);
+
+		MinigameLevel = nullptr;
+		return false;
+	}
+
+	MinigameLevel->OnLevelShown.AddDynamic(this, &AMinigameManager::HandleMinigameLevelShown);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Loading minigame %s."),
+		*Level.GetAssetName()
+	);
+
+	return true;
+}
+
+/**
+ * Called when the minigame level has loaded. Moves the players into it and starts the minigame.
+ */
+void AMinigameManager::HandleMinigameLevelShown()
+{
+	CurrentMinigame = FindMinigameInLevel();
+	if (!CurrentMinigame)
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("Minigame start failed: The minigame level has no minigame actor (a subclass of MinigameBase).")
+		);
+
+		ReturnPlayersToBoard();
+		return;
+	}
+
+	const TArray<AChaosCarnivalPlayerState*> Players = MovePlayersIntoMinigame(
+		UMatchWinnerLibrary::GetPlayersInMatch(this)
+	);
+
+	if (Players.IsEmpty())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("Minigame start failed: No players could be moved into %s."),
+			*CurrentMinigame->GetMinigameName().ToString()
+		);
+
+		ReturnPlayersToBoard();
+		return;
+	}
+
+	CurrentMinigame->OnFinished.AddDynamic(this, &AMinigameManager::HandleMinigameFinished);
+	CurrentMinigame->StartMinigame(Players);
+	OnMinigameStarted.Broadcast(CurrentMinigame);
+}
+
+/**
+ * Called when the minigame finishes.
+ * @param Minigame The minigame that finished
+ */
+void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
+{
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Minigame %s is over."),
+		*Minigame->GetMinigameName().ToString()
+	);
+
+	GiveRewards(*Minigame);
+
+	// Return on the next frame, so the minigame has finished its own finish logic first.
+	GetWorldTimerManager().SetTimerForNextTick(this, &AMinigameManager::ReturnPlayersToBoard);
+}
+
+/**
+ * Gives each player the reward for their placement. Tied players get the same reward.
+ * @param Minigame The minigame that finished
+ */
+void AMinigameManager::GiveRewards(const AMinigameBase& Minigame)
+{
+	for (const FMinigameResult& Result : Minigame.GetResults())
+	{
+		AChaosCarnivalPlayerState* Player = Result.Player;
+		if (!Player)
+		{
+			continue;
+		}
+
+		const FMinigameReward Reward = Minigame.GetRewardForPlacement(Result.Placement);
+
+		if (UTicketComponent* Tickets = Player->GetTicketComponent())
+		{
+			Tickets->AddTickets(Reward.Tickets);
+		}
+
+		if (UJokerCardComponent* JokerCards = Player->GetJokerCardComponent())
+		{
+			JokerCards->AddJokerCards(Reward.JokerCards);
+		}
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("%s placed %d and got %d Tickets and %d Joker Cards."),
+			*Player->GetPlayerName(),
+			Result.Placement,
+			Reward.Tickets,
+			Reward.JokerCards
+		);
+	}
+}
+
+/**
+ * Gives each player a minigame pawn at their spawn point and has them control it.
+ * @param Players The players to move
+ * @return The players that were moved
+ */
+TArray<AChaosCarnivalPlayerState*> AMinigameManager::MovePlayersIntoMinigame(const TArray<AChaosCarnivalPlayerState*>& Players)
+{
+	TArray<AChaosCarnivalPlayerState*> MovedPlayers;
+
+	UWorld* World = GetWorld();
+	AGameModeBase* GameMode = World ? World->GetAuthGameMode() : nullptr;
+	if (!World || !CurrentMinigame)
+	{
+		return MovedPlayers;
+	}
+
+	for (AChaosCarnivalPlayerState* Player : Players)
+	{
+		APlayerController* Controller = Player->GetPlayerController();
+		if (!Controller)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("%s has no controller and stays on the board."),
+				*Player->GetPlayerName()
+			);
+
+			continue;
+		}
+
+		// Use the minigame's pawn, or the GameMode's default pawn if it has none.
+		TSubclassOf<APawn> PawnClass = CurrentMinigame->GetPawnClass();
+		if (!PawnClass && GameMode)
+		{
+			PawnClass = GameMode->GetDefaultPawnClassForController(Controller);
+		}
+
+		if (!PawnClass)
+		{
+			UE_LOG(
+				LogTemp,
+				Error,
+				TEXT("No pawn class for %s in the minigame."),
+				*Player->GetPlayerName()
+			);
+
+			continue;
+		}
+
+		// Spawn the pawn in the minigame level, so it belongs to the minigame.
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.OverrideLevel = MinigameLevel->GetLoadedLevel();
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+		APawn* Pawn = World->SpawnActor<APawn>(
+			PawnClass,
+			CurrentMinigame->GetSpawnTransform(MovedPlayers.Num()),
+			SpawnParams
+		);
+
+		if (!Pawn)
+		{
+			continue;
+		}
+
+		// Save the board state before the player leaves their board pawn.
+		SaveBoardPlayer(Player, Controller);
+
+		MinigamePawns.Add(Pawn);
+		Controller->Possess(Pawn);
+		MovedPlayers.Add(Player);
+	}
+
+	LogBoardPlayers(TEXT("saved"));
+
+	return MovedPlayers;
+}
+
+/**
+ * Puts every player back in control of their board pawn where they left it, then unloads the minigame
+ * and tells the listeners that the minigame is over.
+ */
+void AMinigameManager::ReturnPlayersToBoard()
+{
+	for (const FBoardPlayer& BoardPlayer : BoardPlayers)
+	{
+		APawn* BoardPawn = BoardPlayer.BoardPawn;
+		if (BoardPawn)
+		{
+			// Undo the parking and put the pawn back exactly where it was.
+			BoardPawn->SetActorTransform(BoardPlayer.BoardTransform, false, nullptr, ETeleportType::TeleportPhysics);
+			BoardPawn->SetActorHiddenInGame(BoardPlayer.bWasHidden);
+			BoardPawn->SetCanBeDamaged(BoardPlayer.bCouldBeDamaged);
+		}
+
+		APlayerController* Controller = BoardPlayer.Controller;
+		if (!Controller)
+		{
+			continue;
+		}
+
+		if (BoardPawn)
+		{
+			Controller->Possess(BoardPawn);
+		}
+		else
+		{
+			// The player had no board pawn, so leave the minigame pawn.
+			Controller->UnPossess();
+		}
+	}
+
+	LogBoardPlayers(TEXT("restored"));
+	BoardPlayers.Reset();
+
+	for (APawn* Pawn : MinigamePawns)
+	{
+		if (Pawn)
+		{
+			Pawn->Destroy();
+		}
+	}
+
+	UnloadMinigameLevel();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Players are back on the board.")
+	);
+
+	OnMinigameEnded.Broadcast();
+}
+
+/**
+ * Saves the player's board state and parks their board pawn while they play the minigame.
+ * The board pawn is not destroyed, so it keeps its place on the board and anything stored on it.
+ * @param Player The player leaving the board
+ * @param Controller The player's controller, still controlling the board pawn
+ */
+void AMinigameManager::SaveBoardPlayer(AChaosCarnivalPlayerState* Player, APlayerController* Controller)
+{
+	FBoardPlayer& BoardPlayer = BoardPlayers.AddDefaulted_GetRef();
+	BoardPlayer.Player = Player;
+	BoardPlayer.Controller = Controller;
+	BoardPlayer.BoardPawn = Controller->GetPawn();
+
+	APawn* BoardPawn = BoardPlayer.BoardPawn;
+	if (!BoardPawn)
+	{
+		return;
+	}
+
+	BoardPlayer.BoardTransform = BoardPawn->GetActorTransform();
+	BoardPlayer.bWasHidden = BoardPawn->IsHidden();
+	BoardPlayer.bCouldBeDamaged = BoardPawn->CanBeDamaged();
+
+	// Nobody is on the board during the minigame, so hide the pawn and keep it safe from board hazards.
+	BoardPawn->SetActorHiddenInGame(true);
+	BoardPawn->SetCanBeDamaged(false);
+}
+
+/**
+ * Logs each player's Tickets, Joker Cards, health and board position.
+ * @param When Describes when the log is made, e.g. "saved"
+ */
+void AMinigameManager::LogBoardPlayers(const TCHAR* When) const
+{
+	for (const FBoardPlayer& BoardPlayer : BoardPlayers)
+	{
+		const AChaosCarnivalPlayerState* Player = BoardPlayer.Player;
+		if (!Player)
+		{
+			continue;
+		}
+
+		const UTicketComponent* Tickets = Player->GetTicketComponent();
+		const UJokerCardComponent* JokerCards = Player->GetJokerCardComponent();
+		const UHealthComponent* Health = Player->GetHealthComponent();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Board state %s: %s has %d Tickets, %d Joker Cards, %d/%d health, at %s."),
+			When,
+			*Player->GetPlayerName(),
+			Tickets ? Tickets->GetTickets() : 0,
+			JokerCards ? JokerCards->GetJokerCards() : 0,
+			Health ? Health->GetHealth() : 0,
+			Health ? Health->GetMaxHealth() : 0,
+			BoardPlayer.BoardPawn ? *BoardPlayer.BoardPawn->GetActorLocation().ToCompactString() : TEXT("no board pawn")
+		);
+	}
+}
+
+/**
+ * @return The first minigame actor in the loaded minigame level, or nullptr if there is none
+ */
+AMinigameBase* AMinigameManager::FindMinigameInLevel() const
+{
+	const ULevel* Level = MinigameLevel ? MinigameLevel->GetLoadedLevel() : nullptr;
+	if (!Level)
+	{
+		return nullptr;
+	}
+
+	for (AActor* Actor : Level->Actors)
+	{
+		if (AMinigameBase* Minigame = Cast<AMinigameBase>(Actor))
+		{
+			return Minigame;
+		}
+	}
+
+	return nullptr;
+}
+
+/**
+ * Unloads the minigame level and everything in it.
+ */
+void AMinigameManager::UnloadMinigameLevel()
+{
+	if (CurrentMinigame)
+	{
+		CurrentMinigame->OnFinished.RemoveAll(this);
+	}
+
+	if (MinigameLevel)
+	{
+		MinigameLevel->OnLevelShown.RemoveAll(this);
+		MinigameLevel->SetIsRequestingUnloadAndRemoval(true);
+	}
+
+	MinigameLevel = nullptr;
+	CurrentMinigame = nullptr;
+	MinigamePawns.Reset();
+}

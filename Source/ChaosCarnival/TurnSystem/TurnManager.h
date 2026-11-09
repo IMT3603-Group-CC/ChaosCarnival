@@ -5,6 +5,7 @@
 #include "TurnManager.generated.h"
 
 class USlotMachineMechanic;
+class AMinigameManager;
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -29,6 +30,8 @@ enum class ETurnPhase : uint8
 	Moving,         
 	// Waiting for the landing tiles effect to finish eg give ticket or whatever.
 	ResolvingTile,   
+	// Every player has finished their turn and the players are playing the end-of-round minigame
+	PlayingMinigame,
 	// The game has ended, no more turns can be taken
 	GameOver        
 };
@@ -243,10 +246,16 @@ private:
 	void StartTurn();
 	void SetPhase(ETurnPhase NewPhase);
 	void EndTurn();
+	void EndRound();
+	void StartNextRound();
 	void EndGame();
 
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
+
+	/** Called when the end-of-round minigame is over and the players are back on the board. */
+	UFUNCTION()
+	void HandleMinigameEnded();
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
@@ -258,6 +267,10 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	TObjectPtr<AActor> SlotMachineActor;
+
+	/** Starts a minigame at the end of every round. Leave empty to play without minigames. */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	TObjectPtr<AMinigameManager> MinigameManager;
 
 	UPROPERTY(VisibleAnywhere, Category="Turn")
 	ETurnPhase CurrentPhase = ETurnPhase::NotStarted;

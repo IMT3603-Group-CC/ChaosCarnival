@@ -50,33 +50,11 @@ AChaosCarnivalPlayerState* UMatchWinnerLibrary::BreakJokerCardTie(const TArray<A
 TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersWithMostJokerCards(const UObject* WorldContextObject)
 {
 	TArray<AChaosCarnivalPlayerState*> Leaders;
-
-	const UWorld* World = GEngine
-		? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull)
-		: nullptr;
-	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
-	if (!GameState)
-	{
-		return Leaders;
-	}
-
 	int32 MostJokerCards = 0;
 
-	for (APlayerState* PlayerState : GameState->PlayerArray)
+	// Eliminated players are out of the match and can't win.
+	for (AChaosCarnivalPlayerState* Player : GetPlayersInMatch(WorldContextObject))
 	{
-		AChaosCarnivalPlayerState* Player = Cast<AChaosCarnivalPlayerState>(PlayerState);
-		if (!Player || Player->IsOnlyASpectator())
-		{
-			continue;
-		}
-
-		// Eliminated players are out of the match and can't win.
-		const UHealthComponent* Health = Player->GetHealthComponent();
-		if (Health && Health->IsDead())
-		{
-			continue;
-		}
-
 		const UJokerCardComponent* JokerCards = Player->GetJokerCardComponent();
 		const int32 Count = JokerCards ? JokerCards->GetJokerCards() : 0;
 
@@ -95,4 +73,40 @@ TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersWithMostJokerC
 	}
 
 	return Leaders;
+}
+
+/**
+ * @return Every player still in the match, leaving out eliminated players and spectators.
+ */
+TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersInMatch(const UObject* WorldContextObject)
+{
+	TArray<AChaosCarnivalPlayerState*> Players;
+
+	const UWorld* World = GEngine
+		? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull)
+		: nullptr;
+	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+	if (!GameState)
+	{
+		return Players;
+	}
+
+	for (APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		AChaosCarnivalPlayerState* Player = Cast<AChaosCarnivalPlayerState>(PlayerState);
+		if (!Player || Player->IsOnlyASpectator())
+		{
+			continue;
+		}
+
+		const UHealthComponent* Health = Player->GetHealthComponent();
+		if (Health && Health->IsDead())
+		{
+			continue;
+		}
+
+		Players.Add(Player);
+	}
+
+	return Players;
 }
