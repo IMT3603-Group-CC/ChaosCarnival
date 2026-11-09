@@ -12,6 +12,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
 
 AMinigameManager::AMinigameManager()
 {
@@ -118,7 +119,7 @@ void AMinigameManager::HandleMinigameLevelShown()
 			TEXT("Minigame start failed: The minigame level has no minigame actor (a subclass of MinigameBase).")
 		);
 
-		UnloadMinigameLevel();
+		ReturnPlayersToBoard();
 		return;
 	}
 
@@ -135,7 +136,7 @@ void AMinigameManager::HandleMinigameLevelShown()
 			*CurrentMinigame->GetMinigameName().ToString()
 		);
 
-		UnloadMinigameLevel();
+		ReturnPlayersToBoard();
 		return;
 	}
 
@@ -158,6 +159,9 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 	);
 
 	GiveRewards(*Minigame);
+
+	// Return on the next frame, so the minigame has finished its own finish logic first.
+	GetWorldTimerManager().SetTimerForNextTick(this, &AMinigameManager::ReturnPlayersToBoard);
 }
 
 /**
@@ -278,6 +282,62 @@ TArray<AChaosCarnivalPlayerState*> AMinigameManager::MovePlayersIntoMinigame(con
 }
 
 /**
+ * Puts every player back in control of their board pawn where they left it, then unloads the minigame
+ * and tells the listeners that the minigame is over.
+ */
+void AMinigameManager::ReturnPlayersToBoard()
+{
+	for (const FBoardPlayer& BoardPlayer : BoardPlayers)
+	{
+		APawn* BoardPawn = BoardPlayer.BoardPawn;
+		if (BoardPawn)
+		{
+			// Undo the parking and put the pawn back exactly where it was.
+			BoardPawn->SetActorTransform(BoardPlayer.BoardTransform, false, nullptr, ETeleportType::TeleportPhysics);
+			BoardPawn->SetActorHiddenInGame(BoardPlayer.bWasHidden);
+			BoardPawn->SetCanBeDamaged(BoardPlayer.bCouldBeDamaged);
+		}
+
+		APlayerController* Controller = BoardPlayer.Controller;
+		if (!Controller)
+		{
+			continue;
+		}
+
+		if (BoardPawn)
+		{
+			Controller->Possess(BoardPawn);
+		}
+		else
+		{
+			// The player had no board pawn, so leave the minigame pawn.
+			Controller->UnPossess();
+		}
+	}
+
+	LogBoardPlayers(TEXT("restored"));
+	BoardPlayers.Reset();
+
+	for (APawn* Pawn : MinigamePawns)
+	{
+		if (Pawn)
+		{
+			Pawn->Destroy();
+		}
+	}
+
+	UnloadMinigameLevel();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Players are back on the board.")
+	);
+
+	OnMinigameEnded.Broadcast();
+}
+
+/**
  * Saves the player's board state and parks their board pawn while they play the minigame.
  * The board pawn is not destroyed, so it keeps its place on the board and anything stored on it.
  * @param Player The player leaving the board
@@ -333,7 +393,7 @@ void AMinigameManager::LogBoardPlayers(const TCHAR* When) const
 			JokerCards ? JokerCards->GetJokerCards() : 0,
 			Health ? Health->GetHealth() : 0,
 			Health ? Health->GetMaxHealth() : 0,
-			BoardPlayer.BoardPawn ? *BoardPlayer.BoardTransform.GetLocation().ToCompactString() : TEXT("no board pawn")
+			BoardPlayer.BoardPawn ? *BoardPlayer.BoardPawn->GetActorLocation().ToCompactString() : TEXT("no board pawn")
 		);
 	}
 }

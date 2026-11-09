@@ -11,11 +11,17 @@ ATurnManager::ATurnManager()
 }
 
 /**
- * Connects the slot machine and starts the first turn
+ * Connects the slot machine and the minigame manager, and starts the first turn
  */
 void ATurnManager::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Continue with the next round once the players are back from the end-of-round minigame.
+	if (MinigameManager)
+	{
+		MinigameManager->OnMinigameEnded.AddDynamic(this, &ATurnManager::HandleMinigameEnded);
+	}
 
 	if (SlotMachineActor)
 	{
@@ -558,6 +564,21 @@ void ATurnManager::StartNextRound()
 
 	PendingMovementSteps = 0;
 	StartTurn();
+}
+
+/**
+ * Called when the end-of-round minigame is over and the players are back on the board.
+ * Starts the next round, or ends the game if that was the last round.
+ */
+void ATurnManager::HandleMinigameEnded()
+{
+	// The game may have ended during the minigame, for example if all but one player was eliminated.
+	if (CurrentPhase != ETurnPhase::PlayingMinigame)
+	{
+		return;
+	}
+
+	StartNextRound();
 }
 
 /**
