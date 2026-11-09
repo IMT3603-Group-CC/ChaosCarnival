@@ -11,4 +11,8 @@ class CHAOSCARNIVAL_API AChaosCarnivalGameModeBase : public AGameModeBase
 
 public:
 	AChaosCarnivalGameModeBase();
+
+	virtual void HandleStartingNewPlayer_Implementation(
+		APlayerController* NewPlayer
+	) override;
 };

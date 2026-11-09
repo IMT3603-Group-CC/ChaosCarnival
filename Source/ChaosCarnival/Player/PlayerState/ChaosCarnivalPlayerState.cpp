@@ -2,6 +2,7 @@
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerResources/JokerCardComponent.h"
 #include "Player/Health/HealthComponent.h"
+#include "Net/UnrealNetwork.h"
 
 /**
  * @brief Creates one component per feature for this player.
@@ -36,4 +37,14 @@ void AChaosCarnivalPlayerState::CopyProperties(APlayerState* PlayerState)
 	{
 		NewPS->HealthComponent->CopyFrom(*HealthComponent);
 	}
+}
+
+void AChaosCarnivalPlayerState::GetLifetimeReplicatedProps(
+	TArray<FLifetimeProperty>& OutLifetimeProps
+) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AChaosCarnivalPlayerState, CurrentTile);
+	DOREPLIFETIME(AChaosCarnivalPlayerState, BoardPlayerIndex);
 }

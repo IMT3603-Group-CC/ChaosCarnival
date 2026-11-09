@@ -2,9 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "TurnManager.generated.h"
 
 class USlotMachineMechanic;
+class AChaosCarnivalPlayerState;
+class APlayerController;
 class AMinigameManager;
 
 // Phases a player can be in during their turn. 
@@ -93,6 +96,17 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGameOver);
 
 /**
+ * Delegate fired when a player is eliminated and removed from the turn order.
+ *
+ * @param PlayerIndex The index of the eliminated player
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FPlayerEliminated,
+	int32,
+	PlayerIndex
+);
+
+/**
  * Runs the turn order:
  * whose turn it is, which phase the turn is in, and when the game ends.
  */
@@ -119,6 +133,7 @@ public:
 	 * @param PlayerIndex The player asking (must be the active player)
 	 * @return true if accepted; false if not the active player or not in ItemChoice
 	 */
+	//TODO: Add which item is used and which player it targets as parameters.
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool UseItem(int32 PlayerIndex);
 
@@ -170,6 +185,10 @@ public:
 	/** Fired once when the game ends. */
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
 	FGameOver OnGameOver;
+
+	/** Fired when a player is eliminated. Bind to this for spectator setup and HUD updates. */
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FPlayerEliminated OnPlayerEliminated;
 
 	/**
 	 * True if PlayerIndex is the player whose turn it is.
@@ -226,6 +245,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool IsPlayerEliminated(int32 PlayerIndex) const { return EliminatedPlayers.Contains(PlayerIndex); }
 
+	/**
+	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
+	 *
+	 * @param PlayerIndex Player to get
+	 * @return The PlayerState, or null if no player has registered with this index yet
+	 */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	AChaosCarnivalPlayerState* GetBoardPlayerState(int32 PlayerIndex) const;
+
 	/** Gets how many players are still in the match. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetRemainingPlayerCount() const { return PlayerCount - EliminatedPlayers.Num(); }
@@ -238,9 +266,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool HasSlotMachine() const;
 
+
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Board")
+	TObjectPtr<AActor> StartTile = nullptr;
+
+
+	void RegisterPlayer(APlayerController* NewPlayer);
+
+	bool MoveActivePlayerAlongBoard(int32 Steps);
+	bool ChooseBoardPath(APlayerController* RequestingPlayer, int32 ChoiceIndex, int32 RequestId);
+
+
 protected:
-	/** Connects the slot machine, if SlotMachineActor is set, and starts the first turn. */
+	/** Connects the slot machine and registers players already present in the world. */
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	void StartTurn();
@@ -249,9 +289,33 @@ private:
 	void EndRound();
 	void StartNextRound();
 	void EndGame();
+	void TeleportToNextTile();
+	void FinishBoardMovement();
+
+	/** Stops any board movement or path choice that is still running, without finishing the move. */
+	void CancelBoardMovement();
+	FTimerHandle BoardMovementTimer;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> PendingPathChoices;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> SelectedNextTile;
+
+	int32 PathChoiceRequestId = 0;
+
+	friend class FBoardTileMovementTest;
+	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
+
+	/** Listens for a registered player's death, so it eliminates them. */
+	void RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState);
+
+	/** Eliminates the player whose health reached zero. */
+	UFUNCTION()
+	void HandlePlayerDied(AActor* DeadActor);
 
 	/** Called when the end-of-round minigame is over and the players are back on the board. */
 	UFUNCTION()
@@ -259,7 +323,7 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
-	int32 PlayerCount = 2;
+	int32 PlayerCount = 4;
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make MaxRounds editable
@@ -285,4 +349,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USlotMachineMechanic> SlotMachine;
+
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<APlayerController>> RegisteredPlayers;
+
+	UPROPERTY(EditInstanceOnly, Category = "Board")
+	float PawnHeightOffset = 90.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "0.05", Units = "s"))
+	float TileStepInterval = 0.35f;
 };

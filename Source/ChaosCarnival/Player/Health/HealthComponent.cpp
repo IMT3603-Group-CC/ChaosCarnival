@@ -1,4 +1,5 @@
 ﻿#include "HealthComponent.h"
+#include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "Settings/ChaosCarnivalSettings.h"
 

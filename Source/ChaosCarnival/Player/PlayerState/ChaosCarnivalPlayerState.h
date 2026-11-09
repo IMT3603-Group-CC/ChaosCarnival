@@ -35,6 +35,18 @@ public:
 	UFUNCTION(BlueprintPure, Category="Components")
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
+	TObjectPtr<AActor> CurrentTile = nullptr;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
+	int32 BoardPlayerIndex = INDEX_NONE;
+
+	virtual void GetLifetimeReplicatedProps(
+		TArray<FLifetimeProperty>& OutLifetimeProps
+	) const override;
+
+
 protected:
 	/**
 	 * @brief Copies all components to the new PlayerState during seamless travel.
