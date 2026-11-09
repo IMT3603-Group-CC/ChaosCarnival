@@ -18,6 +18,14 @@ public:
 	 */
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 
+	/**
+	 * @brief Called when a new player is ready to start. Registers them with the TurnManager.
+	 * @param NewPlayer The controller of the player who is starting.
+	 */
+	virtual void HandleStartingNewPlayer_Implementation(
+		APlayerController* NewPlayer
+	) override;
+
 protected:
 	/** @brief Text before the player number in default names, e.g. "Player" gives "Player 1". */
 	UPROPERTY(EditDefaultsOnly, Category="Players")

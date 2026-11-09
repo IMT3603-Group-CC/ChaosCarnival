@@ -1,5 +1,14 @@
 #include "TurnManager.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
+#include "Minigames/MinigameManager.h"
+#include "Player/Health/HealthComponent.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "UObject/UnrealType.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Player/ChaosCarnivalPlayerController.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -10,11 +19,22 @@ ATurnManager::ATurnManager()
 }
 
 /**
- * Connects the slot machine and starts the first turn
+ * Connects the slot machine and the minigame manager, and registers players already in the world.
+ * The first turn starts once every player is registered.
  */
 void ATurnManager::BeginPlay()
 {
 	Super::BeginPlay();
+	if (GetNetMode() == NM_Client)
+	{
+		return;
+	}
+
+	// Continue with the next round once the players are back from the end-of-round minigame.
+	if (MinigameManager)
+	{
+		MinigameManager->OnMinigameEnded.AddDynamic(this, &ATurnManager::HandleMinigameEnded);
+	}
 
 	if (SlotMachineActor)
 	{
@@ -38,7 +58,11 @@ void ATurnManager::BeginPlay()
 			: TEXT("no slot machine connected, slot results must come from OnSlotResult().")
 	);
 
-	StartTurn();
+	// Initial players can be spawned before the level actors receive BeginPlay.
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		RegisterPlayer(It->Get());
+	}
 }
 
 /**
@@ -49,6 +73,12 @@ bool ATurnManager::HasSlotMachine() const
 	return SlotMachine != nullptr;
 }
 
+void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+	Super::EndPlay(EndPlayReason);
+}
+
 /**
  * Checks if the given player is the active player.
  * @param PlayerIndex The index of the player to check
@@ -57,7 +87,8 @@ bool ATurnManager::HasSlotMachine() const
 bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 	return PlayerIndex >= 0
 		&& PlayerIndex < PlayerCount
-		&& PlayerIndex == ActivePlayerIndex;
+		&& PlayerIndex == ActivePlayerIndex
+		&& !IsPlayerEliminated(PlayerIndex);
 }
 
 /**
@@ -78,6 +109,11 @@ bool ATurnManager::HasReachedRoundLimit() const
  */
 bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 {
+	if (!HasAuthority())
+	{
+		return false;
+	}
+
 	// Only eliminate players while the match is running
 	if (CurrentPhase == ETurnPhase::NotStarted || isGameOver())
 	{
@@ -105,6 +141,13 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 
 	EliminatedPlayers.Add(PlayerIndex);
 
+	// Mark the engine PlayerState as a spectator. Camera/input behavior is left
+	// to the game's eventual spectator design.
+	if (AChaosCarnivalPlayerState* PlayerState = GetBoardPlayerState(PlayerIndex))
+	{
+		PlayerState->SetIsSpectator(true);
+	}
+
 	UE_LOG(
 		LogTemp,
 		Warning,
@@ -112,6 +155,8 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 		PlayerIndex + 1,
 		GetRemainingPlayerCount()
 	);
+
+	OnPlayerEliminated.Broadcast(PlayerIndex);
 
 	// Last player standing wins straight away, even in the middle of a turn.
 	if (GetRemainingPlayerCount() <= 1)
@@ -162,6 +207,59 @@ int32 ATurnManager::GetLastPlayerStanding() const
 }
 
 /**
+ * @param PlayerIndex The player's turn index
+ * @return The player's PlayerState, or null if no player has registered with this index
+ */
+AChaosCarnivalPlayerState* ATurnManager::GetBoardPlayerState(int32 PlayerIndex) const
+{
+	const APlayerController* PlayerController = RegisteredPlayers.IsValidIndex(PlayerIndex)
+		? RegisteredPlayers[PlayerIndex].Get()
+		: nullptr;
+
+	return IsValid(PlayerController) ? PlayerController->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+}
+
+/** Binds health death notifications for a player and handles an already-dead player. */
+void ATurnManager::RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState)
+{
+	UHealthComponent* Health = PlayerState ? PlayerState->GetHealthComponent() : nullptr;
+	if (!Health)
+	{
+		return;
+	}
+
+	Health->OnDied.AddUniqueDynamic(this, &ATurnManager::HandlePlayerDied);
+	if (Health->IsDead())
+	{
+		HandlePlayerDied(PlayerState);
+	}
+}
+
+/**
+ * Called when a player's health reaches zero. Removes them from the match.
+ * @param DeadActor The PlayerState that owns the HealthComponent that died
+ */
+void ATurnManager::HandlePlayerDied(AActor* DeadActor)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// RegisterPlayer gives every player their turn index.
+	const AChaosCarnivalPlayerState* PlayerState = Cast<AChaosCarnivalPlayerState>(DeadActor);
+	const int32 PlayerIndex = PlayerState ? PlayerState->BoardPlayerIndex : INDEX_NONE;
+	if (PlayerIndex == INDEX_NONE)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: %s died but is not a player in the match."), *GetNameSafe(DeadActor));
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d lost all health."), PlayerIndex + 1);
+	EliminatePlayer(PlayerIndex);
+}
+
+/**
  * Sets the current phase of the turn.
  * @param NewPhase The new phase to set
  */
@@ -203,6 +301,7 @@ void ATurnManager::StartTurn()
  */
 bool ATurnManager::UseItem(int32 PlayerIndex)
 {
+	if (GetNetMode() == NM_Client) return false;
 	// Check if the player is active
 	if (!IsActivePlayer(PlayerIndex))
 	{
@@ -229,6 +328,8 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 	}
 
 	//TODO: Actually use the item here. For now, we just wait for OnItemUseFinished to be called.
+	//TODO: Let the player choose which player to attack. Eliminated players (IsPlayerEliminated) can't be chosen.
+	//TODO: Damage the chosen player with HealthComponent->ApplyDamage(). Set InstigatorPlayer to the attacker. Death and elimination are handled by HandlePlayerDied.
 	
 	// Update the current phase to using item
 	SetPhase(ETurnPhase::UsingItem);
@@ -248,6 +349,7 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
  */
 void ATurnManager::OnItemUseFinished()
 {
+	if (GetNetMode() == NM_Client) return;
 	// Check if the current phase is using item
 	if (CurrentPhase != ETurnPhase::UsingItem)
 	{
@@ -278,6 +380,7 @@ void ATurnManager::OnItemUseFinished()
  */
 bool ATurnManager::SkipItem(int32 PlayerIndex)
 {
+	if (GetNetMode() == NM_Client) return false;
 	// Check if the player is active
 	if (!IsActivePlayer(PlayerIndex))
 	{
@@ -324,6 +427,7 @@ bool ATurnManager::SkipItem(int32 PlayerIndex)
  */
 bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 {
+	if (GetNetMode() == NM_Client) return false;
 	//Check if the player is active
 	if (!IsActivePlayer(PlayerIndex))
 	{
@@ -377,6 +481,7 @@ bool ATurnManager::ActivateSlot(int32 PlayerIndex)
  */
 void ATurnManager::OnSlotResult(int32 Steps) 
 {
+	if (GetNetMode() == NM_Client) return;
 	// Check if the current phase is waiting for slot result
 	if (CurrentPhase != ETurnPhase::WaitingForSlotResult)
 	{
@@ -415,9 +520,14 @@ void ATurnManager::OnSlotResult(int32 Steps)
 		Steps
 	);
 	
-	// Tell the movement system to move the player.
-	// It calls OnMovementFinished() when the player has finished moving.
+	// Listeners observe the request; C++ movement owns completion.
 	OnMoveRequested.Broadcast(ActivePlayerIndex, Steps);
+	if (!MoveActivePlayerAlongBoard(Steps))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Board movement failed for player %d; check its pawn and CurrentTile."), ActivePlayerIndex + 1);
+		PendingMovementSteps = 0;
+		SetPhase(ETurnPhase::ReadyForSlot);
+	}
 }
 
 /**
@@ -434,6 +544,8 @@ void ATurnManager::HandleMoveChosen(int32 MoveAmount)
  */
 void ATurnManager::OnMovementFinished()
 {
+	if (GetNetMode() == NM_Client) return;
+	if (PendingMovementSteps > 0) return;
 	// Check if the current phase is moving
 	if (CurrentPhase != ETurnPhase::Moving)
 	{
@@ -464,6 +576,7 @@ void ATurnManager::OnMovementFinished()
  */
 void ATurnManager::OnTileResolved()
 {
+	if (GetNetMode() == NM_Client) return;
 	// Check if the current phase is resolving tile effect
 	if (CurrentPhase != ETurnPhase::ResolvingTile)
 	{
@@ -480,7 +593,7 @@ void ATurnManager::OnTileResolved()
 }
 
 /**
- * Ends the current turn and starts the next one, or ends the game if the last round is over.
+ * Ends the current turn and starts the next player's turn, or ends the round after the last player.
  * Eliminated players are skipped.
  */
 void ATurnManager::EndTurn()
@@ -492,28 +605,89 @@ void ATurnManager::EndTurn()
 		ActivePlayerIndex + 1
 	);
 
+	// The turn can end mid-move, for example when the moving player is eliminated.
+	CancelBoardMovement();
+
 	// Move on to the next player who is still in the match.
 	do
 	{
 		ActivePlayerIndex++;
-
-		// After the last player, either end the game or start a new round.
-		if (ActivePlayerIndex >= PlayerCount)
-		{
-			if (HasReachedRoundLimit())
-			{
-				EndGame();
-				return;
-			}
-
-			ActivePlayerIndex = 0;
-			RoundNumber++;
-		}
 	}
-	while (IsPlayerEliminated(ActivePlayerIndex));
+	while (ActivePlayerIndex < PlayerCount && IsPlayerEliminated(ActivePlayerIndex));
+
+	// Every player has had their turn this round.
+	if (ActivePlayerIndex >= PlayerCount)
+	{
+		EndRound();
+		return;
+	}
 
 	PendingMovementSteps = 0;
 	StartTurn();
+}
+
+/**
+ * Called when every player has finished their turn this round.
+ * Starts the end-of-round minigame if there is a MinigameManager, otherwise goes straight on to the next round.
+ */
+void ATurnManager::EndRound()
+{
+	PendingMovementSteps = 0;
+
+	if (MinigameManager && MinigameManager->StartRandomMinigame())
+	{
+		SetPhase(ETurnPhase::PlayingMinigame);
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Round %d is over. Starting the end-of-round minigame."),
+			RoundNumber
+		);
+
+		return;
+	}
+
+	StartNextRound();
+}
+
+/**
+ * Starts the next round with the first player still in the match, or ends the game if the last round is over.
+ */
+void ATurnManager::StartNextRound()
+{
+	if (HasReachedRoundLimit())
+	{
+		EndGame();
+		return;
+	}
+
+	RoundNumber++;
+	ActivePlayerIndex = 0;
+
+	// At least one player is left, otherwise the game would already be over.
+	while (IsPlayerEliminated(ActivePlayerIndex))
+	{
+		ActivePlayerIndex++;
+	}
+
+	PendingMovementSteps = 0;
+	StartTurn();
+}
+
+/**
+ * Called when the end-of-round minigame is over and the players are back on the board.
+ * Starts the next round, or ends the game if that was the last round.
+ */
+void ATurnManager::HandleMinigameEnded()
+{
+	// The game may have ended during the minigame, for example if all but one player was eliminated.
+	if (CurrentPhase != ETurnPhase::PlayingMinigame)
+	{
+		return;
+	}
+
+	StartNextRound();
 }
 
 /**
@@ -521,8 +695,8 @@ void ATurnManager::EndTurn()
  */
 void ATurnManager::EndGame()
 {
+	CancelBoardMovement();
 	SetPhase(ETurnPhase::GameOver);
-	PendingMovementSteps = 0;
 
 	UE_LOG(
 		LogTemp,
@@ -532,4 +706,288 @@ void ATurnManager::EndGame()
 	);
 
 	OnGameOver.Broadcast();
+}
+
+
+
+
+void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
+{
+	// BeginPlay registers initial controllers after the slot machine is connected.
+	if (!HasActorBegunPlay()) return;
+
+	if (GetNetMode() == NM_Client || !HasAuthority() || !IsValid(NewPlayer) ||
+		!IsValid(StartTile))
+	{
+		if (GetNetMode() != NM_Client && !IsValid(StartTile))
+		{
+			UE_LOG(LogTemp, Error, TEXT("TurnManager: assign Board > Start Tile before registering players."));
+		}
+		return;
+	}
+
+	if (RegisteredPlayers.Contains(NewPlayer) ||
+		RegisteredPlayers.Num() >= GetPlayerCount())
+	{
+		return;
+	}
+
+	AChaosCarnivalPlayerState* PS =
+		NewPlayer->GetPlayerState<AChaosCarnivalPlayerState>();
+
+	if (!PS || !IsValid(NewPlayer->GetPawn()))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: %s needs a ChaosCarnivalPlayerState and a spawned pawn."), *NewPlayer->GetName());
+		return;
+	}
+
+	const int32 Index = RegisteredPlayers.Num();
+
+	if (APawn* Pawn = NewPlayer->GetPawn())
+	{
+		const FVector Offset(
+			(Index % 2 == 0 ? -50.0f : 50.0f),
+			(Index < 2 ? -50.0f : 50.0f),
+			PawnHeightOffset
+		);
+
+		Pawn->SetReplicates(true);
+		Pawn->SetReplicateMovement(true);
+		if (UCharacterMovementComponent* Movement = Pawn->FindComponentByClass<UCharacterMovementComponent>())
+		{
+			// Board positions are controlled by the server, including height above each tile.
+			Movement->DisableMovement();
+		}
+		if (!Pawn->SetActorLocation(
+			StartTile->GetActorLocation() + Offset,
+			false,
+			nullptr,
+			ETeleportType::TeleportPhysics
+		))
+		{
+			UE_LOG(LogTemp, Error, TEXT("TurnManager: could not place %s on StartTile."), *Pawn->GetName());
+			return;
+		}
+	}
+
+	RegisteredPlayers.Add(NewPlayer);
+	PS->BoardPlayerIndex = Index;
+	PS->CurrentTile = StartTile;
+	RegisterPlayerState(PS);
+
+	UE_LOG(LogTemp, Log, TEXT("Registered board player %d"), Index + 1);
+
+	if (RegisteredPlayers.Num() == GetPlayerCount() &&
+		GetCurrentPhase() == ETurnPhase::NotStarted)
+	{
+		StartTurn();
+	}
+}
+
+
+static TArray<AActor*> GetNextBoardTiles(AActor* Tile)
+{
+	TArray<AActor*> Choices;
+	if (!IsValid(Tile))
+	{
+		return Choices;
+	}
+
+	const FObjectPropertyBase* Property =
+		FindFProperty<FObjectPropertyBase>(
+			Tile->GetClass(),
+			TEXT("NextTile")
+		);
+
+	if (Property)
+	{
+		if (AActor* Next = Cast<AActor>(Property->GetObjectPropertyValue_InContainer(Tile)); IsValid(Next))
+		{
+			Choices.Add(Next);
+		}
+		return Choices;
+	}
+
+	const FArrayProperty* AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("NextTile"));
+	if (!AdjacentSpaces)
+	{
+		AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("AdjacentSpaces"));
+	}
+	const FObjectPropertyBase* TileProperty = AdjacentSpaces ? CastField<FObjectPropertyBase>(AdjacentSpaces->Inner) : nullptr;
+	if (TileProperty)
+	{
+		FScriptArrayHelper Links(AdjacentSpaces, AdjacentSpaces->ContainerPtrToValuePtr<void>(Tile));
+		for (int32 Index = 0; Index < Links.Num(); ++Index)
+		{
+			AActor* Next = Cast<AActor>(TileProperty->GetObjectPropertyValue(Links.GetRawPtr(Index)));
+			if (IsValid(Next))
+			{
+				Choices.AddUnique(Next);
+			}
+		}
+		return Choices;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Tile %s needs NextTile or an AdjacentSpaces actor array."), *Tile->GetName());
+	return Choices;
+}
+
+
+bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
+{
+	if (GetNetMode() == NM_Client || !HasAuthority() ||
+		GetCurrentPhase() != ETurnPhase::Moving ||
+		Steps <= 0 || !PendingPathChoices.IsEmpty() || GetWorldTimerManager().IsTimerActive(BoardMovementTimer))
+	{
+		return false;
+	}
+
+	const int32 Index = GetActivePlayerIndex();
+
+	if (!RegisteredPlayers.IsValidIndex(Index))
+	{
+		return false;
+	}
+
+	APlayerController* PC = RegisteredPlayers[Index];
+	if (!IsValid(PC) || !IsValid(PC->GetPawn()))
+	{
+		return false;
+	}
+
+	AChaosCarnivalPlayerState* PS =
+		PC->GetPlayerState<AChaosCarnivalPlayerState>();
+
+	if (!PS || !IsValid(PS->CurrentTile))
+	{
+		return false;
+	}
+
+	PendingMovementSteps = Steps;
+	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::TeleportToNextTile,
+		FMath::Max(0.05f, TileStepInterval), true);
+	return true;
+}
+
+void ATurnManager::TeleportToNextTile()
+{
+	if (GetNetMode() == NM_Client || CurrentPhase != ETurnPhase::Moving || PendingMovementSteps <= 0)
+	{
+		GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+		return;
+	}
+
+	const int32 Index = GetActivePlayerIndex();
+	APlayerController* PC = RegisteredPlayers.IsValidIndex(Index) ? RegisteredPlayers[Index].Get() : nullptr;
+	APawn* Pawn = IsValid(PC) ? PC->GetPawn() : nullptr;
+	AChaosCarnivalPlayerState* PS = IsValid(PC) ? PC->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+	const TArray<AActor*> Choices = IsValid(PS) ? GetNextBoardTiles(PS->CurrentTile) : TArray<AActor*>();
+	AActor* Destination = SelectedNextTile;
+	SelectedNextTile = nullptr;
+	if (!IsValid(Destination) && Choices.Num() > 1 && IsValid(Pawn))
+	{
+		AChaosCarnivalPlayerController* BoardPC = Cast<AChaosCarnivalPlayerController>(PC);
+		if (!BoardPC || Choices.Num() > 9)
+		{
+			UE_LOG(LogTemp, Error, TEXT("Board path choice requires ChaosCarnivalPlayerController and at most nine paths."));
+			FinishBoardMovement();
+			return;
+		}
+		GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+		PendingPathChoices = Choices;
+		TArray<FString> Labels;
+		for (AActor* Tile : Choices)
+		{
+			Labels.Add(Tile->GetName());
+		}
+		BoardPC->ClientOfferBoardPaths(Labels, Index, ++PathChoiceRequestId);
+		UE_LOG(LogTemp, Log, TEXT("Board player %d choosing between %d paths; %d steps remain."), Index + 1, Choices.Num(), PendingMovementSteps);
+		return;
+	}
+	if (!IsValid(Destination) && Choices.Num() == 1)
+	{
+		Destination = Choices[0];
+	}
+	if (IsValid(Destination) && !Choices.Contains(Destination))
+	{
+		Destination = nullptr;
+	}
+	if (!IsValid(Pawn) || !IsValid(Destination))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Board movement stopped for player %d: pawn missing or end of tile links."), Index + 1);
+		FinishBoardMovement();
+		return;
+	}
+
+	const FVector Offset(
+		(Index % 2 == 0 ? -50.0f : 50.0f),
+		(Index < 2 ? -50.0f : 50.0f),
+		PawnHeightOffset
+	);
+
+	const bool bMoved = Pawn->SetActorLocation(
+		Destination->GetActorLocation() + Offset,
+		false,
+		nullptr,
+		ETeleportType::TeleportPhysics
+	);
+
+	if (!bMoved)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Could not move player %d onto %s."), Index + 1, *Destination->GetName());
+		FinishBoardMovement();
+		return;
+	}
+
+	PS->CurrentTile = Destination;
+	Pawn->ForceNetUpdate();
+	PS->ForceNetUpdate();
+	--PendingMovementSteps;
+	UE_LOG(LogTemp, Log, TEXT("Board player %d reached %s; %d steps remaining."), Index + 1, *Destination->GetName(), PendingMovementSteps);
+	if (PendingMovementSteps == 0)
+	{
+		FinishBoardMovement();
+	}
+}
+
+void ATurnManager::FinishBoardMovement()
+{
+	CancelBoardMovement();
+	OnMovementFinished();
+}
+
+void ATurnManager::CancelBoardMovement()
+{
+	GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+	if (!PendingPathChoices.IsEmpty() && RegisteredPlayers.IsValidIndex(ActivePlayerIndex))
+	{
+		if (AChaosCarnivalPlayerController* BoardPC = Cast<AChaosCarnivalPlayerController>(RegisteredPlayers[ActivePlayerIndex]))
+		{
+			BoardPC->ClientClearBoardPaths();
+		}
+	}
+	PendingPathChoices.Reset();
+	SelectedNextTile = nullptr;
+	PendingMovementSteps = 0;
+}
+
+bool ATurnManager::ChooseBoardPath(APlayerController* RequestingPlayer, int32 ChoiceIndex, int32 RequestId)
+{
+	if (GetNetMode() == NM_Client || !HasAuthority() || CurrentPhase != ETurnPhase::Moving
+		|| !RegisteredPlayers.IsValidIndex(ActivePlayerIndex)
+		|| RegisteredPlayers[ActivePlayerIndex] != RequestingPlayer
+		|| RequestId != PathChoiceRequestId || !PendingPathChoices.IsValidIndex(ChoiceIndex)
+		|| !IsValid(PendingPathChoices[ChoiceIndex]))
+	{
+		return false;
+	}
+	SelectedNextTile = PendingPathChoices[ChoiceIndex];
+	PendingPathChoices.Reset();
+	if (AChaosCarnivalPlayerController* BoardPC = Cast<AChaosCarnivalPlayerController>(RequestingPlayer))
+	{
+		BoardPC->ClientClearBoardPaths();
+	}
+	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::TeleportToNextTile,
+		FMath::Max(0.05f, TileStepInterval), true);
+	return true;
 }
