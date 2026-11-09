@@ -90,6 +90,17 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGameOver);
 
 /**
+ * Delegate fired when a player is eliminated and removed from the turn order.
+ *
+ * @param PlayerIndex The index of the eliminated player
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FPlayerEliminated,
+	int32,
+	PlayerIndex
+);
+
+/**
  * Runs the turn order:
  * whose turn it is, which phase the turn is in, and when the game ends.
  */
@@ -167,6 +178,10 @@ public:
 	/** Fired once when the game ends. */
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
 	FGameOver OnGameOver;
+
+	/** Fired when a player is eliminated. Bind to this for spectator setup and HUD updates. */
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FPlayerEliminated OnPlayerEliminated;
 
 	/**
 	 * True if PlayerIndex is the player whose turn it is.

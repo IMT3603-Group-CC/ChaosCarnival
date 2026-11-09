@@ -57,7 +57,8 @@ bool ATurnManager::HasSlotMachine() const
 bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 	return PlayerIndex >= 0
 		&& PlayerIndex < PlayerCount
-		&& PlayerIndex == ActivePlayerIndex;
+		&& PlayerIndex == ActivePlayerIndex
+		&& !IsPlayerEliminated(PlayerIndex);
 }
 
 /**
@@ -112,6 +113,8 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 		PlayerIndex + 1,
 		GetRemainingPlayerCount()
 	);
+
+	OnPlayerEliminated.Broadcast(PlayerIndex);
 
 	// Last player standing wins straight away, even in the middle of a turn.
 	if (GetRemainingPlayerCount() <= 1)
