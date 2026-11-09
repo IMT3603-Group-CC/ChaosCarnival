@@ -200,6 +200,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
 
+	/** True once every player has finished their turn in the final round (the normal match end). */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool HasReachedRoundLimit() const;
+
 	/**
 	 * Removes a player from the match, for example when they die. Their turns are skipped from now on.
 	 * Ends the game straight away if only one player is left (last player standing).
@@ -244,11 +248,11 @@ private:
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
 
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
 	int32 PlayerCount = 2;
 
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make MaxRounds editable
 	int32 MaxRounds = 2;
 

@@ -61,6 +61,17 @@ bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 }
 
 /**
+ * Checks for the normal match end: every player has finished their turn in the final round.
+ * @return True if the last round is complete
+ */
+bool ATurnManager::HasReachedRoundLimit() const
+{
+	// EndTurn moves ActivePlayerIndex past the last player when a round is complete.
+	const bool bRoundComplete = ActivePlayerIndex >= PlayerCount;
+	return bRoundComplete && RoundNumber >= MaxRounds;
+}
+
+/**
  * Removes a player from the match. Ends the game if only one player is left.
  * @param PlayerIndex The player to eliminate
  * @return True if the player was eliminated
@@ -489,7 +500,7 @@ void ATurnManager::EndTurn()
 		// After the last player, either end the game or start a new round.
 		if (ActivePlayerIndex >= PlayerCount)
 		{
-			if (RoundNumber >= MaxRounds)
+			if (HasReachedRoundLimit())
 			{
 				EndGame();
 				return;
