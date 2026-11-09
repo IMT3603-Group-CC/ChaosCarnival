@@ -1,6 +1,9 @@
 #include "MatchResultsScreen.h"
 
 #include "TurnSystem/TurnManager.h"
+#include "Results/MatchWinnerLibrary.h"
+#include "PlayerState/ChaosCarnivalPlayerState.h"
+#include "PlayerResources/JokerCardComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -149,10 +152,39 @@ FText AMatchResultsScreen::GetResultText() const
 		);
 	}
 
-	// TODO: Show the player with the most Joker Cards once that winner check exists.
+	// The round limit was reached, so the player with the most Joker Cards wins.
+	const TArray<AChaosCarnivalPlayerState*> Leaders = UMatchWinnerLibrary::GetPlayersWithMostJokerCards(this);
+	if (Leaders.IsEmpty())
+	{
+		// No Chaos Carnival players to compare, for example when the level doesn't use the Chaos Carnival GameMode.
+		return FText::Format(
+			LOCTEXT("RoundLimit", "All {0} rounds played"),
+			FText::AsNumber(TurnManager->GetRoundNumber())
+		);
+	}
+
+	const FText JokerCards = FText::AsNumber(Leaders[0]->GetJokerCardComponent()->GetJokerCards());
+
+	if (Leaders.Num() == 1)
+	{
+		return FText::Format(
+			LOCTEXT("JokerCardWinner", "{0} wins!\nMost Joker Cards ({1})"),
+			FText::FromString(Leaders[0]->GetPlayerName()),
+			JokerCards
+		);
+	}
+
+	// TODO: Replace with the tie-break rules once they are decided.
+	TArray<FString> Names;
+	for (const AChaosCarnivalPlayerState* Leader : Leaders)
+	{
+		Names.Add(Leader->GetPlayerName());
+	}
+
 	return FText::Format(
-		LOCTEXT("RoundLimit", "All {0} rounds played"),
-		FText::AsNumber(TurnManager->GetRoundNumber())
+		LOCTEXT("JokerCardTie", "It's a tie!\n{0} have {1} Joker Cards each"),
+		FText::FromString(FString::Join(Names, TEXT(", "))),
+		JokerCards
 	);
 }
 
