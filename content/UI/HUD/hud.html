@@ -35,8 +35,8 @@
   }
 
   /* Row of player cards at the top of the screen. Wraps on small screens. */
-  #hud {
-    position: absolute; top: var(--gap); left: 0; right: 0;
+    #hud {
+    position: absolute; bottom: var(--gap); left: 0; right: 0;
     display: flex; justify-content: center; flex-wrap: wrap;
     gap: var(--gap); padding: 0 var(--gap);
     pointer-events: none;
@@ -59,7 +59,7 @@
   .card.active {
     border-color: var(--active);
     box-shadow: 0 0 14px var(--active);
-    transform: translateY(4px) scale(1.04);
+    transform: translateY(-4px) scale(1.04);
   }
 
   .card.local .name::after { content: " (You)"; color: var(--muted); font-weight: normal; }
@@ -101,7 +101,7 @@
   .card.dead, .card.eliminated        { filter: grayscale(1); opacity: .75; }
 
   /* Test panel, only visible when the page is opened with ?dev */
-  #dev { position: fixed; bottom: 10px; left: 10px; display: none; gap: 6px; flex-wrap: wrap; }
+  #dev { position: fixed; top: 10px; left: 10px; display: none; gap: 6px; flex-wrap: wrap; }
   body.dev { background: #2b6e3f; }   /* fake "game" background for testing */
   body.dev #dev { display: flex; }
   #dev button { padding: 6px 10px; cursor: pointer; font-size: 14px; }
