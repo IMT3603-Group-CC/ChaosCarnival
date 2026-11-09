@@ -292,6 +292,9 @@ private:
 	void TeleportToNextTile();
 	void FinishBoardMovement();
 
+	/** Writes each player's turn index and active-turn flag to their PlayerState, so clients can see it. */
+	void UpdatePlayerStatuses();
+	
 	/** Stops any board movement or path choice that is still running, without finishing the move. */
 	void CancelBoardMovement();
 	FTimerHandle BoardMovementTimer;

@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/ChaosCarnivalPlayerController.h"
+#include "Player/PlayerStatus/PlayerStatusComponent.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -140,6 +141,7 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 	}
 
 	EliminatedPlayers.Add(PlayerIndex);
+	UpdatePlayerStatuses();
 
 	// Mark the engine PlayerState as a spectator. Camera/input behavior is left
 	// to the game's eventual spectator design.
@@ -271,7 +273,32 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 	}
 
 	CurrentPhase = NewPhase;
+	UpdatePlayerStatuses();
 	OnPhaseChanged.Broadcast(NewPhase);
+}
+
+/**
+ * Writes each registered player's turn index and active-turn flag to their PlayerState.
+ * The PlayerStatusComponent replicates, so every client (and the HUD) can see whose turn it is.
+ */
+void ATurnManager::UpdatePlayerStatuses()
+{
+	if (!HasAuthority()) return;
+
+	// Nobody is "active" before the first turn, during the minigame, or after the game ends.
+	const bool bTurnRunning = CurrentPhase != ETurnPhase::NotStarted
+		&& CurrentPhase != ETurnPhase::PlayingMinigame
+		&& CurrentPhase != ETurnPhase::GameOver;
+
+	for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
+	{
+		AChaosCarnivalPlayerState* PS = GetBoardPlayerState(Index);
+		UPlayerStatusComponent* Status = PS ? PS->GetPlayerStatusComponent() : nullptr;
+		if (!Status) continue;
+
+		Status->SetTurnIndex(Index);
+		Status->SetActiveTurn(bTurnRunning && Index == ActivePlayerIndex && !IsPlayerEliminated(Index));
+	}
 }
 
 /**
@@ -282,6 +309,7 @@ void ATurnManager::StartTurn()
 {
 	// Set the current phase to item choice
 	SetPhase(ETurnPhase::ItemChoice);
+	UpdatePlayerStatuses();
 
 	UE_LOG(
 		LogTemp,
@@ -774,6 +802,7 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 	PS->BoardPlayerIndex = Index;
 	PS->CurrentTile = StartTile;
 	RegisterPlayerState(PS);
+	UpdatePlayerStatuses();
 
 	UE_LOG(LogTemp, Log, TEXT("Registered board player %d"), Index + 1);
 
