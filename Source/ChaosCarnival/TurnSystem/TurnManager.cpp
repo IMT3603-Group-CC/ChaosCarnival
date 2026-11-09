@@ -18,6 +18,13 @@ bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 		&& PlayerIndex == ActivePlayerIndex;
 }
 
+bool ATurnManager::HasReachedRoundLimit() const
+{
+	// EndTurn moves ActivePlayerIndex past the last player when a round is complete.
+	const bool bRoundComplete = ActivePlayerIndex >= PlayerCount;
+	return bRoundComplete && RoundNumber >= MaxRounds;
+}
+
 void ATurnManager::SetPhase(ETurnPhase NewPhase)
 {
 	if (CurrentPhase == NewPhase)
@@ -296,7 +303,7 @@ void ATurnManager::EndTurn()
 	// After the last player, either end the game or start a new round.
 	if (ActivePlayerIndex >= PlayerCount)
 	{
-		if (RoundNumber >= MaxRounds)
+		if (HasReachedRoundLimit())
 		{
 			EndGame();
 			return;

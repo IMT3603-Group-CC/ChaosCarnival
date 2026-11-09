@@ -104,6 +104,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
 
+	// Normal match end: every player has finished their turn in the final round.
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool HasReachedRoundLimit() const;
+
 	// Read-only access to the turn state, for UI and test tools.
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	ETurnPhase GetCurrentPhase() const { return CurrentPhase; }
@@ -130,10 +134,10 @@ private:
 	void EndGame();
 	void SetPhase(ETurnPhase NewPhase);
 
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	int32 PlayerCount = 2;
 
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	int32 MaxRounds = 2;
 
 	int32 ActivePlayerIndex = 0;
