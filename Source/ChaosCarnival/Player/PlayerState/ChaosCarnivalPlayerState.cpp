@@ -1,7 +1,7 @@
 ﻿#include "ChaosCarnivalPlayerState.h"
-#include "PlayerResources/TicketComponent.h"
-#include "PlayerResources/JokerCardComponent.h"
-#include "Health/HealthComponent.h"
+#include "Player/PlayerResources/TicketComponent.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
+#include "Player/Health/HealthComponent.h"
 
 /**
  * @brief Creates one component per feature for this player.

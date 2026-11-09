@@ -1,6 +1,6 @@
 ﻿#include "JokerCardTestPickup.h"
-#include "PlayerState/ChaosCarnivalPlayerState.h"
-#include "PlayerResources/JokerCardComponent.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/Pawn.h"
 

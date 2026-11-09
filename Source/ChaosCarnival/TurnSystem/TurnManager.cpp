@@ -1,5 +1,5 @@
 #include "TurnManager.h"
-#include "Movement/slotMachineMechanic.h"
+#include "Movement/SlotMachine/slotMachineMechanic.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
