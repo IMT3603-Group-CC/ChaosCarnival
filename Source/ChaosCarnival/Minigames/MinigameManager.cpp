@@ -139,8 +139,23 @@ void AMinigameManager::HandleMinigameLevelShown()
 		return;
 	}
 
+	CurrentMinigame->OnFinished.AddDynamic(this, &AMinigameManager::HandleMinigameFinished);
 	CurrentMinigame->StartMinigame(Players);
 	OnMinigameStarted.Broadcast(CurrentMinigame);
+}
+
+/**
+ * Called when the minigame finishes.
+ * @param Minigame The minigame that finished
+ */
+void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
+{
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Minigame %s is over."),
+		*Minigame->GetMinigameName().ToString()
+	);
 }
 
 /**
@@ -310,6 +325,11 @@ AMinigameBase* AMinigameManager::FindMinigameInLevel() const
  */
 void AMinigameManager::UnloadMinigameLevel()
 {
+	if (CurrentMinigame)
+	{
+		CurrentMinigame->OnFinished.RemoveAll(this);
+	}
+
 	if (MinigameLevel)
 	{
 		MinigameLevel->OnLevelShown.RemoveAll(this);

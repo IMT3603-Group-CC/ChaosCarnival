@@ -9,10 +9,22 @@ class APawn;
 class USceneComponent;
 
 /**
+ * Delegate fired once when a minigame finishes.
+ *
+ * @param Minigame The minigame that finished
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FMinigameFinished,
+	AMinigameBase*,
+	Minigame
+);
+
+/**
  * Common functionality shared by every minigame.
  *
  * Each minigame is its own level with one actor of a subclass of this in it (C++ or Blueprint).
  * The minigame is told which players take part through StartMinigame, and sets itself up in OnMinigameStarted.
+ * It finishes when the time limit runs out, when every player is marked as finished, or when FinishMinigame is called.
  *
  * Minigames must not damage players through the HealthComponent on their PlayerState.
  * That health belongs to the board, and dying there eliminates the player from the whole match.
@@ -32,6 +44,38 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Minigame")
 	void StartMinigame(const TArray<AChaosCarnivalPlayerState*>& InPlayers);
+
+	/**
+	 * Ends the minigame, for example when its goal is reached. Does nothing if it is not running.
+	 * Also called when the time limit runs out or every player has finished.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Minigame")
+	void FinishMinigame();
+
+	/**
+	 * Marks a player as done, for example when they cross the finish line.
+	 * The minigame finishes once every player is done.
+	 *
+	 * @param Player The player who is done
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Minigame")
+	void MarkPlayerFinished(AChaosCarnivalPlayerState* Player);
+
+	/**
+	 * True if the player has been marked as done.
+	 *
+	 * @param Player Player to check
+	 */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	bool HasPlayerFinished(const AChaosCarnivalPlayerState* Player) const;
+
+	/** Gets the seconds left before the time limit runs out, or 0 if there is no time limit or the minigame is not running. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	float GetTimeRemaining() const;
+
+	/** Fired once when the minigame finishes. The MinigameManager listens for this. */
+	UPROPERTY(BlueprintAssignable, Category = "Minigame")
+	FMinigameFinished OnFinished;
 
 	/** Gets the players taking part in the minigame. */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
@@ -68,6 +112,14 @@ protected:
 	void OnMinigameStarted();
 	virtual void OnMinigameStarted_Implementation();
 
+	/** Called when the minigame finishes. Override it to clean up the minigame. */
+	UFUNCTION(BlueprintNativeEvent, Category = "Minigame")
+	void OnMinigameFinished();
+	virtual void OnMinigameFinished_Implementation();
+
+	/** Stops the time limit when the minigame level is unloaded. */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Minigame")
 	TObjectPtr<USceneComponent> Root;
@@ -84,6 +136,10 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Minigame")
 	TSubclassOf<APawn> PawnClass;
 
+	/** How long the minigame lasts, in seconds. 0 means no time limit. */
+	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
+	float TimeLimit = 30.f;
+
 	/** Where players start, relative to this actor. Drag them in the viewport. */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MakeEditWidget))
 	TArray<FTransform> SpawnPoints;
@@ -92,5 +148,11 @@ private:
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Minigame")
 	TArray<TObjectPtr<AChaosCarnivalPlayerState>> Players;
 
+	/** The players who are done. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Minigame")
+	TArray<TObjectPtr<AChaosCarnivalPlayerState>> FinishedPlayers;
+
 	bool bIsRunning = false;
+
+	FTimerHandle TimeLimitTimer;
 };
