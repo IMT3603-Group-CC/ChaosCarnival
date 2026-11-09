@@ -1,23 +1,159 @@
 #include "TurnManager.h"
+#include "Movement/slotMachineMechanic.h"
 
+/**
+ * Sets up the turn manager and initializes the first turn.
+ */
 ATurnManager::ATurnManager()
 {
-	// Turn changes happen through function calls, not every frame.
 	PrimaryActorTick.bCanEverTick = false;
 }
 
+/**
+ * Connects the slot machine and starts the first turn
+ */
 void ATurnManager::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (SlotMachineActor)
+	{
+		SlotMachine = SlotMachineActor->FindComponentByClass<USlotMachineMechanic>();
+		if (SlotMachine)
+		{
+			SlotMachine->OnMoveChosen.AddDynamic(this, &ATurnManager::HandleMoveChosen);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("TurnManager: %s has no SlotMachineMechanic."), *SlotMachineActor->GetName());
+		}
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("TurnManager: %s"),
+		SlotMachine
+			? TEXT("slot machine connected, ActivateSlot spins it.")
+			: TEXT("no slot machine connected, slot results must come from OnSlotResult().")
+	);
+
 	StartTurn();
 }
 
+/**
+ * @return True if a slot machine was found on SlotMachineActor in beginPlay.
+ */
+bool ATurnManager::HasSlotMachine() const
+{
+	return SlotMachine != nullptr;
+}
+
+/**
+ * Checks if the given player is the active player.
+ * @param PlayerIndex The index of the player to check
+ * @return True if the player is the active player
+ */
 bool ATurnManager::IsActivePlayer(int32 PlayerIndex) const {
 	return PlayerIndex >= 0
 		&& PlayerIndex < PlayerCount
 		&& PlayerIndex == ActivePlayerIndex;
 }
 
+/**
+ * Removes a player from the match. Ends the game if only one player is left.
+ * @param PlayerIndex The player to eliminate
+ * @return True if the player was eliminated
+ */
+bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
+{
+	// Only eliminate players while the match is running
+	if (CurrentPhase == ETurnPhase::NotStarted || isGameOver())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Elimination rejected: The match is not running.")
+		);
+
+		return false;
+	}
+
+	// Check if the player exists and is still in the match
+	if (PlayerIndex < 0 || PlayerIndex >= PlayerCount || IsPlayerEliminated(PlayerIndex))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Elimination rejected: Player %d is not in the match."),
+			PlayerIndex + 1
+		);
+
+		return false;
+	}
+
+	EliminatedPlayers.Add(PlayerIndex);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d was eliminated. %d players remain."),
+		PlayerIndex + 1,
+		GetRemainingPlayerCount()
+	);
+
+	// Last player standing wins straight away, even in the middle of a turn.
+	if (GetRemainingPlayerCount() <= 1)
+	{
+		const int32 Winner = GetLastPlayerStanding();
+		if (Winner != INDEX_NONE)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d is the last player standing."),
+				Winner + 1
+			);
+		}
+
+		EndGame();
+		return true;
+	}
+
+	// An eliminated player can't finish their turn, so pass it on.
+	if (PlayerIndex == ActivePlayerIndex)
+	{
+		EndTurn();
+	}
+
+	return true;
+}
+
+/**
+ * @return The only player left in the match, or INDEX_NONE (-1) while more than one player remains.
+ */
+int32 ATurnManager::GetLastPlayerStanding() const
+{
+	if (GetRemainingPlayerCount() != 1)
+	{
+		return INDEX_NONE;
+	}
+
+	for (int32 PlayerIndex = 0; PlayerIndex < PlayerCount; PlayerIndex++)
+	{
+		if (!IsPlayerEliminated(PlayerIndex))
+		{
+			return PlayerIndex;
+		}
+	}
+
+	return INDEX_NONE;
+}
+
+/**
+ * Sets the current phase of the turn.
+ * @param NewPhase The new phase to set
+ */
 void ATurnManager::SetPhase(ETurnPhase NewPhase)
 {
 	if (CurrentPhase == NewPhase)
@@ -29,6 +165,10 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 	OnPhaseChanged.Broadcast(NewPhase);
 }
 
+/**
+ * Starts a new turn for the active player, 
+ * setting the phase to item choice and notifying listeners.
+ */
 void ATurnManager::StartTurn() 
 {
 	// Set the current phase to item choice
@@ -45,6 +185,11 @@ void ATurnManager::StartTurn()
 	OnTurnStarted.Broadcast(ActivePlayerIndex, RoundNumber);
 }
 
+/**
+ * Uses an item for the specified player.
+ * @param PlayerIndex The index of the player using the item
+ * @return True if the item was used successfully
+ */
 bool ATurnManager::UseItem(int32 PlayerIndex)
 {
 	// Check if the player is active
@@ -72,6 +217,8 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 		return false;
 	}
 
+	//TODO: Actually use the item here. For now, we just wait for OnItemUseFinished to be called.
+	
 	// Update the current phase to using item
 	SetPhase(ETurnPhase::UsingItem);
 
@@ -85,6 +232,9 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 	return true;
 }
 
+/**
+ * Called when the item use is finished, transitioning to the ready-for-slot phase.
+ */
 void ATurnManager::OnItemUseFinished()
 {
 	// Check if the current phase is using item
@@ -110,6 +260,11 @@ void ATurnManager::OnItemUseFinished()
 	);
 }
 
+/**
+ * Skips the item use for the specified player.
+ * @param PlayerIndex The index of the player skipping the item use
+ * @return True if the skip was successful
+ */
 bool ATurnManager::SkipItem(int32 PlayerIndex)
 {
 	// Check if the player is active
@@ -150,6 +305,12 @@ bool ATurnManager::SkipItem(int32 PlayerIndex)
 	return true;
 }
 
+/**
+ * Activates the slot amchine for the active player
+ * 
+ * @param PlayerIndex The index of the player activating the slot machine
+ * @return True if the slot machine was activated successfully
+ */
 bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 {
 	//Check if the player is active
@@ -176,24 +337,33 @@ bool ATurnManager::ActivateSlot(int32 PlayerIndex)
 
 		return false;
 	}
-	
+
+	// Spin the real slot machine if one is connected. Without one, the result comes from OnSlotResult (e.g. the key tester).
+	if (SlotMachine && !SlotMachine->Spin())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Slot activation rejected: the slot machine could not spin."));
+		return false;
+	}
+
 	SetPhase(ETurnPhase::WaitingForSlotResult);
-	
+
 	UE_LOG(
 		LogTemp,
 		Warning,
 		TEXT("Player %d activated the slot machine. Waiting for slot result."),
 		PlayerIndex + 1
 	);
-	
-	//TODO: Send a spin request to the slot system.
-	
+
 	// Notify any listeners that the slot machine has been activated.
 	OnSlotRequested.Broadcast(PlayerIndex);
 	
 	return true;
 }
 
+/**
+ * Called when the slot machine returns a result.
+ * @param Steps The number of steps the player will move.
+ */
 void ATurnManager::OnSlotResult(int32 Steps) 
 {
 	// Check if the current phase is waiting for slot result
@@ -222,6 +392,7 @@ void ATurnManager::OnSlotResult(int32 Steps)
 	}
 
 	PendingMovementSteps = Steps;
+	
 	// Update the current phase to moving
 	SetPhase(ETurnPhase::Moving);
 
@@ -238,6 +409,18 @@ void ATurnManager::OnSlotResult(int32 Steps)
 	OnMoveRequested.Broadcast(ActivePlayerIndex, Steps);
 }
 
+/**
+ * Handles the choice of a move amount.
+ * @param MoveAmount The number of steps the player will move.
+ */
+void ATurnManager::HandleMoveChosen(int32 MoveAmount)
+{
+	OnSlotResult(MoveAmount);
+}
+
+/**
+ * Called by the movement system when the player has finished moving.
+ */
 void ATurnManager::OnMovementFinished()
 {
 	// Check if the current phase is moving
@@ -262,9 +445,12 @@ void ATurnManager::OnMovementFinished()
 		ActivePlayerIndex + 1
 	);
 	
-	//TODO Resolve the landing tile effect for real
+	//TODO: Notify the tile system to resolve the landing tile effect. It should call OnTileResolved() when done.
 }
 
+/**
+ * Called when the landing tile's effect is done. Ends the turn.
+ */
 void ATurnManager::OnTileResolved()
 {
 	// Check if the current phase is resolving tile effect
@@ -282,6 +468,10 @@ void ATurnManager::OnTileResolved()
 	EndTurn();
 }
 
+/**
+ * Ends the current turn and starts the next one, or ends the game if the last round is over.
+ * Eliminated players are skipped.
+ */
 void ATurnManager::EndTurn()
 {
 	UE_LOG(
@@ -290,26 +480,34 @@ void ATurnManager::EndTurn()
 		TEXT("Player %d ended their turn."),
 		ActivePlayerIndex + 1
 	);
-	
-	ActivePlayerIndex++;
-	
-	// After the last player, either end the game or start a new round.
-	if (ActivePlayerIndex >= PlayerCount)
-	{
-		if (RoundNumber >= MaxRounds)
-		{
-			EndGame();
-			return;
-		}
 
-		ActivePlayerIndex = 0;
-		RoundNumber++;
+	// Move on to the next player who is still in the match.
+	do
+	{
+		ActivePlayerIndex++;
+
+		// After the last player, either end the game or start a new round.
+		if (ActivePlayerIndex >= PlayerCount)
+		{
+			if (RoundNumber >= MaxRounds)
+			{
+				EndGame();
+				return;
+			}
+
+			ActivePlayerIndex = 0;
+			RoundNumber++;
+		}
 	}
-	
+	while (IsPlayerEliminated(ActivePlayerIndex));
+
 	PendingMovementSteps = 0;
 	StartTurn();
 }
 
+/**
+ * Ends the game, setting the phase to GameOver and notifying listeners.
+ */
 void ATurnManager::EndGame()
 {
 	SetPhase(ETurnPhase::GameOver);
