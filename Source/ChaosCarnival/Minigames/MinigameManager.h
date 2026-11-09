@@ -23,6 +23,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 );
 
 /**
+ * Delegate fired when the minigame is over and the players are back on the board.
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMinigameEnded);
+
+/**
  * A player's board state, saved while they are away playing a minigame.
  * Tickets, health, Joker Cards and items stay on the player's PlayerState and board pawn, which are never destroyed.
  */
@@ -50,7 +55,7 @@ struct FBoardPlayer
 };
 
 /**
- * Moves players from the board into a minigame.
+ * Moves players from the board into a minigame, gives the rewards when it finishes, and returns them to the board.
  *
  * Put it in the board level and select it in the TurnManager's MinigameManager setting.
  * Each minigame is its own level with an AMinigameBase actor in it. The level is loaded into
@@ -84,6 +89,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameStarted OnMinigameStarted;
 
+	/** Fired when the minigame is over and the players are back on the board. The TurnManager listens for this. */
+	UPROPERTY(BlueprintAssignable, Category = "Minigame")
+	FMinigameEnded OnMinigameEnded;
+
 private:
 	/** The minigames to pick from. Each level needs one minigame actor (a subclass of MinigameBase). */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
@@ -106,6 +115,9 @@ private:
 
 	/** Gives each player the reward for their placement in the minigame. */
 	void GiveRewards(const AMinigameBase& Minigame);
+
+	/** Puts every player back in control of their board pawn where they left it, and unloads the minigame. */
+	void ReturnPlayersToBoard();
 
 	/** Saves the player's board state and parks their board pawn while they play the minigame. */
 	void SaveBoardPlayer(AChaosCarnivalPlayerState* Player, APlayerController* Controller);

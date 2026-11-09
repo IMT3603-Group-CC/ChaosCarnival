@@ -253,6 +253,10 @@ private:
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
 
+	/** Called when the end-of-round minigame is over and the players are back on the board. */
+	UFUNCTION()
+	void HandleMinigameEnded();
+
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
 	int32 PlayerCount = 2;
