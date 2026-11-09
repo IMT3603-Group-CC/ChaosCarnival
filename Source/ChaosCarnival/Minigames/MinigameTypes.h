@@ -29,3 +29,20 @@ struct FMinigameResult
 	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
 	int32 Placement = 0;
 };
+
+/**
+ * What a player gets for a placement in a minigame.
+ */
+USTRUCT(BlueprintType)
+struct FMinigameReward
+{
+	GENERATED_BODY()
+
+	/** Tickets to give. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Minigame", meta = (ClampMin = "0"))
+	int32 Tickets = 0;
+
+	/** Joker Cards to give. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Minigame", meta = (ClampMin = "0"))
+	int32 JokerCards = 0;
+};
