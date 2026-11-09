@@ -2,13 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "SlotSymbolTypes.h"
 #include "slotMachineMechanic.generated.h"
 
 class SWidget;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 
-/** Symbols on the reels. The enum value is how many tiles the symbol is worth. */
+/** 		Moved to SlotSymbolTypes.h
 UENUM(BlueprintType)
 enum class ESlotSymbol : uint8
 {
@@ -20,7 +21,7 @@ enum class ESlotSymbol : uint8
 	Watermelon = 5,
 	Clover = 6,
 	Seven = 7
-};
+};*/ 
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSpinStarted);
 /** Fires when the reels stop. Values[i] is the value of the symbol reel i landed on. */
