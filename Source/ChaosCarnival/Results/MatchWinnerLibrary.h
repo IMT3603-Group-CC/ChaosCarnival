@@ -1,0 +1,35 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "MatchWinnerLibrary.generated.h"
+
+class AChaosCarnivalPlayerState;
+
+/**
+ * Works out who won the match.
+ */
+UCLASS()
+class CHAOSCARNIVAL_API UMatchWinnerLibrary : public UBlueprintFunctionLibrary
+{
+	GENERATED_BODY()
+
+public:
+	/**
+	 * Gets the player with the most Joker Cards, the winner when the match reaches its round limit.
+	 * Eliminated players and spectators can't win.
+	 *
+	 * @return The winner, or nullptr if players are tied for the most Joker Cards or there are no players
+	 */
+	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
+	static AChaosCarnivalPlayerState* GetJokerCardWinner(const UObject* WorldContextObject);
+
+	/**
+	 * Gets every player tied for the most Joker Cards. More than one player means a tie.
+	 * Eliminated players and spectators are left out.
+	 *
+	 * @return The players with the most Joker Cards, or an empty array if there are no players
+	 */
+	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
+	static TArray<AChaosCarnivalPlayerState*> GetPlayersWithMostJokerCards(const UObject* WorldContextObject);
+};
