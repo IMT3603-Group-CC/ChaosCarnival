@@ -6,6 +6,7 @@
 
 // Forward Declaration: Tells C++ the teammate's item class exists without needing their file
 // class UItemDefinition;
+class UItemDefinition;
 
 USTRUCT(BlueprintType)
 struct FTempShopItem
@@ -17,6 +18,9 @@ struct FTempShopItem
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop")
 	int32 Price = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop")
+	UItemDefinition* ItemAsset = nullptr;
 };
 
 UCLASS()
