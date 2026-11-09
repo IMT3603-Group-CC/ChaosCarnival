@@ -165,16 +165,17 @@ FText AMatchResultsScreen::GetResultText() const
 
 	const FText JokerCards = FText::AsNumber(Leaders[0]->GetJokerCardComponent()->GetJokerCards());
 
-	if (Leaders.Num() == 1)
+	// A single leader, or a tie decided by the tie-break rule.
+	if (const AChaosCarnivalPlayerState* JokerCardWinner = UMatchWinnerLibrary::GetJokerCardWinner(this))
 	{
 		return FText::Format(
 			LOCTEXT("JokerCardWinner", "{0} wins!\nMost Joker Cards ({1})"),
-			FText::FromString(Leaders[0]->GetPlayerName()),
+			FText::FromString(JokerCardWinner->GetPlayerName()),
 			JokerCards
 		);
 	}
 
-	// TODO: Replace with the tie-break rules once they are decided.
+	// Tied, and there is no tie-break rule yet, so the match ends in a tie.
 	TArray<FString> Names;
 	for (const AChaosCarnivalPlayerState* Leader : Leaders)
 	{
