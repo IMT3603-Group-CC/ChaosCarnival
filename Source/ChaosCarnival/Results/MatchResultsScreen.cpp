@@ -2,8 +2,8 @@
 
 #include "TurnSystem/TurnManager.h"
 #include "Results/MatchWinnerLibrary.h"
-#include "PlayerState/ChaosCarnivalPlayerState.h"
-#include "PlayerResources/JokerCardComponent.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"

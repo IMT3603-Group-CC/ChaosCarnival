@@ -1,8 +1,8 @@
 #include "MatchWinnerLibrary.h"
 
-#include "PlayerState/ChaosCarnivalPlayerState.h"
-#include "PlayerResources/JokerCardComponent.h"
-#include "Health/HealthComponent.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
+#include "Player/Health/HealthComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
