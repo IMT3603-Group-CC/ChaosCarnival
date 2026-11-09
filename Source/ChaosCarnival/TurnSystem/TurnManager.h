@@ -2,11 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "TurnManager.generated.h"
 
 class USlotMachineMechanic;
 class AChaosCarnivalPlayerState;
-class AGameModeBase;
 class APlayerController;
 
 // Phases a player can be in during their turn. 
@@ -242,8 +242,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool IsPlayerEliminated(int32 PlayerIndex) const { return EliminatedPlayers.Contains(PlayerIndex); }
 
-	/** Registers a player's health component when they join the match. */
-	void RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState);
+	/**
+	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
+	 *
+	 * @param PlayerIndex Player to get
+	 * @return The PlayerState, or null if no player has registered with this index yet
+	 */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	AChaosCarnivalPlayerState* GetBoardPlayerState(int32 PlayerIndex) const;
 
 	/** Gets how many players are still in the match. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
@@ -257,11 +263,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool HasSlotMachine() const;
 
-protected:
-	/** Connects the slot machine, if SlotMachineActor is set, and starts the first turn. */
-	virtual void BeginPlay() override;
 
-	/** Stops listening for players joining. */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Board")
+	TObjectPtr<AActor> StartTile = nullptr;
+
+
+	void RegisterPlayer(APlayerController* NewPlayer);
+
+	bool MoveActivePlayerAlongBoard(int32 Steps);
+	bool ChooseBoardPath(APlayerController* RequestingPlayer, int32 ChoiceIndex, int32 RequestId);
+
+
+protected:
+	/** Connects the slot machine and registers players already present in the world. */
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -269,21 +284,33 @@ private:
 	void SetPhase(ETurnPhase NewPhase);
 	void EndTurn();
 	void EndGame();
+	void TeleportToNextTile();
+	void FinishBoardMovement();
+
+	/** Stops any board movement or path choice that is still running, without finishing the move. */
+	void CancelBoardMovement();
+	FTimerHandle BoardMovementTimer;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> PendingPathChoices;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> SelectedNextTile;
+
+	int32 PathChoiceRequestId = 0;
+
+	friend class FBoardTileMovementTest;
+	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
 
-	/** Binds to player health components so a death eliminates that player. */
-	void BindPlayerDeaths();
+	/** Listens for a registered player's death, so it eliminates them. */
+	void RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState);
 
 	/** Eliminates the player whose health reached zero. */
 	UFUNCTION()
 	void HandlePlayerDied(AActor* DeadActor);
-
-	/** Registers a player who joins after the match has started. */
-	void HandlePlayerJoined(AGameModeBase* GameMode, APlayerController* NewPlayer);
-
-	FDelegateHandle PlayerJoinedHandle;
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
@@ -309,4 +336,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USlotMachineMechanic> SlotMachine;
+
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<APlayerController>> RegisteredPlayers;
+
+	UPROPERTY(EditInstanceOnly, Category = "Board")
+	float PawnHeightOffset = 90.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "0.05", Units = "s"))
+	float TileStepInterval = 0.35f;
 };

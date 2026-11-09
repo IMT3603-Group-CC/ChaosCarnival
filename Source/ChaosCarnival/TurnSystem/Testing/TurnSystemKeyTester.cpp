@@ -6,7 +6,6 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
-#include "GameFramework/GameStateBase.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/Health/HealthComponent.h"
 #include "Player/Health/DamageInfo.h"
@@ -33,6 +32,11 @@ ATurnSystemKeyTester::ATurnSystemKeyTester()
 void ATurnSystemKeyTester::BeginPlay()
 {
 	Super::BeginPlay();
+	if (GetNetMode() == NM_Client)
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
 
 	if (!TurnManager)
 	{
@@ -51,44 +55,6 @@ void ATurnSystemKeyTester::BeginPlay()
 	TurnManager->OnSlotRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleSlotRequested);
 	TurnManager->OnGameOver.AddDynamic(this, &ATurnSystemKeyTester::HandleGameOver);
 	TurnManager->OnMoveRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleMoveRequested);
-
-	if (bAddTestPlayers)
-	{
-		AddTestPlayers();
-	}
-}
-
-void ATurnSystemKeyTester::AddTestPlayers()
-{
-	// With several windows the real players are still joining, so only fill slots when playing alone.
-	AGameStateBase* GameState = GetWorld()->GetGameState();
-	if (GetNetMode() != NM_Standalone || !GameState)
-	{
-		return;
-	}
-
-	int32 Added = 0;
-	while (GameState->PlayerArray.Num() < TurnManager->GetPlayerCount())
-	{
-		// A new PlayerState adds itself to the GameState's PlayerArray, which is the turn order.
-		AChaosCarnivalPlayerState* TestPlayer = GetWorld()->SpawnActor<AChaosCarnivalPlayerState>();
-		if (!TestPlayer)
-		{
-			break;
-		}
-
-		TestPlayer->SetPlayerName(FString::Printf(TEXT("Test Player %d"), GameState->PlayerArray.Num()));
-		TestPlayer->SetIsABot(true);
-
-		// The TurnManager may already have bound player deaths before this player existed.
-		TurnManager->RegisterPlayerState(TestPlayer);
-		Added++;
-	}
-
-	if (Added > 0)
-	{
-		ShowMessage(FString::Printf(TEXT("Added %d test players so all %d players have health"), Added, TurnManager->GetPlayerCount()), FColor::Cyan);
-	}
 }
 
 void ATurnSystemKeyTester::Tick(float DeltaSeconds)
@@ -98,6 +64,13 @@ void ATurnSystemKeyTester::Tick(float DeltaSeconds)
 	if (!TurnManager)
 	{
 		return;
+	}
+
+	if (bFinishTurnAfterMove && TurnManager->GetCurrentPhase() == ETurnPhase::ResolvingTile)
+	{
+		bFinishTurnAfterMove = false;
+		TurnManager->OnTileResolved();
+		ShowMessage(TEXT("[9] Turn finished after board movement"), FColor::Green);
 	}
 
 	if (APlayerController* PlayerController = GetWorld()->GetFirstPlayerController())
@@ -113,6 +86,25 @@ void ATurnSystemKeyTester::Tick(float DeltaSeconds)
 
 void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 {
+	if (TurnManager->GetCurrentPhase() == ETurnPhase::Moving)
+	{
+		if (!TurnManager->PendingPathChoices.IsEmpty())
+		{
+			const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+				EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+			for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
+			{
+				if (PlayerController->WasInputKeyJustPressed(Keys[Index]))
+				{
+					const bool bAccepted = TryChooseBoardPath(Index);
+					ShowMessage(bAccepted ? TEXT("Path chosen; movement continues.") : TEXT("That path is unavailable."),
+						bAccepted ? FColor::Green : FColor::Orange);
+					break;
+				}
+			}
+		}
+		return;
+	}
 	const int32 ActivePlayer = TurnManager->GetActivePlayerIndex();
 
 	if (PlayerController->WasInputKeyJustPressed(EKeys::One))
@@ -141,7 +133,7 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Four))
 	{
-		RunAction(TEXT("[4] Movement finished"), [&]() { TurnManager->OnMovementFinished(); });
+		ShowMessage(TEXT("[4] Board movement finishes automatically; press 5 to resolve the tile."), FColor::Orange);
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Five))
 	{
@@ -184,9 +176,8 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 			{
 				TurnManager->SkipItem(ActivePlayer);
 				TurnManager->ActivateSlot(ActivePlayer);
+				bFinishTurnAfterMove = true;
 				TurnManager->OnSlotResult(FMath::RandRange(1, 7));
-				TurnManager->OnMovementFinished();
-				TurnManager->OnTileResolved();
 			});
 		}
 	}
@@ -229,7 +220,7 @@ void ATurnSystemKeyTester::HurtActivePlayer()
 	UHealthComponent* Health = GetPlayerHealth(ActivePlayer);
 	if (!Health)
 	{
-		ShowMessage(FString::Printf(TEXT("[H] Player %d does not exist, so has no health"), ActivePlayer + 1), FColor::Orange);
+		ShowMessage(FString::Printf(TEXT("[H] Player %d has not joined yet, so has no health"), ActivePlayer + 1), FColor::Orange);
 		return;
 	}
 
@@ -275,12 +266,21 @@ void ATurnSystemKeyTester::HurtActivePlayer()
 
 UHealthComponent* ATurnSystemKeyTester::GetPlayerHealth(int32 PlayerIndex) const
 {
-	const AGameStateBase* GameState = GetWorld()->GetGameState();
-	const AChaosCarnivalPlayerState* Player = GameState && GameState->PlayerArray.IsValidIndex(PlayerIndex)
-		? Cast<AChaosCarnivalPlayerState>(GameState->PlayerArray[PlayerIndex])
-		: nullptr;
-
+	const AChaosCarnivalPlayerState* Player = TurnManager->GetBoardPlayerState(PlayerIndex);
 	return Player ? Player->GetHealthComponent() : nullptr;
+}
+
+bool ATurnSystemKeyTester::TryChooseBoardPath(int32 ChoiceIndex)
+{
+	// Only the server test actor may drive another player's choice.
+	if (GetNetMode() == NM_Client || !IsValid(TurnManager)
+		|| !TurnManager->RegisteredPlayers.IsValidIndex(TurnManager->ActivePlayerIndex))
+	{
+		return false;
+	}
+	return TurnManager->ChooseBoardPath(
+		TurnManager->RegisteredPlayers[TurnManager->ActivePlayerIndex],
+		ChoiceIndex, TurnManager->PathChoiceRequestId);
 }
 
 void ATurnSystemKeyTester::RunAction(const FString& Label, TFunctionRef<void()> Action, bool bShouldBeRejected)
@@ -340,13 +340,6 @@ void ATurnSystemKeyTester::HandleMoveRequested(int32 PlayerIndex, int32 Steps)
 		);
 	}
 
-	if (bFinishTurnAfterMove)
-	{
-		bFinishTurnAfterMove = false;
-		TurnManager->OnMovementFinished();
-		TurnManager->OnTileResolved();
-		ShowMessage(TEXT("[9] Turn finished after the slot result"), FColor::Green);
-	}
 }
 
 void ATurnSystemKeyTester::HandleGameOver()
@@ -383,7 +376,6 @@ void ATurnSystemKeyTester::ShowStatus() const
 	GEngine->AddOnScreenDebugMessage(StatusMessageId, 0.f, FColor::Yellow, Status);
 
 	// One entry per player, for example "P1 75/100 (turn)" or "P2 DEAD".
-	const AGameStateBase* GameState = GetWorld()->GetGameState();
 	FString HealthLine = TEXT("Health:");
 	for (int32 PlayerIndex = 0; PlayerIndex < TurnManager->GetPlayerCount(); PlayerIndex++)
 	{
@@ -396,10 +388,8 @@ void ATurnSystemKeyTester::ShowStatus() const
 		}
 		else if (!Health)
 		{
-			// A player without health is not a ChaosCarnivalPlayerState, so the level uses another GameMode.
-			PlayerHealth = GameState && GameState->PlayerArray.IsValidIndex(PlayerIndex)
-				? TEXT("no health (wrong GameMode)")
-				: TEXT("no player");
+			// Players are registered once they have a pawn on the start tile.
+			PlayerHealth = TEXT("not joined");
 		}
 		else
 		{
@@ -417,8 +407,8 @@ void ATurnSystemKeyTester::ShowStatus() const
 	GEngine->AddOnScreenDebugMessage(HealthMessageId, 0.f, FColor::Cyan, HealthLine);
 
 	const TCHAR* TurnHelp = TurnManager->HasSlotMachine()
-		? TEXT("Turn: 1 Skip item > 2 Spin > click a value > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Skip + spin, turn ends after the click")
-		: TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn");
+		? TEXT("Turn: 1 Skip > 2 Spin > click value > move > 5 Tile done | Fork: 1 or 2 chooses a path for the active player | 9 Whole turn")
+		: TEXT("Turn: 1 Skip > 2 Slot > 3 Result > move > 5 Tile done | Fork: 1 or 2 chooses a path for the active player | 9 Whole turn");
 	const FString Help = FString::Printf(
 		TEXT("%s\nPlayers: 0 Kill active player   |   H Hurt active player (%d damage, dies at 0 health)"),
 		TurnHelp,
