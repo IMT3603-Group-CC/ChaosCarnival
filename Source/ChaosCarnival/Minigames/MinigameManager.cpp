@@ -2,6 +2,9 @@
 
 #include "Minigames/MinigameBase.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/TicketComponent.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
+#include "Player/Health/HealthComponent.h"
 #include "Results/MatchWinnerLibrary.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
@@ -206,12 +209,78 @@ TArray<AChaosCarnivalPlayerState*> AMinigameManager::MovePlayersIntoMinigame(con
 			continue;
 		}
 
+		// Save the board state before the player leaves their board pawn.
+		SaveBoardPlayer(Player, Controller);
+
 		MinigamePawns.Add(Pawn);
 		Controller->Possess(Pawn);
 		MovedPlayers.Add(Player);
 	}
 
+	LogBoardPlayers(TEXT("saved"));
+
 	return MovedPlayers;
+}
+
+/**
+ * Saves the player's board state and parks their board pawn while they play the minigame.
+ * The board pawn is not destroyed, so it keeps its place on the board and anything stored on it.
+ * @param Player The player leaving the board
+ * @param Controller The player's controller, still controlling the board pawn
+ */
+void AMinigameManager::SaveBoardPlayer(AChaosCarnivalPlayerState* Player, APlayerController* Controller)
+{
+	FBoardPlayer& BoardPlayer = BoardPlayers.AddDefaulted_GetRef();
+	BoardPlayer.Player = Player;
+	BoardPlayer.Controller = Controller;
+	BoardPlayer.BoardPawn = Controller->GetPawn();
+
+	APawn* BoardPawn = BoardPlayer.BoardPawn;
+	if (!BoardPawn)
+	{
+		return;
+	}
+
+	BoardPlayer.BoardTransform = BoardPawn->GetActorTransform();
+	BoardPlayer.bWasHidden = BoardPawn->IsHidden();
+	BoardPlayer.bCouldBeDamaged = BoardPawn->CanBeDamaged();
+
+	// Nobody is on the board during the minigame, so hide the pawn and keep it safe from board hazards.
+	BoardPawn->SetActorHiddenInGame(true);
+	BoardPawn->SetCanBeDamaged(false);
+}
+
+/**
+ * Logs each player's Tickets, Joker Cards, health and board position.
+ * @param When Describes when the log is made, e.g. "saved"
+ */
+void AMinigameManager::LogBoardPlayers(const TCHAR* When) const
+{
+	for (const FBoardPlayer& BoardPlayer : BoardPlayers)
+	{
+		const AChaosCarnivalPlayerState* Player = BoardPlayer.Player;
+		if (!Player)
+		{
+			continue;
+		}
+
+		const UTicketComponent* Tickets = Player->GetTicketComponent();
+		const UJokerCardComponent* JokerCards = Player->GetJokerCardComponent();
+		const UHealthComponent* Health = Player->GetHealthComponent();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Board state %s: %s has %d Tickets, %d Joker Cards, %d/%d health, at %s."),
+			When,
+			*Player->GetPlayerName(),
+			Tickets ? Tickets->GetTickets() : 0,
+			JokerCards ? JokerCards->GetJokerCards() : 0,
+			Health ? Health->GetHealth() : 0,
+			Health ? Health->GetMaxHealth() : 0,
+			BoardPlayer.BoardPawn ? *BoardPlayer.BoardTransform.GetLocation().ToCompactString() : TEXT("no board pawn")
+		);
+	}
 }
 
 /**
