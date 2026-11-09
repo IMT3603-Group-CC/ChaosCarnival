@@ -7,6 +7,7 @@
 class AChaosCarnivalPlayerState;
 class AMinigameBase;
 class APawn;
+class APlayerController;
 class ULevelStreamingDynamic;
 class UWorld;
 
@@ -20,6 +21,33 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 	AMinigameBase*,
 	Minigame
 );
+
+/**
+ * A player's board state, saved while they are away playing a minigame.
+ * Tickets, health, Joker Cards and items stay on the player's PlayerState and board pawn, which are never destroyed.
+ */
+USTRUCT()
+struct FBoardPlayer
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<AChaosCarnivalPlayerState> Player;
+
+	UPROPERTY()
+	TObjectPtr<APlayerController> Controller;
+
+	/** The pawn the player controls on the board. It waits on the board, hidden, until the player returns. */
+	UPROPERTY()
+	TObjectPtr<APawn> BoardPawn;
+
+	/** Where the board pawn was standing. */
+	FTransform BoardTransform;
+
+	/** The board pawn's settings before it was parked, restored when the player returns. */
+	bool bWasHidden = false;
+	bool bCouldBeDamaged = true;
+};
 
 /**
  * Moves players from the board into a minigame.
@@ -72,6 +100,16 @@ private:
 	/** Gives each player a minigame pawn at their spawn point and has them control it. */
 	TArray<AChaosCarnivalPlayerState*> MovePlayersIntoMinigame(const TArray<AChaosCarnivalPlayerState*>& Players);
 
+	/** Saves the player's board state and parks their board pawn while they play the minigame. */
+	void SaveBoardPlayer(AChaosCarnivalPlayerState* Player, APlayerController* Controller);
+
+	/**
+	 * Logs each player's Tickets, Joker Cards, health and board position, to check nothing is lost.
+	 *
+	 * @param When Describes when the log is made, e.g. "saved"
+	 */
+	void LogBoardPlayers(const TCHAR* When) const;
+
 	/** Finds the minigame actor in the loaded minigame level. */
 	AMinigameBase* FindMinigameInLevel() const;
 
@@ -86,4 +124,8 @@ private:
 	/** The pawns players control in the minigame. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<APawn>> MinigamePawns;
+
+	/** The board state of every player in the minigame. */
+	UPROPERTY(Transient)
+	TArray<FBoardPlayer> BoardPlayers;
 };
