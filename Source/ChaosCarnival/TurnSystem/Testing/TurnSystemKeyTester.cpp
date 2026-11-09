@@ -28,6 +28,11 @@ ATurnSystemKeyTester::ATurnSystemKeyTester()
 void ATurnSystemKeyTester::BeginPlay()
 {
 	Super::BeginPlay();
+	if (GetNetMode() == NM_Client)
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
 
 	if (!TurnManager)
 	{
@@ -57,6 +62,13 @@ void ATurnSystemKeyTester::Tick(float DeltaSeconds)
 		return;
 	}
 
+	if (bFinishTurnAfterMove && TurnManager->GetCurrentPhase() == ETurnPhase::ResolvingTile)
+	{
+		bFinishTurnAfterMove = false;
+		TurnManager->OnTileResolved();
+		ShowMessage(TEXT("[9] Turn finished after board movement"), FColor::Green);
+	}
+
 	if (APlayerController* PlayerController = GetWorld()->GetFirstPlayerController())
 	{
 		HandleKeys(PlayerController);
@@ -70,6 +82,25 @@ void ATurnSystemKeyTester::Tick(float DeltaSeconds)
 
 void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 {
+	if (TurnManager->GetCurrentPhase() == ETurnPhase::Moving)
+	{
+		if (!TurnManager->PendingPathChoices.IsEmpty())
+		{
+			const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+				EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+			for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
+			{
+				if (PlayerController->WasInputKeyJustPressed(Keys[Index]))
+				{
+					const bool bAccepted = TryChooseBoardPath(Index);
+					ShowMessage(bAccepted ? TEXT("Path chosen; movement continues.") : TEXT("That path is unavailable."),
+						bAccepted ? FColor::Green : FColor::Orange);
+					break;
+				}
+			}
+		}
+		return;
+	}
 	const int32 ActivePlayer = TurnManager->GetActivePlayerIndex();
 
 	if (PlayerController->WasInputKeyJustPressed(EKeys::One))
@@ -98,7 +129,7 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Four))
 	{
-		RunAction(TEXT("[4] Movement finished"), [&]() { TurnManager->OnMovementFinished(); });
+		ShowMessage(TEXT("[4] Board movement finishes automatically; press 5 to resolve the tile."), FColor::Orange);
 	}
 	else if (PlayerController->WasInputKeyJustPressed(EKeys::Five))
 	{
@@ -141,12 +172,24 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 			{
 				TurnManager->SkipItem(ActivePlayer);
 				TurnManager->ActivateSlot(ActivePlayer);
+				bFinishTurnAfterMove = true;
 				TurnManager->OnSlotResult(FMath::RandRange(1, 7));
-				TurnManager->OnMovementFinished();
-				TurnManager->OnTileResolved();
 			});
 		}
 	}
+}
+
+bool ATurnSystemKeyTester::TryChooseBoardPath(int32 ChoiceIndex)
+{
+	// Only the server test actor may drive another player's choice.
+	if (GetNetMode() == NM_Client || !IsValid(TurnManager)
+		|| !TurnManager->RegisteredPlayers.IsValidIndex(TurnManager->ActivePlayerIndex))
+	{
+		return false;
+	}
+	return TurnManager->ChooseBoardPath(
+		TurnManager->RegisteredPlayers[TurnManager->ActivePlayerIndex],
+		ChoiceIndex, TurnManager->PathChoiceRequestId);
 }
 
 void ATurnSystemKeyTester::RunAction(const FString& Label, TFunctionRef<void()> Action, bool bShouldBeRejected)
@@ -206,13 +249,6 @@ void ATurnSystemKeyTester::HandleMoveRequested(int32 PlayerIndex, int32 Steps)
 		);
 	}
 
-	if (bFinishTurnAfterMove)
-	{
-		bFinishTurnAfterMove = false;
-		TurnManager->OnMovementFinished();
-		TurnManager->OnTileResolved();
-		ShowMessage(TEXT("[9] Turn finished after the slot result"), FColor::Green);
-	}
 }
 
 void ATurnSystemKeyTester::HandleGameOver()
@@ -242,8 +278,8 @@ void ATurnSystemKeyTester::ShowStatus() const
 	// Duration 0 = show for one frame. Re-added every tick, so it stays on screen.
 	GEngine->AddOnScreenDebugMessage(StatusMessageId, 0.f, FColor::Yellow, Status);
 	const TCHAR* Help = TurnManager->HasSlotMachine()
-		? TEXT("Turn: 1 Skip item > 2 Spin > click a value > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Skip + spin, turn ends after the click")
-		: TEXT("Turn: 1 Skip item > 2 Slot > 3 Slot result > 4 Move done > 5 Tile done   |   6 Use item > 7 Item done   |   8 Wrong player   9 Whole turn");
+		? TEXT("Turn: 1 Skip > 2 Spin > click value > move > 5 Tile done | Fork: 1 or 2 chooses a path for the active player | 9 Whole turn")
+		: TEXT("Turn: 1 Skip > 2 Slot > 3 Result > move > 5 Tile done | Fork: 1 or 2 chooses a path for the active player | 9 Whole turn");
 
 	GEngine->AddOnScreenDebugMessage(HelpMessageId, 0.f, FColor::Silver, Help);
 }

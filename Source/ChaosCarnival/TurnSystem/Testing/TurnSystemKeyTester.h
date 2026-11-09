@@ -11,13 +11,13 @@ class APlayerController;
 // Test tool: drive the TurnManager with the number keys while playing in the editor.
 // Put it in a test level together with a TurnManager and press Play.
 //
-// A normal turn is 1 -> 2 -> 3 -> 4 -> 5.
+// Server test controls. A normal turn is 1 -> 2 -> 3 -> automatic board movement -> 5.
 //   1  Skip item              (ItemChoice    -> ReadyForSlot)
 //   2  Activate slot          (ReadyForSlot  -> WaitingForSlotResult)
 //   3  Slot result, 1-7 steps (WaitingForSlotResult -> Moving)
 //      Blocked when a slot machine is connected to the TurnManager:
 //      click a value in the slot machine's prompt instead.
-//   4  Movement finished      (Moving        -> ResolvingTile)
+//   4  Shows a reminder that board movement finishes automatically.
 //   5  Tile resolved          (ResolvingTile -> next player's ItemChoice, or GameOver)
 // Item path instead of 1:
 //   6  Use item               (ItemChoice    -> UsingItem)
@@ -40,6 +40,9 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	friend class FBoardTileMovementTest;
+	bool TryChooseBoardPath(int32 ChoiceIndex);
+
 	// Leave empty to use the first TurnManager found in the level.
 	UPROPERTY(EditAnywhere, Category = "Turn Test")
 	TObjectPtr<ATurnManager> TurnManager;
@@ -57,7 +60,7 @@ private:
 	UFUNCTION()
 	void HandleMoveRequested(int32 PlayerIndex, int32 Steps);
 
-	// Set by key 9 when a slot machine is connected: finish the turn as soon as the slot result arrives.
+	// Key 9 resolves the tile on the next tick after C++ movement finishes.
 	bool bFinishTurnAfterMove = false;
 
 	void HandleKeys(APlayerController* PlayerController);

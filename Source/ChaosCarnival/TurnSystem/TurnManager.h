@@ -2,9 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "TurnManager.generated.h"
 
 class USlotMachineMechanic;
+class APlayerController;
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -204,22 +206,48 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool HasSlotMachine() const;
 
+
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Board")
+	TObjectPtr<AActor> StartTile = nullptr;
+
+
+	void RegisterPlayer(APlayerController* NewPlayer);
+
+	bool MoveActivePlayerAlongBoard(int32 Steps);
+	bool ChooseBoardPath(APlayerController* RequestingPlayer, int32 ChoiceIndex, int32 RequestId);
+
+
 protected:
-	/** Connects the slot machine, if SlotMachineActor is set, and starts the first turn. */
+	/** Connects the slot machine and registers players already present in the world. */
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	void StartTurn();
 	void SetPhase(ETurnPhase NewPhase);
 	void EndTurn();
 	void EndGame();
+	void TeleportToNextTile();
+	void FinishBoardMovement();
+	FTimerHandle BoardMovementTimer;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> PendingPathChoices;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> SelectedNextTile;
+
+	int32 PathChoiceRequestId = 0;
+
+	friend class FBoardTileMovementTest;
+	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	//TODO: Make playercount editable
-	int32 PlayerCount = 2;
+	int32 PlayerCount = 4;
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	//TODO: Make MaxRounds editable
@@ -237,4 +265,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USlotMachineMechanic> SlotMachine;
+
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<APlayerController>> RegisteredPlayers;
+
+	UPROPERTY(EditInstanceOnly, Category = "Board")
+	float PawnHeightOffset = 90.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "0.05", Units = "s"))
+	float TileStepInterval = 0.35f;
 };
