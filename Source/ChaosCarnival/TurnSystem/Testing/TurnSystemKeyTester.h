@@ -26,6 +26,7 @@ class APlayerController;
 //   8  Wrong player tries to skip (should be rejected)
 //   9  Play a whole turn at once. With a slot machine connected it skips the item and spins,
 //      and the turn finishes by itself after you click a value.
+//   0  Eliminate the active player. The turn passes on, and the game ends when one player is left.
 UCLASS()
 class CHAOSCARNIVAL_API ATurnSystemKeyTester : public AActor
 {
