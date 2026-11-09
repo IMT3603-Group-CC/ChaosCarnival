@@ -40,6 +40,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
 	static TArray<AChaosCarnivalPlayerState*> GetPlayersWithMostJokerCards(const UObject* WorldContextObject);
 
+	/**
+	 * Gets every player still in the match. Eliminated players and spectators are left out.
+	 *
+	 * @return The players in the match, or an empty array if there are none
+	 */
+	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
+	static TArray<AChaosCarnivalPlayerState*> GetPlayersInMatch(const UObject* WorldContextObject);
+
 private:
 	/**
 	 * Placeholder for the tie-break rule, which has not been decided yet.
