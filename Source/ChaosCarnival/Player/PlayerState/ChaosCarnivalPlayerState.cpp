@@ -3,6 +3,7 @@
 #include "Player/PlayerResources/JokerCardComponent.h"
 #include "Player/Health/HealthComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/PlayerStatus/PlayerStatusComponent.h"
 
 /**
  * @brief Creates one component per feature for this player.
@@ -12,6 +13,7 @@ AChaosCarnivalPlayerState::AChaosCarnivalPlayerState()
 	TicketComponent = CreateDefaultSubobject<UTicketComponent>(TEXT("TicketComponent"));
 	JokerCardComponent = CreateDefaultSubobject<UJokerCardComponent>(TEXT("JokerCardComponent"));
 	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+	PlayerStatusComponent = CreateDefaultSubobject<UPlayerStatusComponent>(TEXT("PlayerStatusComponent"));
 }
 
 /**
@@ -36,6 +38,10 @@ void AChaosCarnivalPlayerState::CopyProperties(APlayerState* PlayerState)
 	if (HealthComponent && NewPS->HealthComponent)
 	{
 		NewPS->HealthComponent->CopyFrom(*HealthComponent);
+	}
+	if (PlayerStatusComponent && NewPS->PlayerStatusComponent)
+	{
+		NewPS->PlayerStatusComponent->CopyFrom(*PlayerStatusComponent);
 	}
 }
 

@@ -5,6 +5,7 @@
 #include "ChaosCarnivalPlayerState.generated.h"
 
 class UTicketComponent;
+class UPlayerStatusComponent;
 class UJokerCardComponent;
 class UHealthComponent;
 
@@ -35,6 +36,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Components")
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 
+	/** @brief Gets the player's turn status (turn number, active turn). */
+	UFUNCTION(BlueprintPure, Category="Components")
+	UPlayerStatusComponent* GetPlayerStatusComponent() const { return PlayerStatusComponent; }
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
 	TObjectPtr<AActor> CurrentTile = nullptr;
@@ -54,6 +58,9 @@ protected:
 	 */
 	virtual void CopyProperties(APlayerState* PlayerState) override;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UPlayerStatusComponent> PlayerStatusComponent;
+	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UTicketComponent> TicketComponent;
 

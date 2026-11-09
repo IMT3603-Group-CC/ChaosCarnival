@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chaos Carnival HUD</title>
+<style>
+  :root {
+    --card-bg: rgba(20, 12, 40, 0.82);
+    --card-border: #f5c542;
+    --text: #fff8e7;
+    --muted: #c9b8e8;
+    --hp-high: #4cd964;
+    --hp-mid: #ffcc00;
+    --hp-low: #ff3b30;
+    --ticket: #ffb347;
+    --joker: #b388ff;
+    --active: #ffe066;
+    /* Everything scales with the screen size */
+    --gap: clamp(6px, 1vw, 16px);
+    --card-w: clamp(160px, 20vw, 280px);
+    --font: clamp(11px, 1.1vw, 18px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent;          /* the game shows behind the HUD */
+    overflow: hidden;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: var(--font);
+    color: var(--text);
+    user-select: none;
+  }
+
+  /* Row of player cards at the top of the screen. Wraps on small screens. */
+    #hud {
+    position: absolute; bottom: var(--gap); left: 0; right: 0;
+    display: flex; justify-content: center; flex-wrap: wrap;
+    gap: var(--gap); padding: 0 var(--gap);
+    pointer-events: none;
+  }
+
+  .card {
+    width: var(--card-w);
+    background: var(--card-bg);
+    border: 3px solid var(--card-border);
+    border-radius: 14px;
+    padding: 0.6em;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.5em 0.7em;
+    position: relative;
+    transition: transform .2s, opacity .3s, filter .3s, box-shadow .2s;
+  }
+
+  /* Whose turn it is */
+  .card.active {
+    border-color: var(--active);
+    box-shadow: 0 0 14px var(--active);
+    transform: translateY(-4px) scale(1.04);
+  }
+
+  .card.local .name::after { content: " (You)"; color: var(--muted); font-weight: normal; }
+
+  .avatar {
+    width: 3.4em; height: 3.4em; border-radius: 50%;
+    background: #3a2a66; border: 2px solid var(--card-border);
+    overflow: hidden; display: grid; place-items: center;
+    font-weight: bold; font-size: 1.1em;
+    grid-row: span 2;
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+  .name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: end; }
+
+  .hp { align-self: start; }
+  .hp-bar { height: 0.7em; background: rgba(255,255,255,.15); border-radius: 1em; overflow: hidden; }
+  .hp-fill { height: 100%; width: 100%; background: var(--hp-high); transition: width .4s ease, background-color .4s; }
+  .hp-text { font-size: .8em; color: var(--muted); margin-top: .15em; }
+
+  .stats { grid-column: 1 / -1; display: flex; justify-content: space-around; font-weight: bold; }
+  .stat.tickets { color: var(--ticket); }
+  .stat.jokers  { color: var(--joker); }
+  .val { display: inline-block; }
+
+  /* Small pop when a value changes */
+  .bump { animation: bump .35s ease; }
+  @keyframes bump { 50% { transform: scale(1.35); } }
+
+  /* State overlays: only one is shown at a time (eliminated > dead > skipped) */
+  .badge {
+    position: absolute; inset: 0; display: none; place-items: center;
+    border-radius: 11px; font-weight: 900; font-size: 1.4em; letter-spacing: .1em;
+    text-shadow: 0 2px 4px #000;
+  }
+  .card.skipped .badge-skipped        { display: grid; background: rgba(255,170,0,.35); }
+  .card.dead .badge-dead              { display: grid; background: rgba(0,0,0,.55); }
+  .card.eliminated .badge-eliminated  { display: grid; background: rgba(0,0,0,.7); }
+  .card.dead, .card.eliminated        { filter: grayscale(1); opacity: .75; }
+
+  /* Test panel, only visible when the page is opened with ?dev */
+  #dev { position: fixed; top: 10px; left: 10px; display: none; gap: 6px; flex-wrap: wrap; }
+  body.dev { background: #2b6e3f; }   /* fake "game" background for testing */
+  body.dev #dev { display: flex; }
+  #dev button { padding: 6px 10px; cursor: pointer; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="hud"></div>
+
+<div id="dev">
+  <button data-action="players2">2 players</button>
+  <button data-action="players3">3 players</button>
+  <button data-action="players4">4 players</button>
+  <button data-action="damage">Damage random</button>
+  <button data-action="tickets">+Tickets</button>
+  <button data-action="joker">+Joker</button>
+  <button data-action="skip">Toggle skipped</button>
+  <button data-action="kill">Kill random</button>
+  <button data-action="eliminate">Eliminate random</button>
+  <button data-action="next">Next turn</button>
+</div>
+
+<script>
+  const hud = document.getElementById('hud');
+  const cards = new Map();   // player id -> card element
+
+  const CARD_TEMPLATE = `
+    <div class="avatar"></div>
+    <div class="name"></div>
+    <div class="hp">
+      <div class="hp-bar"><div class="hp-fill"></div></div>
+      <div class="hp-text"></div>
+    </div>
+    <div class="stats">
+      <span class="stat tickets">🎟 <span class="val"></span></span>
+      <span class="stat jokers">🃏 <span class="val"></span></span>
+    </div>
+    <div class="badge badge-skipped">SKIPPED</div>
+    <div class="badge badge-dead">DEAD</div>
+    <div class="badge badge-eliminated">ELIMINATED</div>`;
+
+  function createCard(id) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = id;
+    card.innerHTML = CARD_TEMPLATE;   // static markup only, player data is set with textContent
+    return card;
+  }
+
+  function initials(name) {
+    return (name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  }
+
+  function hpColor(fraction) {
+    if (fraction > 0.5) return 'var(--hp-high)';
+    if (fraction > 0.25) return 'var(--hp-mid)';
+    return 'var(--hp-low)';
+  }
+
+  // Sets text and plays the pop animation if the value changed
+  function setValue(el, value) {
+    const text = String(value);
+    if (el.textContent === text) return;
+    const firstRender = el.textContent === '';
+    el.textContent = text;
+    if (!firstRender) {
+      el.classList.remove('bump');
+      void el.offsetWidth;            // restart the animation
+      el.classList.add('bump');
+    }
+  }
+
+  function renderAvatar(el, avatarId, name) {
+    const key = avatarId || '';
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.replaceChildren();
+    if (!key) { el.textContent = initials(name); return; }
+    const img = new Image();
+    img.alt = '';
+    img.onerror = () => { el.replaceChildren(document.createTextNode(initials(name))); };
+    img.src = 'avatars/' + encodeURIComponent(key) + '.png';
+    el.appendChild(img);
+  }
+
+  function renderCard(card, p) {
+    const q = sel => card.querySelector(sel);
+
+    q('.name').textContent = p.name || 'Player';
+
+    const max = Math.max(1, p.maxHealth ?? 100);
+    const hp = Math.max(0, Math.min(max, p.health ?? max));
+    const fraction = hp / max;
+    q('.hp-fill').style.width = (fraction * 100) + '%';
+    q('.hp-fill').style.backgroundColor = hpColor(fraction);
+    q('.hp-text').textContent = hp + ' / ' + max;
+
+    setValue(q('.tickets .val'), p.tickets ?? 0);
+    setValue(q('.jokers .val'), p.jokers ?? 0);
+
+    renderAvatar(q('.avatar'), p.avatar, p.name);
+
+    const state = p.eliminated ? 'eliminated' : p.dead ? 'dead' : p.skipped ? 'skipped' : '';
+    card.classList.toggle('eliminated', state === 'eliminated');
+    card.classList.toggle('dead', state === 'dead');
+    card.classList.toggle('skipped', state === 'skipped');
+    card.classList.toggle('active', !!p.active);
+    card.classList.toggle('local', !!p.isLocal);
+  }
+
+  /**
+   * Entry point. Unreal calls this with the latest state of all players.
+   * Accepts an object or a JSON string: { players: [ { id, name, avatar, health, maxHealth,
+   * tickets, jokers, dead, skipped, eliminated, active, isLocal }, ... ] }
+   */
+  window.updateHud = function (data) {
+    if (typeof data === 'string') data = JSON.parse(data);
+    const players = (data && data.players) || [];
+    const seen = new Set();
+
+    players.forEach((p, i) => {
+      const id = String(p.id ?? i);
+      seen.add(id);
+      let card = cards.get(id);
+      if (!card) { card = createCard(id); cards.set(id, card); }
+      hud.appendChild(card);          // keeps cards in the given order
+      renderCard(card, p);
+    });
+
+    // Remove cards for players who left
+    for (const [id, card] of cards) {
+      if (!seen.has(id)) { card.remove(); cards.delete(id); }
+    }
+  };
+
+  // ---------- Test mode: open the page with ?dev ----------
+  if (new URLSearchParams(location.search).has('dev')) {
+    document.body.classList.add('dev');
+
+    let mock = makePlayers(4);
+    window.updateHud(mock);
+
+    function makePlayers(count) {
+      return {
+        players: Array.from({ length: count }, (_, i) => ({
+          id: i, name: 'Player ' + (i + 1), avatar: '',
+          health: 100, maxHealth: 100, tickets: 0, jokers: 0,
+          dead: false, skipped: false, eliminated: false,
+          active: i === 0, isLocal: i === 0
+        }))
+      };
+    }
+
+    function randomAlive() {
+      const alive = mock.players.filter(p => !p.dead && !p.eliminated);
+      return alive[Math.floor(Math.random() * alive.length)];
+    }
+
+    document.getElementById('dev').addEventListener('click', e => {
+      const action = e.target.dataset.action;
+      if (!action) return;
+      const p = randomAlive();
+
+      if (action.startsWith('players')) mock = makePlayers(Number(action.slice(-1)));
+      if (action === 'damage' && p) { p.health = Math.max(0, p.health - 25); p.dead = p.health === 0; }
+      if (action === 'tickets' && p) p.tickets += 5;
+      if (action === 'joker' && p) p.jokers += 1;
+      if (action === 'skip' && p) p.skipped = !p.skipped;
+      if (action === 'kill' && p) { p.health = 0; p.dead = true; }
+      if (action === 'eliminate' && p) p.eliminated = true;
+      if (action === 'next') {
+        const i = mock.players.findIndex(x => x.active);
+        mock.players.forEach(x => x.active = false);
+        mock.players[(i + 1) % mock.players.length].active = true;
+      }
+      window.updateHud(mock);
+    });
+  }
+</script>
+</body>
+</html>
