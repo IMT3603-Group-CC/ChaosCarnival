@@ -76,6 +76,8 @@ TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersWithMostJokerC
 }
 
 /**
+ * A player is out of the match if the TurnManager eliminated them (it marks them as a spectator),
+ * if they died, or if they only joined to watch.
  * @return Every player still in the match, leaving out eliminated players and spectators.
  */
 TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersInMatch(const UObject* WorldContextObject)
@@ -95,6 +97,12 @@ TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersInMatch(const 
 	{
 		AChaosCarnivalPlayerState* Player = Cast<AChaosCarnivalPlayerState>(PlayerState);
 		if (!Player || Player->IsOnlyASpectator())
+		{
+			continue;
+		}
+
+		// ATurnManager::EliminatePlayer marks eliminated players as spectators, whatever the cause.
+		if (Player->IsSpectator())
 		{
 			continue;
 		}
