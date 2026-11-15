@@ -11,8 +11,8 @@ public class ChaosCarnival : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "NetCore", "DeveloperSettings" });
 		
 
-		// Slate UI, used by the slot machine choice prompt
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "UMG", "WebBrowserWidget", "Json" });
+		// Slate UI, used by the slot machine choice prompt; UMG, used by the HUD
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "UMG" });
 
 		// Lets includes start from the module root, e.g. "PlayerResources/TicketPlayerState.h"
 		PublicIncludePaths.Add(ModuleDirectory);

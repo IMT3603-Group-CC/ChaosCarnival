@@ -1,12 +1,9 @@
 #include "CarnivalHudWidget.h"
-#include "WebBrowser.h"
+#include "PlayerCardWidget.h"
+#include "Components/PanelWidget.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
-#include "Misc/Paths.h"
 #include "TimerManager.h"
-#include "Dom/JsonObject.h"
-#include "Serialization/JsonSerializer.h"
-#include "Serialization/JsonWriter.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/Health/HealthComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
@@ -15,7 +12,7 @@
 
 
 /**
- * @brief Loads the HUD page and starts the refresh timer.
+ * @brief Shows the current players right away and starts the refresh timer.
  */
 void UCarnivalHudWidget::NativeConstruct()
 {
@@ -24,11 +21,9 @@ void UCarnivalHudWidget::NativeConstruct()
 	// The HUD only displays information, so mouse clicks pass through to the game
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 
-	if (Browser)
-	{
-		const FString FullPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / HtmlPath);
-		Browser->LoadURL(TEXT("file:///") + FullPath.Replace(TEXT("\\"), TEXT("/")));
-	}
+	if (IsDesignTime()) return;
+
+	RefreshHud();
 
 	if (UWorld* World = GetWorld())
 	{
@@ -49,90 +44,165 @@ void UCarnivalHudWidget::NativeDestruct()
 }
 
 /**
- * @brief Sends the latest player data to the page.
- * Calls are ignored until the page has loaded and defined updateHud.
+ * @brief Creates, removes, re-orders and updates the cards to match the current players.
+ * Cards are only touched when something about them changed.
  */
 void UCarnivalHudWidget::RefreshHud()
 {
-	if (!Browser) return;
+	if (!CardContainer) return;
 
-	const FString Json = BuildHudJson();
-	Browser->ExecuteJavascript(FString::Printf(TEXT("window.updateHud && window.updateHud(%s);"), *Json));
-}
-
-/**
- * @brief Collects every player's HUD values into the JSON format hud.html expects.
- * @return JSON like { "players": [ { "id": 0, "name": "...", "health": 100, ... } ] }
- */
-FString UCarnivalHudWidget::BuildHudJson() const
-{
-	const APlayerController* PC = GetOwningPlayer();
-	const APlayerState* LocalPlayerState = PC ? PC->PlayerState : nullptr;
-	const UWorld* World = GetWorld();
-	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
-
-	TArray<TSharedPtr<FJsonValue>> Players;
-
-	if (GameState)
+	if (!PlayerCardClass)
 	{
-		// Same order on every machine: turn order first, then server-assigned player ID
-		TArray<TObjectPtr<APlayerState>> SortedPlayers = GameState->PlayerArray;
-		auto TurnIndexOf = [](const APlayerState& PlayerState) -> int32
+		if (!bWarnedMissingCardClass)
 		{
-			const AChaosCarnivalPlayerState* CPS = Cast<const AChaosCarnivalPlayerState>(&PlayerState);
-			const UPlayerStatusComponent* Status = CPS ? CPS->GetPlayerStatusComponent() : nullptr;
-			return (Status && Status->GetTurnIndex() != INDEX_NONE) ? Status->GetTurnIndex() : MAX_int32;
-		};
-		SortedPlayers.Sort([&TurnIndexOf](const APlayerState& A, const APlayerState& B)
+			UE_LOG(LogTemp, Warning, TEXT("CarnivalHudWidget: PlayerCardClass is not set on %s."), *GetClass()->GetName());
+			bWarnedMissingCardClass = true;
+		}
+		return;
+	}
+
+	const APlayerController* PC = GetOwningPlayer();
+	TArray<FCarnivalHudPlayerData> Players;
+	GatherPlayerData(GetWorld(), PC ? PC->PlayerState : nullptr, Players);
+
+	// Remove cards for players that left
+	TSet<int32> CurrentIds;
+	CurrentIds.Reserve(Players.Num());
+	for (const FCarnivalHudPlayerData& Player : Players)
+	{
+		CurrentIds.Add(Player.PlayerId);
+	}
+	for (auto It = CardsByPlayerId.CreateIterator(); It; ++It)
+	{
+		if (!CurrentIds.Contains(It.Key()) || !It.Value())
 		{
-			const int32 TurnA = TurnIndexOf(A);
-			const int32 TurnB = TurnIndexOf(B);
-			if (TurnA != TurnB) return TurnA < TurnB;
-			return A.GetPlayerId() < B.GetPlayerId();
-		});
-
-		for (APlayerState* PlayerStateBase : SortedPlayers)
-		{
-			const AChaosCarnivalPlayerState* PS = Cast<AChaosCarnivalPlayerState>(PlayerStateBase);
-			if (!PS) continue;
-
-			TSharedRef<FJsonObject> Player = MakeShared<FJsonObject>();
-			Player->SetNumberField(TEXT("id"), PS->GetPlayerId());
-			Player->SetStringField(TEXT("name"), PS->GetPlayerName());
-			Player->SetStringField(TEXT("avatar"), TEXT(""));   // TODO: avatar ID once it exists
-
-			if (const UHealthComponent* Health = PS->GetHealthComponent())
+			if (It.Value())
 			{
-				Player->SetNumberField(TEXT("health"), Health->GetHealth());
-				Player->SetNumberField(TEXT("maxHealth"), Health->GetMaxHealth());
-				Player->SetBoolField(TEXT("dead"), Health->IsDead());
+				It.Value()->RemoveFromParent();
 			}
-			if (const UTicketComponent* Tickets = PS->GetTicketComponent())
-			{
-				Player->SetNumberField(TEXT("tickets"), Tickets->GetTickets());
-			}
-			if (const UJokerCardComponent* JokerCards = PS->GetJokerCardComponent())
-			{
-				Player->SetNumberField(TEXT("jokers"), JokerCards->GetJokerCards());
-			}
-
-			Player->SetBoolField(TEXT("eliminated"), PS->IsSpectator());   // set by TurnManager::EliminatePlayer
-
-			const UPlayerStatusComponent* Status = PS->GetPlayerStatusComponent();
-			Player->SetBoolField(TEXT("active"), Status && Status->IsActiveTurn());
-			Player->SetBoolField(TEXT("skipped"), false);   // TODO: skipped turns once they exist
-			Player->SetBoolField(TEXT("isLocal"), PS == LocalPlayerState);
-
-			Players.Add(MakeShared<FJsonValueObject>(Player));
+			It.RemoveCurrent();
 		}
 	}
 
-	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-	Root->SetArrayField(TEXT("players"), Players);
+	// Create cards for new players and update the ones whose data changed
+	TArray<UPlayerCardWidget*> OrderedCards;
+	OrderedCards.Reserve(Players.Num());
+	for (const FCarnivalHudPlayerData& Player : Players)
+	{
+		UPlayerCardWidget* Card = CardsByPlayerId.FindRef(Player.PlayerId);
+		if (!Card)
+		{
+			Card = CreateWidget<UPlayerCardWidget>(this, PlayerCardClass);
+			if (!Card) continue;
+			CardsByPlayerId.Add(Player.PlayerId, Card);
+		}
 
-	FString Output;
-	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
-		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Output);
-	FJsonSerializer::Serialize(Root, Writer);
-	return Output;
+		if (!Card->HasPlayerData() || Card->GetPlayerData() != Player)
+		{
+			Card->SetPlayerData(Player);
+		}
+		OrderedCards.Add(Card);
+	}
+
+	SyncCardOrder(OrderedCards);
+}
+
+/**
+ * @brief Makes CardContainer's children match OrderedCards.
+ *
+ * Panels only update their live layout when children are added or removed, so
+ * the cards from the first out-of-place one onward are removed and added back
+ * in order. Cards before that are left alone; nothing happens if the order is
+ * unchanged. Anything else in the container (e.g. preview cards placed in the
+ * Designer) is removed.
+ */
+void UCarnivalHudWidget::SyncCardOrder(const TArray<UPlayerCardWidget*>& OrderedCards)
+{
+	const int32 ChildCount = CardContainer->GetChildrenCount();
+
+	int32 FirstMismatch = 0;
+	while (FirstMismatch < OrderedCards.Num()
+		&& FirstMismatch < ChildCount
+		&& CardContainer->GetChildAt(FirstMismatch) == OrderedCards[FirstMismatch])
+	{
+		++FirstMismatch;
+	}
+
+	if (FirstMismatch == OrderedCards.Num() && FirstMismatch == ChildCount)
+	{
+		return;   // already in the right order
+	}
+
+	for (int32 Index = ChildCount - 1; Index >= FirstMismatch; --Index)
+	{
+		CardContainer->RemoveChildAt(Index);
+	}
+	for (int32 Index = FirstMismatch; Index < OrderedCards.Num(); ++Index)
+	{
+		CardContainer->AddChild(OrderedCards[Index]);
+	}
+}
+
+/**
+ * @brief Collects every player's HUD values in turn order.
+ */
+void UCarnivalHudWidget::GatherPlayerData(const UWorld* World, const APlayerState* LocalPlayerState,
+	TArray<FCarnivalHudPlayerData>& OutPlayers)
+{
+	OutPlayers.Reset();
+
+	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+	if (!GameState) return;
+
+	// Same order on every machine: turn order first, then server-assigned player ID
+	TArray<TObjectPtr<APlayerState>> SortedPlayers = GameState->PlayerArray;
+	auto TurnIndexOf = [](const APlayerState& PlayerState) -> int32
+	{
+		const AChaosCarnivalPlayerState* CPS = Cast<const AChaosCarnivalPlayerState>(&PlayerState);
+		const UPlayerStatusComponent* Status = CPS ? CPS->GetPlayerStatusComponent() : nullptr;
+		return (Status && Status->GetTurnIndex() != INDEX_NONE) ? Status->GetTurnIndex() : MAX_int32;
+	};
+	SortedPlayers.Sort([&TurnIndexOf](const APlayerState& A, const APlayerState& B)
+	{
+		const int32 TurnA = TurnIndexOf(A);
+		const int32 TurnB = TurnIndexOf(B);
+		if (TurnA != TurnB) return TurnA < TurnB;
+		return A.GetPlayerId() < B.GetPlayerId();
+	});
+
+	OutPlayers.Reserve(SortedPlayers.Num());
+	for (APlayerState* PlayerStateBase : SortedPlayers)
+	{
+		const AChaosCarnivalPlayerState* PS = Cast<AChaosCarnivalPlayerState>(PlayerStateBase);
+		if (!PS) continue;
+
+		// Defaults (100/100 health, 0 tickets, 0 jokers) stay if a component is missing
+		FCarnivalHudPlayerData& Player = OutPlayers.AddDefaulted_GetRef();
+		Player.PlayerId = PS->GetPlayerId();
+		Player.PlayerName = PS->GetPlayerName();
+		Player.Initials = FCarnivalHudPlayerData::MakeInitials(Player.PlayerName);
+		// TODO: avatar ID once it exists
+
+		if (const UHealthComponent* Health = PS->GetHealthComponent())
+		{
+			Player.Health = Health->GetHealth();
+			Player.MaxHealth = Health->GetMaxHealth();
+			Player.bDead = Health->IsDead();
+		}
+		if (const UTicketComponent* Tickets = PS->GetTicketComponent())
+		{
+			Player.Tickets = Tickets->GetTickets();
+		}
+		if (const UJokerCardComponent* JokerCards = PS->GetJokerCardComponent())
+		{
+			Player.Jokers = JokerCards->GetJokerCards();
+		}
+
+		Player.bEliminated = PS->IsSpectator();   // set by TurnManager::EliminatePlayer
+
+		const UPlayerStatusComponent* Status = PS->GetPlayerStatusComponent();
+		Player.bActiveTurn = Status && Status->IsActiveTurn();
+		Player.bSkipped = false;   // TODO: skipped turns once they exist
+		Player.bIsLocal = (PS == LocalPlayerState);
+	}
 }
