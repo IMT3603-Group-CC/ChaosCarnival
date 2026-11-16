@@ -91,12 +91,17 @@ public:
 	AMinigameManager();
 
 	/**
-	 * Picks a random minigame and starts loading its level. The players are moved into it once it has loaded.
+	 * Picks a random minigame that hasn't been played yet and starts loading its level.
+	 * The players are moved into it once it has loaded. Once every minigame has been played, they can all be picked again.
 	 *
 	 * @return true if a minigame is loading; false if there are no minigame levels, one is already running, or there are no players
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Minigame")
 	bool StartRandomMinigame();
+
+	/** Gets how many minigames are left to pick before every minigame can be picked again. Server only. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	int32 GetRemainingMinigameCount() const { return RemainingMinigameLevels.Num(); }
 
 	/** True from the moment a minigame starts loading. */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
@@ -117,6 +122,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	friend class FMinigamePickListTest;
+
 	/** The minigames to pick from. Each level needs one minigame actor (a subclass of MinigameBase). */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
 	TArray<TSoftObjectPtr<UWorld>> MinigameLevels;
@@ -131,6 +138,20 @@ private:
 	 */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
 	float MaxClientLoadWait = 10.f;
+
+	/**
+	 * The minigames not played yet in this cycle. Each pick removes one; when it is empty it is filled
+	 * with every minigame again. Server only.
+	 */
+	UPROPERTY(Transient)
+	TArray<TSoftObjectPtr<UWorld>> RemainingMinigameLevels;
+
+	/**
+	 * Takes a random minigame off RemainingMinigameLevels, refilling it with every minigame first if it is empty.
+	 *
+	 * @return The minigame level, or a null pointer if no minigame levels are set
+	 */
+	TSoftObjectPtr<UWorld> TakeNextMinigameLevel();
 
 	/** Called when the minigame level has loaded and is visible on the server. Waits for the players' machines. */
 	UFUNCTION()
