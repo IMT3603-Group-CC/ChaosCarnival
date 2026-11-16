@@ -1,0 +1,95 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/ObjectPtr.h"
+#include "BoardPathTypes.generated.h"
+
+class AActor;
+
+/**
+ * @brief Where a path at a board fork lies compared with the other paths there, as seen from the player's camera.
+ */
+UENUM(BlueprintType)
+enum class EBoardPathDirection : uint8
+{
+	Left,
+	Straight,
+	Right
+};
+
+/**
+ * @brief One path the player can take at a fork, ready to show as a button.
+ */
+USTRUCT(BlueprintType)
+struct CHAOSCARNIVAL_API FBoardPathOption
+{
+	GENERATED_BODY()
+
+	/** @brief The server's index for this path. Send it back with ChooseBoardPath. */
+	UPROPERTY(BlueprintReadOnly, Category="Board Path")
+	int32 ChoiceIndex = INDEX_NONE;
+
+	/** @brief The tile this path leads to. Null if the tile could not be found on this machine. */
+	UPROPERTY(BlueprintReadOnly, Category="Board Path")
+	TObjectPtr<AActor> Tile = nullptr;
+
+	/**
+	 * @brief Left for the leftmost path, Right for the rightmost, Straight for the paths between them
+	 * and for a path that is the only one.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category="Board Path")
+	EBoardPathDirection Direction = EBoardPathDirection::Straight;
+
+	/**
+	 * @brief Text for the button. One path: "Straight". Two: "Left", "Right". Three: "Left", "Straight", "Right".
+	 * Four or more: "Left", "Path 2", "Path 3", ..., "Right".
+	 */
+	UPROPERTY(BlueprintReadOnly, Category="Board Path")
+	FText Label;
+
+	/** @brief How far to the right the path goes, from -1 (fully left) to 1 (fully right). Options are sorted by this. */
+	UPROPERTY(BlueprintReadOnly, Category="Board Path")
+	float SideScore = 0.f;
+};
+
+/**
+ * @brief Turns the tiles at a fork into labelled options, sorted left to right as the camera sees them.
+ * The labels compare the paths with each other, not with straight ahead, so a fork whose two
+ * paths both go up-left still offers Left and Right.
+ * Pure math, so it can be tested without a world.
+ */
+struct CHAOSCARNIVAL_API FBoardPathDirections
+{
+	/**
+	 * @brief How far to the right of the view a target lies, ignoring height.
+	 * @param From Where the player stands.
+	 * @param To The tile the path leads to.
+	 * @param ViewRight The camera's right vector. Only its horizontal part is used.
+	 * @return -1 (fully left) to 1 (fully right); 0 straight ahead or behind, or if From and To are the same spot.
+	 */
+	static float ComputeSideScore(const FVector& From, const FVector& To, const FVector& ViewRight);
+
+	/** @brief "Left", "Straight" or "Right". */
+	static FText GetDirectionText(EBoardPathDirection Direction);
+
+	/**
+	 * @brief Builds one option per tile location, sorted left to right by SideScore, and labels them
+	 * by their place in that order (see FBoardPathOption::Label). Paths with the same score keep the server's order.
+	 * ChoiceIndex is the location's index in TileLocations; Tile is left null.
+	 * @param From Where the player stands.
+	 * @param ViewRight The camera's right vector.
+	 * @param TileLocations Where each path leads, in the server's choice order.
+	 */
+	static TArray<FBoardPathOption> MakeOptionsFromLocations(
+		const FVector& From, const FVector& ViewRight, const TArray<FVector>& TileLocations);
+
+	/**
+	 * @brief Builds one option per tile, sorted and labelled as MakeOptionsFromLocations does.
+	 * A null tile scores 0, so it is sorted as if it were straight ahead.
+	 * @param From Where the player stands.
+	 * @param ViewRight The camera's right vector.
+	 * @param Tiles The tiles each path leads to, in the server's choice order.
+	 */
+	static TArray<FBoardPathOption> MakeOptions(
+		const FVector& From, const FVector& ViewRight, const TArray<AActor*>& Tiles);
+};
