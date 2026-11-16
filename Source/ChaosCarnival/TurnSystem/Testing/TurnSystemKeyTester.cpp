@@ -88,24 +88,31 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 {
 	if (TurnManager->GetCurrentPhase() == ETurnPhase::Moving)
 	{
-		if (!TurnManager->PendingPathChoices.IsEmpty())
+		const int32 PressedIndex = GetPressedNumberKey(PlayerController);
+		if (!TurnManager->PendingPathChoices.IsEmpty() && PressedIndex != INDEX_NONE)
 		{
-			const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
-				EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
-			for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
-			{
-				if (PlayerController->WasInputKeyJustPressed(Keys[Index]))
-				{
-					const bool bAccepted = TryChooseBoardPath(Index);
-					ShowMessage(bAccepted ? TEXT("Path chosen; movement continues.") : TEXT("That path is unavailable."),
-						bAccepted ? FColor::Green : FColor::Orange);
-					break;
-				}
-			}
+			const bool bAccepted = TryChooseBoardPath(PressedIndex);
+			ShowMessage(bAccepted ? TEXT("Path chosen; movement continues.") : TEXT("That path is unavailable."),
+				bAccepted ? FColor::Green : FColor::Orange);
 		}
 		return;
 	}
 	const int32 ActivePlayer = TurnManager->GetActivePlayerIndex();
+
+	// The reels stopped and the active player's panel is open: number keys pick a reel for them.
+	if (TurnManager->GetCurrentPhase() == ETurnPhase::WaitingForSlotResult && TurnManager->bSlotChoicePending)
+	{
+		const int32 PressedIndex = GetPressedNumberKey(PlayerController);
+		if (PressedIndex != INDEX_NONE)
+		{
+			const bool bAccepted = TryChooseSlotValue(PressedIndex);
+			ShowMessage(bAccepted
+					? FString::Printf(TEXT("[%d] Reel %d picked for Player %d; movement starts."), PressedIndex + 1, PressedIndex + 1, ActivePlayer + 1)
+					: FString::Printf(TEXT("[%d] There is no reel %d to pick."), PressedIndex + 1, PressedIndex + 1),
+				bAccepted ? FColor::Green : FColor::Orange);
+			return;
+		}
+	}
 
 	if (PlayerController->WasInputKeyJustPressed(EKeys::One))
 	{
@@ -120,7 +127,7 @@ void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 		if (TurnManager->HasSlotMachine())
 		{
 			// A fake result would skip the real slot machine and leave it waiting for a choice.
-			ShowMessage(TEXT("[3] Blocked: a slot machine is connected, click a value in its prompt instead"), FColor::Orange);
+			ShowMessage(TEXT("[3] Blocked: a slot machine is connected, pick one of its values instead"), FColor::Orange);
 		}
 		else
 		{
@@ -283,6 +290,33 @@ bool ATurnSystemKeyTester::TryChooseBoardPath(int32 ChoiceIndex)
 		ChoiceIndex, TurnManager->PathChoiceRequestId);
 }
 
+bool ATurnSystemKeyTester::TryChooseSlotValue(int32 ReelIndex)
+{
+	// Same rule as paths: only the server test actor may pick for another player.
+	if (GetNetMode() == NM_Client || !IsValid(TurnManager)
+		|| !TurnManager->RegisteredPlayers.IsValidIndex(TurnManager->ActivePlayerIndex))
+	{
+		return false;
+	}
+	return TurnManager->ChooseSlotValue(
+		TurnManager->RegisteredPlayers[TurnManager->ActivePlayerIndex],
+		ReelIndex, TurnManager->SlotChoiceRequestId);
+}
+
+int32 ATurnSystemKeyTester::GetPressedNumberKey(const APlayerController* PlayerController)
+{
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
+	{
+		if (PlayerController->WasInputKeyJustPressed(Keys[Index]))
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
 void ATurnSystemKeyTester::RunAction(const FString& Label, TFunctionRef<void()> Action, bool bShouldBeRejected)
 {
 	const ETurnPhase PhaseBefore = TurnManager->GetCurrentPhase();
@@ -314,9 +348,11 @@ void ATurnSystemKeyTester::RunAction(const FString& Label, TFunctionRef<void()> 
 
 void ATurnSystemKeyTester::HandleSlotRequested(int32 PlayerIndex)
 {
-	const TCHAR* Hint = TurnManager->HasSlotMachine()
-		? TEXT("click a value in the slot machine's prompt")
-		: TEXT("press 3 for a result");
+	const TCHAR* Hint = !TurnManager->HasSlotMachine()
+		? TEXT("press 3 for a result")
+		: TurnManager->bUseUmgSlotChoice
+			? TEXT("they pick a value in their Slot Choice panel, or press 1-4 here when the reels stop")
+			: TEXT("click a value in the slot machine's prompt");
 
 	ShowMessage(
 		FString::Printf(TEXT("Slot requested for Player %d (%s)"), PlayerIndex + 1, Hint),
@@ -407,7 +443,7 @@ void ATurnSystemKeyTester::ShowStatus() const
 	GEngine->AddOnScreenDebugMessage(HealthMessageId, 0.f, FColor::Cyan, HealthLine);
 
 	const TCHAR* TurnHelp = TurnManager->HasSlotMachine()
-		? TEXT("Turn: 1 Skip > 2 Spin > click value > move > 5 Tile done | Fork: 1 or 2 chooses a path for the active player | 9 Whole turn")
+		? TEXT("Turn: 1 Skip > 2 Spin > pick value (panel, or 1-4 when reels stop) > move > 5 Tile done | Fork: 1 or 2 chooses a path for the active player | 9 Whole turn")
 		: TEXT("Turn: 1 Skip > 2 Slot > 3 Result > move > 5 Tile done | Fork: 1 or 2 chooses a path for the active player | 9 Whole turn");
 	const FString Help = FString::Printf(
 		TEXT("%s\nPlayers: 0 Kill active player   |   H Hurt active player (%d damage, dies at 0 health)"),
