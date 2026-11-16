@@ -4,6 +4,7 @@
 #include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Results/MatchWinnerLibrary.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -243,14 +244,17 @@ void ARollercoasterMinigame::SeatPlayers()
 
 		SetPawnRiding(Pawn, true);
 
-		// Pawns are placed by their origin, which is usually somewhere in their middle. Lift them by how far
-		// their lowest visible point is below the origin, so their feet (not their capsule) rest on the seat.
+		// Pawns are placed by their origin, the middle of their capsule. A character model's own origin is at
+		// its feet, so lift the pawn by how far the model sits below the pawn's origin to put the feet on the seat.
 		// Measured while they still stand upright, before they are attached.
-		FVector BoundsOrigin, BoundsExtent;
-		Pawn->GetActorBounds(false, BoundsOrigin, BoundsExtent);
-		const float FeetBelowOrigin = BoundsExtent.IsNearlyZero()
-			? Pawn->GetSimpleCollisionHalfHeight()
-			: Pawn->GetActorLocation().Z - (BoundsOrigin.Z - BoundsExtent.Z);
+		float FeetBelowOrigin = Pawn->GetSimpleCollisionHalfHeight();
+		if (const ACharacter* Character = Cast<ACharacter>(Pawn))
+		{
+			if (const USkeletalMeshComponent* Mesh = Character->GetMesh())
+			{
+				FeetBelowOrigin = Pawn->GetActorLocation().Z - Mesh->GetComponentLocation().Z;
+			}
+		}
 
 		FTransform Seat = Cart->GetSeatTransform(FMath::Min(Index, Cart->GetNumSeats() - 1));
 		Seat.AddToTranslation(Seat.GetRotation().GetUpVector() * FeetBelowOrigin);

@@ -75,11 +75,13 @@ ARollercoasterCart::ARollercoasterCart()
 	Camera->SetupAttachment(CameraArm);
 
 	// Two rows of two, on the seats of SM_CoasterCart, at the height of its floor.
+	// Turned 90 degrees counter-clockwise so the riders face forward.
+	const FRotator SeatRotation(0.f, -90.f, 0.f);
 	Seats = {
-		FTransform(FVector(49.f, -30.f, 50.f)),
-		FTransform(FVector(49.f, 30.f, 50.f)),
-		FTransform(FVector(-55.f, -30.f, 50.f)),
-		FTransform(FVector(-55.f, 30.f, 50.f)),
+		FTransform(SeatRotation, FVector(49.f, -30.f, 50.f)),
+		FTransform(SeatRotation, FVector(49.f, 30.f, 50.f)),
+		FTransform(SeatRotation, FVector(-55.f, -30.f, 50.f)),
+		FTransform(SeatRotation, FVector(-55.f, 30.f, 50.f)),
 	};
 }
 
