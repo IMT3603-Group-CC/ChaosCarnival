@@ -1,9 +1,20 @@
 #include "ChaosCarnivalPlayerController.h"
 #include "TurnSystem/TurnManager.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "UI/ChaosCarnivalHUD.h"
+#include "UI/Panels/PathDecision/PathDecisionPanelWidget.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
+#include "GameFramework/Pawn.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+
+namespace
+{
+	/** Key of the on-screen debug message that lists the paths when there is no path decision panel. */
+	constexpr int32 BoardPathDebugMessageKey = 9800;
+}
 
 void AChaosCarnivalPlayerController::SetupInputComponent()
 {
@@ -19,29 +30,104 @@ void AChaosCarnivalPlayerController::SetupInputComponent()
 	}
 }
 
+/**
+ * @brief Works out which way each path goes as seen from this player's camera, stores the options
+ * and tells the UI. Runs on the choosing player's own machine.
+ */
 void AChaosCarnivalPlayerController::ClientOfferBoardPaths_Implementation(
-	const TArray<FString>& Labels, int32 PlayerIndex, int32 RequestId)
+	const TArray<FString>& Labels, const TArray<AActor*>& ChoiceTiles, int32 PlayerIndex, int32 RequestId)
 {
-	PendingPathCount = Labels.Num();
 	PendingPathRequestId = RequestId;
+	PendingBoardPaths = FBoardPathDirections::MakeOptions(GetBoardPathOrigin(), GetBoardPathViewRight(), ChoiceTiles);
+
+	// Keys 1-9 follow the server's order, so list the paths in that order.
 	FString Message = FString::Printf(TEXT("Player %d: choose a path in your window or the server test window"), PlayerIndex + 1);
-	for (int32 Index = 0; Index < Labels.Num(); ++Index)
+	for (int32 Index = 0; Index < ChoiceTiles.Num(); ++Index)
 	{
-		Message += FString::Printf(TEXT("\nPress %d: %s"), Index + 1, *Labels[Index]);
+		const FBoardPathOption* Option = PendingBoardPaths.FindByPredicate(
+			[Index](const FBoardPathOption& Candidate) { return Candidate.ChoiceIndex == Index; });
+		const FString DirectionLabel = Option ? Option->Label.ToString() : FString(TEXT("?"));
+		const FString TileLabel = Labels.IsValidIndex(Index) ? Labels[Index] : FString(TEXT("?"));
+		if (!IsValid(ChoiceTiles[Index]))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Board path %d (%s) did not resolve on this machine; it is sorted as if it were straight ahead."),
+				Index + 1, *TileLabel);
+		}
+		Message += FString::Printf(TEXT("\nPress %d: %s (%s)"), Index + 1, *DirectionLabel, *TileLabel);
 	}
 	ClientMessage(Message);
-	if (GEngine)
+
+	// The panel shows the choice with buttons; the debug text is only a fallback without one.
+	if (GEngine && !HasPathDecisionPanel())
 	{
-		GEngine->AddOnScreenDebugMessage(9800, 3600.f, FColor::Yellow, Message);
+		GEngine->AddOnScreenDebugMessage(BoardPathDebugMessageKey, 3600.f, FColor::Yellow, Message);
 	}
+
+	OnBoardPathsOffered.Broadcast(PendingBoardPaths);
 }
 
 void AChaosCarnivalPlayerController::ChooseBoardPath(int32 ChoiceIndex)
 {
-	if (ChoiceIndex >= 0 && ChoiceIndex < PendingPathCount)
+	const bool bIsPendingPath = PendingBoardPaths.ContainsByPredicate(
+		[ChoiceIndex](const FBoardPathOption& Option) { return Option.ChoiceIndex == ChoiceIndex; });
+	if (!bIsPendingPath)
 	{
-		ServerChooseBoardPath(ChoiceIndex, PendingPathRequestId);
+		// Nothing offered, already chosen, or not one of the paths.
+		return;
 	}
+
+	ServerChooseBoardPath(ChoiceIndex, PendingPathRequestId);
+
+	// The server validates the choice and answers with ClientClearBoardPaths. Clearing now as well
+	// means a second click or key press cannot send another choice.
+	ClearPendingBoardPaths();
+}
+
+void AChaosCarnivalPlayerController::ClearPendingBoardPaths()
+{
+	const bool bWasPending = HasPendingBoardPaths();
+	PendingBoardPaths.Reset();
+
+	if (GEngine)
+	{
+		GEngine->RemoveOnScreenDebugMessage(BoardPathDebugMessageKey);
+	}
+
+	// Only when something changed, so the server's clear after a local choice does not fire twice.
+	if (bWasPending)
+	{
+		OnBoardPathsCleared.Broadcast();
+	}
+}
+
+FVector AChaosCarnivalPlayerController::GetBoardPathOrigin() const
+{
+	if (const APawn* BoardPawn = GetPawn())
+	{
+		return BoardPawn->GetActorLocation();
+	}
+
+	const AChaosCarnivalPlayerState* ChaosPlayerState = GetPlayerState<AChaosCarnivalPlayerState>();
+	if (ChaosPlayerState && IsValid(ChaosPlayerState->CurrentTile))
+	{
+		return ChaosPlayerState->CurrentTile->GetActorLocation();
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("%s: no pawn or current tile to measure board paths from."), *GetName());
+	return FVector::ZeroVector;
+}
+
+FVector AChaosCarnivalPlayerController::GetBoardPathViewRight() const
+{
+	// The camera manager knows the camera the player actually sees, including a level camera set as view target.
+	const FRotator ViewRotation = PlayerCameraManager ? PlayerCameraManager->GetCameraRotation() : GetControlRotation();
+	return ViewRotation.RotateVector(FVector::RightVector);
+}
+
+bool AChaosCarnivalPlayerController::HasPathDecisionPanel() const
+{
+	const AChaosCarnivalHUD* ChaosHUD = Cast<AChaosCarnivalHUD>(GetHUD());
+	return ChaosHUD && ChaosHUD->GetPanel<UPathDecisionPanelWidget>() != nullptr;
 }
 
 void AChaosCarnivalPlayerController::ServerChooseBoardPath_Implementation(int32 ChoiceIndex, int32 RequestId)
@@ -54,18 +140,14 @@ void AChaosCarnivalPlayerController::ServerChooseBoardPath_Implementation(int32 
 
 void AChaosCarnivalPlayerController::ClientClearBoardPaths_Implementation()
 {
-	PendingPathCount = 0;
-	if (GEngine)
-	{
-		GEngine->RemoveOnScreenDebugMessage(9800);
-	}
+	ClearPendingBoardPaths();
 }
 
 void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (PendingPathCount > 0)
+	if (HasPendingBoardPaths())
 	{
-		ClientClearBoardPaths_Implementation();
+		ClearPendingBoardPaths();
 	}
 	UIInputRequesters.Reset();
 	bUIInputModeActive = false;
