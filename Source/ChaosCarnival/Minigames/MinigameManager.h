@@ -125,9 +125,25 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Minigame")
 	FVector MinigameLocation = FVector(200000.f, 0.f, 0.f);
 
-	/** Called when the minigame level has loaded and is visible. */
+	/**
+	 * The longest the server waits for the players' machines to load the minigame level.
+	 * After that the minigame starts anyway, so one stuck player can't hold up everyone else.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
+	float MaxClientLoadWait = 10.f;
+
+	/** Called when the minigame level has loaded and is visible on the server. Waits for the players' machines. */
 	UFUNCTION()
 	void HandleMinigameLevelShown();
+
+	/** Starts the minigame once every player's machine has the level, or once MaxClientLoadWait has passed. */
+	void StartWhenClientsLoaded();
+
+	/** Moves the players into the loaded minigame and starts it. */
+	void StartLoadedMinigame();
+
+	/** True once every other player's machine has the minigame level loaded and visible. */
+	bool HaveClientsLoadedMinigame() const;
 
 	/** Called when the minigame finishes. */
 	UFUNCTION()
@@ -167,6 +183,12 @@ private:
 
 	/** Counts the minigames loaded, so each loaded level gets its own name. Server only. */
 	int32 LoadedLevelCount = 0;
+
+	/** Checks whether the players' machines have loaded the minigame level. Server only. */
+	FTimerHandle ClientLoadTimer;
+
+	/** When the server started waiting for the players' machines. Server only. */
+	double ClientLoadStartTime = 0.0;
 
 	/** The loaded minigame level on this machine. */
 	UPROPERTY(Transient)

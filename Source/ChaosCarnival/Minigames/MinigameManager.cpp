@@ -8,6 +8,7 @@
 #include "Results/MatchWinnerLibrary.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
+#include "Engine/NetConnection.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
@@ -129,9 +130,80 @@ bool AMinigameManager::StartRandomMinigame()
 }
 
 /**
- * Called when the minigame level has loaded. Moves the players into it and starts the minigame.
+ * Called when the minigame level has loaded on the server. Waits for the players' machines to load it too,
+ * so nobody loses time off the minigame's clock while their copy is still loading.
  */
 void AMinigameManager::HandleMinigameLevelShown()
+{
+	ClientLoadStartTime = GetWorld()->GetTimeSeconds();
+	GetWorldTimerManager().SetTimer(ClientLoadTimer, this, &AMinigameManager::StartWhenClientsLoaded, 0.1f, true);
+}
+
+/**
+ * Starts the minigame once every player's machine has the level loaded, or once MaxClientLoadWait has passed.
+ */
+void AMinigameManager::StartWhenClientsLoaded()
+{
+	const bool bTimedOut = GetWorld()->GetTimeSeconds() - ClientLoadStartTime >= MaxClientLoadWait;
+
+	if (!HaveClientsLoadedMinigame() && !bTimedOut)
+	{
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(ClientLoadTimer);
+
+	if (bTimedOut)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Not every player loaded the minigame level within %.0f seconds. Starting anyway."),
+			MaxClientLoadWait
+		);
+	}
+
+	StartLoadedMinigame();
+}
+
+/**
+ * @return True once every other player's machine has the minigame level loaded and visible.
+ * Until then the server can't send them the minigame's actors or their minigame pawn.
+ */
+bool AMinigameManager::HaveClientsLoadedMinigame() const
+{
+	const ULevel* Level = MinigameLevel ? MinigameLevel->GetLoadedLevel() : nullptr;
+	const UWorld* World = GetWorld();
+
+	if (!Level || !World)
+	{
+		return false;
+	}
+
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* Controller = It->Get();
+
+		// The host's own machine is the server, which has already loaded the level.
+		if (!Controller || Controller->IsLocalController())
+		{
+			continue;
+		}
+
+		const UNetConnection* Connection = Controller->GetNetConnection();
+		if (Connection && !Connection->ClientHasInitializedLevel(Level))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Moves the players into the loaded minigame and starts it.
+ */
+void AMinigameManager::StartLoadedMinigame()
 {
 	CurrentMinigame = FindMinigameInLevel();
 	if (!CurrentMinigame)
@@ -448,6 +520,9 @@ AMinigameBase* AMinigameManager::FindMinigameInLevel() const
  */
 void AMinigameManager::UnloadMinigameLevel()
 {
+	// Stop waiting for the players' machines, in case the minigame is unloaded before it started.
+	GetWorldTimerManager().ClearTimer(ClientLoadTimer);
+
 	if (CurrentMinigame)
 	{
 		CurrentMinigame->OnFinished.RemoveAll(this);
