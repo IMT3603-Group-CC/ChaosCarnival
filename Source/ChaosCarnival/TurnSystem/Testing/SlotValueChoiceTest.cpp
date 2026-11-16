@@ -10,6 +10,7 @@
 #include "UI/Panels/Action/ActionPanelWidget.h"
 #include "UI/Panels/Action/SlotChoiceButtonWidget.h"
 #include "UI/Panels/Action/SlotChoicePanelWidget.h"
+#include "Camera/CameraActor.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "UObject/Script.h"
@@ -123,11 +124,20 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		USlotMachineMechanic* SlotMachine = Manager->SlotMachine;
 		TestFalse(TEXT("UMG slot choice turns the built-in prompt off"), SlotMachine->GetShowChoicePrompt());
 
+		// No blend, so each view target changes at once.
+		ACameraActor* SlotCamera = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FVector(0, 3500, 300), FRotator::ZeroRotator, Spawn);
+		Manager->SlotMachineCamera = SlotCamera;
+		Manager->CameraBlendTime = 0.f;
+
 		TArray<AChaosCarnivalPlayerController*> Players;
 		for (int32 Index = 0; Index < 4; ++Index)
 		{
 			auto* PC = World->SpawnActor<AChaosCarnivalPlayerController>();
 			PC->PlayerState = World->SpawnActor<AChaosCarnivalPlayerState>();
+			// The test world skips actor initialization, which normally gives every controller a camera manager
+			// and adds it to the world's player controller list.
+			PC->SpawnPlayerCameraManager();
+			World->AddController(PC);
 			PC->Possess(World->SpawnActor<ACharacter>(ACharacter::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Spawn));
 			Manager->RegisterPlayer(PC);
 			Players.Add(PC);
@@ -136,6 +146,17 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		{
 			return;
 		}
+
+		auto AllViewTargetsAre = [&Players](const AActor* Expected)
+		{
+			bool bAll = true;
+			for (AChaosCarnivalPlayerController* PC : Players)
+			{
+				bAll &= PC->GetViewTarget() == Expected;
+			}
+			return bAll;
+		};
+		TestTrue(TEXT("Everyone watches the first player's pawn when the game starts"), AllViewTargetsAre(Players[0]->GetPawn()));
 
 		// Turn actions use the caller's own board index on the server.
 		Players[1]->ServerRequestSkipItem();
@@ -148,6 +169,7 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Another player cannot spin"), Manager->CurrentPhase, ETurnPhase::ReadyForSlot);
 		Players[0]->RequestSpin();
 		TestEqual(TEXT("Active player spins"), Manager->CurrentPhase, ETurnPhase::WaitingForSlotResult);
+		TestTrue(TEXT("Every player looks at the slot machine during the spin"), AllViewTargetsAre(SlotCamera));
 
 		TestFalse(TEXT("No offer while the reels turn"), Players[0]->HasPendingSlotChoices());
 		TickUntilReelsStop(SlotMachine);
@@ -190,6 +212,8 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("A player without an offer sends nothing"), Manager->CurrentPhase, ETurnPhase::WaitingForSlotResult);
 		Players[0]->ChooseSlotValue(ChosenReel);
 		TestEqual(TEXT("The chosen value starts the move"), Manager->CurrentPhase, ETurnPhase::Moving);
+		TestTrue(TEXT("Everyone watches the active player's pawn again once the move starts"),
+			AllViewTargetsAre(Players[0]->GetPawn()));
 		TestEqual(TEXT("The chosen reel's value is the step count"), Manager->PendingMovementSteps, Values[ChosenReel]);
 		TestFalse(TEXT("Choosing closes the player's offer"), Players[0]->HasPendingSlotChoices());
 		TestFalse(TEXT("Choosing closes the server's offer"), Manager->bSlotChoicePending);
@@ -201,6 +225,7 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		{
 			return;
 		}
+		TestTrue(TEXT("The cameras follow the turn to the next player"), AllViewTargetsAre(Players[1]->GetPawn()));
 		Players[1]->ServerRequestSkipItem();
 		Players[1]->ServerRequestSpin();
 		TickUntilReelsStop(SlotMachine);
@@ -211,6 +236,8 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("The slot machine no longer waits for a value"), SlotMachine->IsAwaitingChoice());
 		TestEqual(TEXT("The turn passes on"), Manager->ActivePlayerIndex, 2);
 		TestEqual(TEXT("The next turn starts with the item choice"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
+		TestTrue(TEXT("Eliminating the spinner moves every camera, theirs too, from the slot machine to the next player"),
+			AllViewTargetsAre(Players[2]->GetPawn()));
 		TestEqual(TEXT("The thrown-away value moves nobody"), Manager->PendingMovementSteps, 0);
 		TestFalse(TEXT("The old offer cannot be answered"), Manager->ChooseSlotValue(Players[1], 0, EliminatedRequestId));
 
@@ -261,9 +288,14 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		Players[0]->RequestEndTurn();
 		TestEqual(TEXT("End turn is rejected during the item choice"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
 
+		// Without a slot machine camera: one warning, and everyone keeps watching the active player during the spin.
+		Manager->SlotMachineCamera = nullptr;
+		AddExpectedMessagePlain(TEXT("Slot Machine Camera is not set"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+
 		// Key 5 of the key tester calls OnTileResolved directly on the server; that still ends the turn.
 		Players[0]->RequestSkipItem();
 		Players[0]->RequestSpin();
+		TestTrue(TEXT("Without a slot machine camera everyone keeps watching the spinner"), AllViewTargetsAre(Players[0]->GetPawn()));
 		TickUntilReelsStop(SlotMachine);
 		Players[0]->ChooseSlotValue(0);
 		Manager->FinishBoardMovement();
@@ -271,6 +303,14 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		{
 			Manager->OnTileResolved();
 			TestEqual(TEXT("A direct OnTileResolved (key 5) still ends the turn"), Manager->ActivePlayerIndex, 3);
+			TestTrue(TEXT("Everyone watches player 4's pawn"), AllViewTargetsAre(Players[3]->GetPawn()));
+
+			// The active player has no pawn: each controller falls back to its own pawn.
+			Players[3]->UnPossess();
+			Manager->UpdateTurnCamera();
+			TestTrue(TEXT("Without an active pawn, player 1 watches their own pawn"), Players[0]->GetViewTarget() == Players[0]->GetPawn());
+			TestTrue(TEXT("Without an active pawn, player 3 watches their own pawn"), Players[2]->GetViewTarget() == Players[2]->GetPawn());
+			TestFalse(TEXT("Nobody watches a PlayerState"), Players[0]->GetViewTarget()->IsA<APlayerState>());
 		}
 	};
 
