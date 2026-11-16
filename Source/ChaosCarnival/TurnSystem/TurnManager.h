@@ -326,7 +326,7 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make playercount editable
-	int32 PlayerCount = 2;
+	int32 PlayerCount = 4;
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make MaxRounds editable
