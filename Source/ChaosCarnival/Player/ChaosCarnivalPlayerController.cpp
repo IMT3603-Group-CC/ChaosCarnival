@@ -7,7 +7,11 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Pawn.h"
+#include "Widgets/SViewport.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -310,6 +314,31 @@ void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 	Super::EndPlay(EndPlayReason);
 }
 
+void AChaosCarnivalPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	RestoreUIInputModeIfLost();
+}
+
+void AChaosCarnivalPlayerController::RestoreUIInputModeIfLost()
+{
+	// Something else hid the cursor or switched to Game Only (e.g. a popup closing) while a panel still wants it.
+	if (IsLocalController() && bUIInputModeActive && HasUIInputRequests())
+	{
+		const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+		const UGameViewportClient* ViewportClient = LocalPlayer ? LocalPlayer->ViewportClient.Get() : nullptr;
+		// Game Only captures the mouse permanently. Other modes (Game and UI, a UI Only menu) are left alone.
+		const EMouseCaptureMode CaptureMode = ViewportClient
+			? ViewportClient->GetMouseCaptureMode() : EMouseCaptureMode::CaptureDuringMouseDown;
+		const bool bGameOnlyCapture = CaptureMode == EMouseCaptureMode::CapturePermanently
+			|| CaptureMode == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown;
+		if (!ShouldShowMouseCursor() || bGameOnlyCapture)
+		{
+			ApplyUIInputMode(true);
+		}
+	}
+}
+
 void AChaosCarnivalPlayerController::AddUIInputRequest(UObject* Requester)
 {
 	if (!IsLocalController() || !IsValid(Requester))
@@ -370,12 +399,16 @@ void AChaosCarnivalPlayerController::ApplyUIInputMode(bool bUIInput)
 {
 	if (bUIInput)
 	{
+		// Cursor first: the viewport decides whether to hide the cursor from this flag when capture changes.
+		SetShowMouseCursor(true);
+
 		// No widget gets focus, so the game viewport keeps the keyboard and key bindings keep working.
 		FInputModeGameAndUI InputMode;
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		InputMode.SetHideCursorDuringCapture(false);
 		SetInputMode(InputMode);
-		SetShowMouseCursor(true);
+
+		ReleaseViewportMouseCapture();
 	}
 	else
 	{
@@ -384,4 +417,31 @@ void AChaosCarnivalPlayerController::ApplyUIInputMode(bool bUIInput)
 	}
 
 	bUIInputModeActive = bUIInput;
+}
+
+void AChaosCarnivalPlayerController::ReleaseViewportMouseCapture()
+{
+	// Game Only keeps the mouse captured in high-precision mode, which hides the OS cursor. Game and UI only
+	// queues a capture release, so the cursor could stay hidden until the next click or until the window
+	// lost focus (Alt+Tab). Release this viewport's capture now; the viewport then shows the cursor again.
+	if (!FSlateApplication::IsInitialized())
+	{
+		return;
+	}
+
+	const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	const UGameViewportClient* ViewportClient = LocalPlayer ? LocalPlayer->ViewportClient.Get() : nullptr;
+	const TSharedPtr<SViewport> ViewportWidget = ViewportClient ? ViewportClient->GetGameViewportWidget() : nullptr;
+	if (!ViewportWidget.IsValid())
+	{
+		return;
+	}
+
+	FSlateApplication& SlateApplication = FSlateApplication::Get();
+	// Only when this player's viewport holds the capture, so other windows (e.g. PIE clients) keep theirs.
+	if (ViewportWidget->HasMouseCapture())
+	{
+		SlateApplication.ReleaseAllPointerCapture(SlateApplication.GetUserIndexForMouse());
+	}
+	SlateApplication.QueryCursor();
 }

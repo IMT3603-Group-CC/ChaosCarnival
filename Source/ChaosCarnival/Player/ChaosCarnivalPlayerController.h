@@ -171,6 +171,9 @@ protected:
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	/** @brief Local controller only: brings the cursor back if it was lost while a panel wants it (RestoreUIInputModeIfLost). */
+	virtual void PlayerTick(float DeltaTime) override;
+
 private:
 	/** @brief The paths of the current fork, sorted left to right. Empty when there is no choice to make. */
 	UPROPERTY(Transient)
@@ -211,9 +214,18 @@ private:
 	/** @brief Switches between Game and UI with cursor (true) and Game Only without cursor (false). */
 	void ApplyUIInputMode(bool bUIInput);
 
+	/** @brief Ends this player's viewport mouse capture right away, so the cursor shows without a click. */
+	void ReleaseViewportMouseCapture();
+
 	/** @brief Everything that currently wants the cursor. Weak, so a destroyed requester never keeps it on. */
 	TSet<TWeakObjectPtr<UObject>> UIInputRequesters;
 
 	/** @brief True while this controller has switched to Game and UI for the requesters. */
 	bool bUIInputModeActive = false;
+
+	/**
+	 * @brief While a request is open, switches back to Game and UI with the cursor if other code hid the cursor
+	 * or switched to Game Only (e.g. a popup restoring the input mode when it closes). Checked every local tick.
+	 */
+	void RestoreUIInputModeIfLost();
 };
