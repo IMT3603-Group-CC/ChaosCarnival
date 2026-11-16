@@ -7,6 +7,8 @@
 #include "Components/InputComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/HitResult.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 
@@ -38,6 +40,9 @@ ADuckShooter::ADuckShooter()
 void ADuckShooter::SetMinigame(ADuckShootingMinigame* InMinigame)
 {
 	Minigame = InMinigame;
+
+	// Sent to the player's machine, which counts down to it.
+	EndTime = InMinigame ? GetServerTime() + InMinigame->GetTimeRemaining() : 0.0;
 }
 
 void ADuckShooter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -161,4 +166,34 @@ void ADuckShooter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ADuckShooter, Score);
+	DOREPLIFETIME(ADuckShooter, EndTime);
+}
+
+/**
+ * @return The seconds left before the minigame ends, or 0 before it starts
+ */
+float ADuckShooter::GetTimeRemaining() const
+{
+	if (EndTime <= 0.0)
+	{
+		return 0.f;
+	}
+
+	return FMath::Max(0.f, static_cast<float>(EndTime - GetServerTime()));
+}
+
+/**
+ * @return The server's game time, which every machine knows
+ */
+double ADuckShooter::GetServerTime() const
+{
+	const UWorld* World = GetWorld();
+	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+
+	if (GameState)
+	{
+		return GameState->GetServerWorldTimeSeconds();
+	}
+
+	return World ? World->GetTimeSeconds() : 0.0;
 }

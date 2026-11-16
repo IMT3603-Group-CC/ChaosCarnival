@@ -37,6 +37,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
 	int32 GetScore() const { return Score; }
 
+	/** Gets the seconds left before the minigame ends, or 0 before it starts. Works on every machine. */
+	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
+	float GetTimeRemaining() const;
+
 protected:
 	/** Shoots with the left mouse button. */
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
@@ -67,6 +71,9 @@ private:
 	/** Puts the player's cursor back the way it was. */
 	void HideCrosshair();
 
+	/** Gets the server's game time, which every machine knows. */
+	double GetServerTime() const;
+
 	UPROPERTY(VisibleAnywhere, Category = "Duck Shooting")
 	TObjectPtr<USceneComponent> Root;
 
@@ -77,6 +84,10 @@ private:
 	/** The points this player has scored, sent to their machine so a HUD can show it. */
 	UPROPERTY(Replicated)
 	int32 Score = 0;
+
+	/** When the minigame ends, in server time. Sent to the player's machine so their HUD can count down. */
+	UPROPERTY(Replicated)
+	double EndTime = 0.0;
 
 	/** Server only. */
 	TWeakObjectPtr<ADuckShootingMinigame> Minigame;
