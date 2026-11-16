@@ -64,6 +64,20 @@ void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString&
 }
 
 /**
+ * @brief Turns away players once the game has as many players as it was started with.
+ * Only when a player count was given (a LAN game, or the player selection menu), so testing in the editor is unaffected.
+ */
+void AChaosCarnivalGameModeBase::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+
+	if (ErrorMessage.IsEmpty() && RequestedPlayerCount != INDEX_NONE && GetNumPlayers() >= RequestedPlayerCount)
+	{
+		ErrorMessage = TEXT("The game is full.");
+	}
+}
+
+/**
  * @brief Gives each joining player a default name like "Player 1", "Player 2".
  * The name is stored on the PlayerState, which replicates it to every client.
  * Can later be replaced by a name chosen in a lobby.
