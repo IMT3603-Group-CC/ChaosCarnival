@@ -11,6 +11,8 @@
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerStatus/PlayerStatusComponent.h"
 #include "TurnSystem/SlotChoiceTypes.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/Engine.h"
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
 
@@ -318,7 +320,88 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 	CurrentPhase = NewPhase;
 	UpdatePlayerStatuses();
 	PushTurnStateToGameState();
+	UpdateTurnCamera();
 	OnPhaseChanged.Broadcast(NewPhase);
+}
+
+void ATurnManager::UpdateTurnCamera()
+{
+	if (GetNetMode() == NM_Client || !HasAuthority())
+	{
+		return;
+	}
+
+	// One target for everyone, or null to use the active player's pawn (with each controller's own pawn as fallback).
+	AActor* SharedViewTarget = nullptr;
+	switch (CurrentPhase)
+	{
+	case ETurnPhase::WaitingForSlotResult:
+		if (!IsValid(SlotMachineCamera))
+		{
+			if (!bWarnedMissingSlotMachineCamera)
+			{
+				bWarnedMissingSlotMachineCamera = true;
+				const FString Warning = FString::Printf(
+					TEXT("TurnManager %s: Slot Machine Camera is not set, so the cameras do not switch to the slot machine. ")
+					TEXT("Set Turn | Camera > Slot Machine Camera on the TurnManager in the level."), *GetName());
+				UE_LOG(LogTemp, Warning, TEXT("%s"), *Warning);
+				if (GEngine)
+				{
+					GEngine->AddOnScreenDebugMessage(-1, 10.f, FColor::Orange, Warning);
+				}
+			}
+			// Skip only this switch: everyone keeps watching the active player.
+			return;
+		}
+		SharedViewTarget = SlotMachineCamera.Get();
+		break;
+
+	case ETurnPhase::ItemChoice:
+	case ETurnPhase::UsingItem:
+	case ETurnPhase::ReadyForSlot:
+	case ETurnPhase::Moving:
+	case ETurnPhase::ResolvingTile:
+		SharedViewTarget = GetActivePlayerPawn();
+		break;
+
+	default:
+		// NotStarted, PlayingMinigame, GameOver: the minigame and the results screen own the cameras.
+		return;
+	}
+
+	// Every controller: board players, eliminated players and spectators.
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PlayerController = It->Get();
+		if (!IsValid(PlayerController))
+		{
+			continue;
+		}
+
+		// A pawn, never a PlayerState: clients cannot resolve other players' PlayerStates to a pawn.
+		AActor* NewViewTarget = SharedViewTarget;
+		if (!NewViewTarget)
+		{
+			NewViewTarget = PlayerController->GetPawn() ? static_cast<AActor*>(PlayerController->GetPawn()) : PlayerController;
+		}
+
+		// Already looking at (or blending to) it: calling again could restart or cut the blend.
+		if (PlayerController->GetViewTarget() == NewViewTarget)
+		{
+			continue;
+		}
+
+		PlayerController->SetViewTargetWithBlend(NewViewTarget, CameraBlendTime, CameraBlendFunction);
+	}
+}
+
+APawn* ATurnManager::GetActivePlayerPawn() const
+{
+	const APlayerController* ActiveController = RegisteredPlayers.IsValidIndex(ActivePlayerIndex)
+		? RegisteredPlayers[ActivePlayerIndex].Get()
+		: nullptr;
+	APawn* ActivePawn = IsValid(ActiveController) ? ActiveController->GetPawn() : nullptr;
+	return IsValid(ActivePawn) ? ActivePawn : nullptr;
 }
 
 /**
@@ -393,6 +476,7 @@ void ATurnManager::StartTurn()
 	// SetPhase does nothing when the phase is already ItemChoice (the active player was eliminated
 	// during item choice), but the active player and round may still have changed.
 	PushTurnStateToGameState();
+	UpdateTurnCamera();
 
 	UE_LOG(
 		LogTemp,

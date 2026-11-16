@@ -2,10 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Camera/PlayerCameraManager.h"
 #include "TimerManager.h"
 #include "TurnManager.generated.h"
 
 class USlotMachineMechanic;
+class APawn;
 class AChaosCarnivalPlayerController;
 class AChaosCarnivalPlayerState;
 class APlayerController;
@@ -390,6 +392,36 @@ private:
 	 */
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	bool bUseUmgSlotChoice = true;
+
+	/**
+	 * Camera every player looks through while the slot machine spins and the value is picked (WaitingForSlotResult),
+	 * e.g. the level's SlotMachineCamera. If empty, a warning is logged once and everyone keeps watching the active player.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Turn|Camera")
+	TObjectPtr<AActor> SlotMachineCamera;
+
+	/** Seconds every camera switch takes (to the active player, to the slot machine and back), for every player. */
+	UPROPERTY(EditAnywhere, Category = "Turn|Camera", meta = (ClampMin = "0", Units = "s"))
+	float CameraBlendTime = 0.75f;
+
+	/** How every camera switch blends, the same for every player and every switch. */
+	UPROPERTY(EditAnywhere, Category = "Turn|Camera")
+	TEnumAsByte<EViewTargetBlendFunction> CameraBlendFunction = VTBlend_Cubic;
+
+	/** True once the missing SlotMachineCamera has been reported. */
+	bool bWarnedMissingSlotMachineCamera = false;
+
+	/**
+	 * Server: the only owner of the board cameras. Every player watches the active player's pawn during a turn
+	 * (ItemChoice, UsingItem, ReadyForSlot, Moving, ResolvingTile) and SlotMachineCamera during WaitingForSlotResult.
+	 * NotStarted, PlayingMinigame and GameOver are left alone (the minigame and the results screen set their own).
+	 * Called on every phase change and when a new turn starts. One SetViewTargetWithBlend per controller per change,
+	 * skipped for a controller already on (or blending to) the target; the engine forwards it to each client.
+	 */
+	void UpdateTurnCamera();
+
+	/** The pawn every player watches during the current turn: the active player's, or null if it has none. */
+	APawn* GetActivePlayerPawn() const;
 
 	/** Starts a minigame at the end of every round. Leave empty to play without minigames. */
 	UPROPERTY(EditAnywhere, Category = "Turn")
