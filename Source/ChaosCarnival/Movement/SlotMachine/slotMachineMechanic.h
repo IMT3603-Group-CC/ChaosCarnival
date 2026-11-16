@@ -3,11 +3,13 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "SlotSymbolTypes.h"
+#include "SlotSpinState.h"
 #include "slotMachineMechanic.generated.h"
 
 class SWidget;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class AChaosCarnivalGameState;
 
 /** 		Moved to SlotSymbolTypes.h
 UENUM(BlueprintType)
@@ -28,6 +30,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSpinStarted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpinFinished, const TArray<int32>&, Values);
 /** Fires when the player has picked which of the rolled values to move. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMoveChosen, int32, MoveAmount);
+/** Fires on every machine (server and clients) when its reels have visually stopped. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVisualSpinFinished, int32, SpinId);
 
 /** The symbols on one reel strip, from the top of the texture column to the bottom. */
 USTRUCT(BlueprintType)
@@ -40,20 +44,22 @@ struct FSlotReelStrip
 };
 
 /** Runtime state for one reel (not exposed to Blueprint). */
-enum class ESlotReelState : uint8 { Stopped, Spinning, Settling };
-
 struct FSlotReelRuntime
 {
 	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Materials; // scrolling materials on the reel's meshes
 	float Position = 0.f;                 // how many symbols the strip has scrolled down (0..SymbolsPerReel)
-	float Speed = 0.f;                    // symbols per second while spinning
-	float TargetPosition = 0.f;           // where the reel settles (unwrapped, lands on the rolled symbol)
-	float StartPosition = 0.f;            // position when settling began
-	float SettleElapsed = 0.f;            // seconds spent settling
-	float SettleDuration = 0.f;           // total seconds the settle takes
-	ESlotReelState State = ESlotReelState::Stopped;
+	FSlotReelMotion Motion;               // how the reel moves during the current spin
 };
 
+/**
+ * Slot machine with scrolling reels.
+ *
+ * Game logic runs on the server only: Spin rolls the symbols, the machine then waits for ChooseMove, and
+ * OnSpinStarted / OnSpinFinished / OnMoveChosen fire there. The spin is written to AChaosCarnivalGameState
+ * (FSlotSpinState), which replicates it, and every machine plays the same reel animation from it, so all players
+ * see the reels stop on the server's symbols. Clients only animate: their Spin and ChooseMove do nothing.
+ * The owning level actor does not need to replicate.
+ */
 UCLASS(ClassGroup=(ChaosCarnival), meta=(BlueprintSpawnableComponent))
 class CHAOSCARNIVAL_API USlotMachineMechanic : public UActorComponent
 {
@@ -62,28 +68,34 @@ class CHAOSCARNIVAL_API USlotMachineMechanic : public UActorComponent
 public:
 	USlotMachineMechanic();
 
-	/** Starts the reels; each reel rolls its own symbol. OnSpinFinished fires when the last reel stops,
-	 *  then the player chooses a value with ChooseMove. Returns false if a spin or choice is still pending. */
+	/** Server only. Starts the reels; each reel rolls its own symbol. OnSpinFinished fires when the last reel stops,
+	 *  then the player chooses a value with ChooseMove. Returns false if a spin or choice is still pending,
+	 *  or when called on a client. */
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
 	bool Spin();
 
-	/** Picks the value rolled on the given reel (0-based) as the move amount and fires OnMoveChosen.
-	 *  Returns false if there is no choice pending or the index is invalid. */
+	/** Server only. Picks the value rolled on the given reel (0-based) as the move amount and fires OnMoveChosen.
+	 *  Returns false if there is no choice pending, the index is invalid, or when called on a client. */
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
 	bool ChooseMove(int32 ReelIndex);
+
+	/** The last spin as every machine sees it (SpinId 0 before the first spin). */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	const FSlotSpinState& GetSpinState() const { return SpinState; }
 
 	/** Manually choose which components are reels (in stop order). If never called, components tagged "Reel" are used. */
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
 	void SetReels(const TArray<USceneComponent*>& InReels);
 
+	/** True while the reels turn (on clients: while they are shown turning). */
 	UFUNCTION(BlueprintPure, Category="Slot Machine")
 	bool IsSpinning() const { return bIsSpinning; }
 
-	/** True after the reels stopped and before the player picked a value. */
+	/** True after the reels stopped and before the player picked a value. On clients this mirrors the server. */
 	UFUNCTION(BlueprintPure, Category="Slot Machine")
 	bool IsAwaitingChoice() const { return bAwaitingChoice; }
 
-	/** Symbols from the last spin, one per reel. */
+	/** Symbols from the last spin, one per reel (the server's roll, also on clients). */
 	UFUNCTION(BlueprintPure, Category="Slot Machine")
 	const TArray<ESlotSymbol>& GetRolledSymbols() const { return RolledSymbols; }
 
@@ -111,6 +123,10 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
 	FOnMoveChosen OnMoveChosen;
+
+	/** Fires on every machine when its reels have visually stopped, e.g. for sounds or UI. No game logic here. */
+	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
+	FOnVisualSpinFinished OnVisualSpinFinished;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -175,9 +191,24 @@ private:
 
 	bool bIsSpinning = false;
 	bool bAwaitingChoice = false;
-	float Elapsed = 0.f;
 	TArray<int32> RolledSlots;          // per reel: strip row that lands on the middle row
 	TArray<ESlotSymbol> RolledSymbols;  // per reel: symbol at that index
+
+	/** The last spin. Written by the server's Spin; on clients the copy received from the game state. */
+	FSlotSpinState SpinState;
+
+	/** Seconds since the shown spin started. Starts later than 0 on a client that receives the spin late. */
+	float VisualElapsed = 0.f;
+
+	/** Seconds after the start when the last reel is at rest. */
+	float VisualDuration = 0.f;
+
+	/** True while the reels are animated from SpinState. */
+	bool bVisualSpinActive = false;
+
+	/** The game state the spin state comes from (and, on the server, goes to). */
+	TWeakObjectPtr<AChaosCarnivalGameState> BoundGameState;
+	FDelegateHandle SpinStateChangedHandle;
 
 	TSharedPtr<SWidget> ChoicePrompt;
 	FTimerHandle ChoicePromptTimer;
@@ -185,7 +216,37 @@ private:
 
 	const FSlotReelStrip* GetStrip(int32 ReelIndex) const;
 	void ApplyReelScroll(int32 Index);
+
+	/** Server: the reels stopped. Waits for a choice and fires OnSpinFinished (game logic). */
 	void FinishSpin();
 	void ShowChoicePrompt();
 	void HideChoicePrompt();
+
+	/**
+	 * True where the game logic runs: the server or a standalone game. The owning level actor is not replicated,
+	 * so HasAuthority() is also true on clients and cannot be used for this.
+	 */
+	bool HasGameAuthority() const;
+
+	/** Server world time, the same clock on every machine (world time if there is no game state). */
+	double GetServerTimeSeconds() const;
+
+	/** Server: copies SpinState to the game state, which replicates it. */
+	void PublishSpinState();
+
+	/** Client: shows the spin state the server sent. A new SpinId starts the reels, caught up to the server's time. */
+	void ApplyReplicatedSpinState(const FSlotSpinState& NewState);
+
+	/** Any machine: sets up each reel's motion for this spin and starts animating from InitialElapsed seconds in. */
+	void StartVisualSpin(const FSlotSpinState& State, float InitialElapsed);
+
+	/** Moves every reel to where its motion is at VisualElapsed. */
+	void UpdateReelPositions();
+
+	/** Any machine: the reels reached their final symbols. Runs FinishSpin on the server. */
+	void FinishVisualSpin();
+
+	/** Automation tests only: make this copy behave like a client's in a standalone test world. */
+	bool bActAsClientForTests = false;
+	friend class FSlotSpinSyncTest;
 };

@@ -1,5 +1,6 @@
 #include "slotMachineMechanic.h"
 #include "SlotSymbolTypes.h"
+#include "Core/ChaosCarnivalGameState.h"
 #include "Engine/Engine.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/MeshComponent.h"
@@ -166,10 +167,33 @@ void USlotMachineMechanic::BeginPlay()
 				*GetOwner()->GetName(), *ReelTag.ToString());
 		}
 	}
+
+	// Every machine animates the server's spins from the replicated spin state.
+	// On clients the game state exists before level actors begin play.
+	if (AChaosCarnivalGameState* ChaosGameState = GetWorld() ? GetWorld()->GetGameState<AChaosCarnivalGameState>() : nullptr)
+	{
+		SpinStateChangedHandle = ChaosGameState->OnSlotSpinStateChanged.AddUObject(this, &USlotMachineMechanic::ApplyReplicatedSpinState);
+		BoundGameState = ChaosGameState;
+
+		// A player who joins after a spin sees its result (or the rest of it) straight away.
+		ApplyReplicatedSpinState(ChaosGameState->GetSlotSpinState());
+	}
+	else if (!HasGameAuthority())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: no ChaosCarnivalGameState, this client cannot show the slot machine's spins."),
+			*GetNameSafe(GetOwner()));
+	}
 }
 
 void USlotMachineMechanic::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (AChaosCarnivalGameState* ChaosGameState = BoundGameState.Get())
+	{
+		ChaosGameState->OnSlotSpinStateChanged.Remove(SpinStateChangedHandle);
+	}
+	BoundGameState.Reset();
+	SpinStateChangedHandle.Reset();
+
 	HideChoicePrompt();
 	Super::EndPlay(EndPlayReason);
 }
@@ -227,6 +251,13 @@ const FSlotReelStrip* USlotMachineMechanic::GetStrip(int32 ReelIndex) const
 
 bool USlotMachineMechanic::Spin()
 {
+	// Only the server rolls. Clients show the server's spin from the replicated spin state.
+	if (!HasGameAuthority())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: Spin ignored on a client, only the server spins the slot machine."), *GetNameSafe(GetOwner()));
+		return false;
+	}
+
 	if (bIsSpinning || bAwaitingChoice)
 	{
 		return false;
@@ -268,28 +299,39 @@ bool USlotMachineMechanic::Spin()
 	RolledSlots = MoveTemp(NewSlots);
 	RolledSymbols = MoveTemp(NewSymbols);
 
+	// Everything another machine needs to play exactly this spin, including the random speeds.
+	FSlotSpinState NewState;
+	NewState.SpinId = SpinState.SpinId + 1;
+	NewState.RolledSymbols = RolledSymbols;
+	NewState.RolledRows = RolledSlots;
+	NewState.StartServerTime = GetServerTimeSeconds();
+	for (const FSlotReelRuntime& R : ReelRuntime)
+	{
+		NewState.ReelSpeeds.Add(SpinSpeed * FMath::FRandRange(0.85f, 1.15f));
+		NewState.ReelStartPositions.Add(R.Position);
+	}
+	SpinState = MoveTemp(NewState);
+	PublishSpinState();
+
 	OnSpinStarted.Broadcast();
 
 	bIsSpinning = true;
-	Elapsed = 0.f;
-	for (FSlotReelRuntime& R : ReelRuntime)
-	{
-		R.Speed = SpinSpeed * FMath::FRandRange(0.85f, 1.15f);
-		R.State = ESlotReelState::Spinning;
-	}
-	SetComponentTickEnabled(true);
+	StartVisualSpin(SpinState, 0.f);
 
 	return true;
 }
 
 bool USlotMachineMechanic::ChooseMove(int32 ReelIndex)
 {
-	if (!bAwaitingChoice || !RolledSymbols.IsValidIndex(ReelIndex))
+	// The choice is game logic: clients send it to the server (ServerChooseSlotValue) instead.
+	if (!HasGameAuthority() || !bAwaitingChoice || !RolledSymbols.IsValidIndex(ReelIndex))
 	{
 		return false;
 	}
 
 	bAwaitingChoice = false;
+	SpinState.bAwaitingChoice = false;
+	PublishSpinState();
 	HideChoicePrompt();
 
 	const int32 MoveAmount = GetSymbolValue(RolledSymbols[ReelIndex]);
@@ -312,73 +354,136 @@ void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, F
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	if (!bIsSpinning)
+	if (!bVisualSpinActive)
 	{
 		return;
 	}
 
-	Elapsed += DeltaTime;
-	const int32 N = FMath::Max(1, SymbolsPerReel);
-	bool bAllStopped = true;
+	VisualElapsed += DeltaTime;
+	UpdateReelPositions();
 
+	if (VisualElapsed >= VisualDuration)
+	{
+		FinishVisualSpin();
+	}
+}
+
+bool USlotMachineMechanic::HasGameAuthority() const
+{
+	return GetNetMode() != NM_Client && !bActAsClientForTests;
+}
+
+double USlotMachineMechanic::GetServerTimeSeconds() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return 0.0;
+	}
+	const AGameStateBase* GameState = World->GetGameState();
+	return GameState ? GameState->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
+}
+
+void USlotMachineMechanic::PublishSpinState()
+{
+	if (!HasGameAuthority())
+	{
+		return;
+	}
+
+	// Without a ChaosCarnivalGameState (e.g. automation tests) only this machine shows the spin.
+	if (AChaosCarnivalGameState* ChaosGameState = GetWorld() ? GetWorld()->GetGameState<AChaosCarnivalGameState>() : nullptr)
+	{
+		ChaosGameState->SetSlotSpinState(SpinState);
+	}
+}
+
+void USlotMachineMechanic::ApplyReplicatedSpinState(const FSlotSpinState& NewState)
+{
+	// The server already shows its own spin; the game state echoes it back here.
+	if (HasGameAuthority())
+	{
+		return;
+	}
+
+	const bool bNewSpin = NewState.SpinId != SpinState.SpinId;
+	SpinState = NewState;
+
+	// Read-only mirrors of the server for Blueprints and UI. ChooseMove stays server only.
+	RolledSymbols = NewState.RolledSymbols;
+	RolledSlots = NewState.RolledRows;
+	bAwaitingChoice = NewState.bAwaitingChoice;
+
+	if (!bNewSpin || NewState.SpinId == 0)
+	{
+		return;
+	}
+
+	// Catch up to the server: a late joiner or a slow update lands on the same frame of the animation,
+	// or on the final symbols if the spin is already over.
+	const float CatchUp = static_cast<float>(FMath::Max(0.0, GetServerTimeSeconds() - NewState.StartServerTime));
+	bIsSpinning = true;
+	StartVisualSpin(NewState, CatchUp);
+}
+
+void USlotMachineMechanic::StartVisualSpin(const FSlotSpinState& State, float InitialElapsed)
+{
+	const int32 N = FMath::Max(1, SymbolsPerReel);
+	VisualDuration = 0.f;
 	for (int32 i = 0; i < ReelRuntime.Num(); ++i)
 	{
 		FSlotReelRuntime& R = ReelRuntime[i];
-
-		if (R.State == ESlotReelState::Spinning)
-		{
-			R.Position = FMath::Fmod(R.Position + R.Speed * DeltaTime, static_cast<float>(N));
-
-			if (Elapsed >= SpinDuration + i * StopDelay)
-			{
-				// Scrolling down by one symbol moves the row above into the middle, so the rolled row
-				// is in the middle at position (MiddleRowAtRest - row).
-				const int32 Wanted = ((MiddleRowAtRest - RolledSlots[i]) % N + N) % N;
-
-				// Downward distance from the current position to that symbol.
-				float Ahead = FMath::Fmod(Wanted - R.Position, static_cast<float>(N));
-				if (Ahead < 0.f)
-				{
-					Ahead += N;
-				}
-				if (Ahead < 2.f)
-				{
-					Ahead += N; // leave room to slow down
-				}
-				Ahead += N * ExtraLoopsWhenStopping;
-
-				R.StartPosition = R.Position;
-				R.TargetPosition = R.Position + Ahead;
-				R.SettleElapsed = 0.f;
-				// Ease-out with exponent 3 starts at 3*dist/T, so this keeps the speed continuous.
-				R.SettleDuration = 3.f * Ahead / FMath::Max(1.f, R.Speed);
-				R.State = ESlotReelState::Settling;
-			}
-		}
-		else if (R.State == ESlotReelState::Settling)
-		{
-			R.SettleElapsed += DeltaTime;
-			const float Alpha = FMath::Clamp(R.SettleElapsed / R.SettleDuration, 0.f, 1.f);
-			R.Position = FMath::InterpEaseOut(R.StartPosition, R.TargetPosition, Alpha, 3.f);
-
-			if (Alpha >= 1.f)
-			{
-				R.Position = FMath::Fmod(R.TargetPosition, static_cast<float>(N));
-				R.State = ESlotReelState::Stopped;
-			}
-		}
-
-		if (R.State != ESlotReelState::Stopped)
-		{
-			bAllStopped = false;
-		}
-		ApplyReelScroll(i);
+		const float StartPosition = State.ReelStartPositions.IsValidIndex(i) ? State.ReelStartPositions[i] : R.Position;
+		const float Speed = State.ReelSpeeds.IsValidIndex(i) ? State.ReelSpeeds[i] : 0.f;
+		const int32 Row = State.RolledRows.IsValidIndex(i) ? State.RolledRows[i] : INDEX_NONE;
+		R.Motion = FSlotReelMotion::Make(StartPosition, Speed, SpinDuration + i * StopDelay, Row,
+			MiddleRowAtRest, N, ExtraLoopsWhenStopping);
+		VisualDuration = FMath::Max(VisualDuration, R.Motion.GetEndTime());
 	}
 
-	if (bAllStopped)
+	VisualElapsed = FMath::Max(0.f, InitialElapsed);
+	bVisualSpinActive = true;
+	UpdateReelPositions();
+
+	if (VisualElapsed >= VisualDuration)
+	{
+		FinishVisualSpin();
+	}
+	else
+	{
+		SetComponentTickEnabled(true);
+	}
+}
+
+void USlotMachineMechanic::UpdateReelPositions()
+{
+	const int32 N = FMath::Max(1, SymbolsPerReel);
+	for (int32 i = 0; i < ReelRuntime.Num(); ++i)
+	{
+		ReelRuntime[i].Position = ReelRuntime[i].Motion.Evaluate(VisualElapsed, N);
+		ApplyReelScroll(i);
+	}
+}
+
+void USlotMachineMechanic::FinishVisualSpin()
+{
+	bVisualSpinActive = false;
+	SetComponentTickEnabled(false);
+
+	// Land exactly on the final symbols.
+	VisualElapsed = FMath::Max(VisualElapsed, VisualDuration);
+	UpdateReelPositions();
+
+	if (HasGameAuthority())
 	{
 		FinishSpin();
 	}
+	else
+	{
+		bIsSpinning = false;
+	}
+
+	OnVisualSpinFinished.Broadcast(SpinState.SpinId);
 }
 
 void USlotMachineMechanic::ApplyReelScroll(int32 Index)
@@ -399,7 +504,8 @@ void USlotMachineMechanic::FinishSpin()
 {
 	bIsSpinning = false;
 	bAwaitingChoice = true;
-	SetComponentTickEnabled(false);
+	SpinState.bAwaitingChoice = true;
+	PublishSpinState();
 
 	const TArray<int32> Values = GetRolledValues();
 	const FString ValuesText = FString::JoinBy(Values, TEXT(", "), [](int32 V) { return FString::FromInt(V); });
