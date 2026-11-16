@@ -5,9 +5,9 @@
 #include "GenericPlatform/ICursor.h"
 #include "DuckShooter.generated.h"
 
+class AChaosCarnivalPlayerController;
 class ADuckShootingMinigame;
 class ADuckTarget;
-class APlayerController;
 class UCameraComponent;
 class USceneComponent;
 class USoundBase;
@@ -67,9 +67,9 @@ private:
 	void ServerShoot(ADuckTarget* Duck);
 
 	/** Shows the mouse cursor as a crosshair and lets the player click in the game. */
-	void ShowCrosshair(APlayerController* PlayerController);
+	void ShowCrosshair(AChaosCarnivalPlayerController* PlayerController);
 
-	/** Puts the player's cursor back the way it was. */
+	/** Puts the cursor shape back and ends this pawn's cursor request. */
 	void HideCrosshair();
 
 	/** Gets the server's game time, which every machine knows. */
@@ -98,9 +98,8 @@ private:
 	TWeakObjectPtr<ADuckShootingMinigame> Minigame;
 
 	/** The controller showing the crosshair, on the player's own machine. */
-	TWeakObjectPtr<APlayerController> CrosshairController;
+	TWeakObjectPtr<AChaosCarnivalPlayerController> CrosshairController;
 
-	/** The player's cursor before the crosshair, restored when they leave. */
-	bool bPrevShowMouseCursor = false;
+	/** The cursor shape before the crosshair, restored when they leave. */
 	TEnumAsByte<EMouseCursor::Type> PrevMouseCursor = EMouseCursor::Default;
 };

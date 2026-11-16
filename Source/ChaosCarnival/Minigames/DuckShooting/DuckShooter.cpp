@@ -2,6 +2,7 @@
 
 #include "Minigames/DuckShooting/DuckShootingMinigame.h"
 #include "Minigames/DuckShooting/DuckTarget.h"
+#include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
@@ -65,7 +66,7 @@ void ADuckShooter::NotifyControllerChanged()
 {
 	Super::NotifyControllerChanged();
 
-	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	AChaosCarnivalPlayerController* PlayerController = Cast<AChaosCarnivalPlayerController>(GetController());
 	if (PlayerController && PlayerController->IsLocalController())
 	{
 		ShowCrosshair(PlayerController);
@@ -124,9 +125,10 @@ void ADuckShooter::ServerShoot_Implementation(ADuckTarget* Duck)
 
 /**
  * Shows the mouse cursor as a crosshair and lets clicks reach the game.
+ * The controller shows the cursor while any cursor request is open, so this asks it instead of setting the input mode.
  * @param PlayerController The player's controller, on their own machine
  */
-void ADuckShooter::ShowCrosshair(APlayerController* PlayerController)
+void ADuckShooter::ShowCrosshair(AChaosCarnivalPlayerController* PlayerController)
 {
 	if (CrosshairController.Get() == PlayerController)
 	{
@@ -136,23 +138,19 @@ void ADuckShooter::ShowCrosshair(APlayerController* PlayerController)
 	HideCrosshair();
 
 	CrosshairController = PlayerController;
-	bPrevShowMouseCursor = PlayerController->ShouldShowMouseCursor();
 	PrevMouseCursor = PlayerController->CurrentMouseCursor;
-
-	PlayerController->SetShowMouseCursor(true);
 	PlayerController->CurrentMouseCursor = EMouseCursor::Crosshairs;
 
-	FInputModeGameAndUI InputMode;
-	InputMode.SetHideCursorDuringCapture(false);
-	PlayerController->SetInputMode(InputMode);
+	PlayerController->AddUIInputRequest(this);
 }
 
 /**
- * Puts the player's cursor back the way it was and gives back normal game input.
+ * Puts the cursor shape back and ends this pawn's cursor request.
+ * The cursor only hides if no board panel still needs it.
  */
 void ADuckShooter::HideCrosshair()
 {
-	APlayerController* PlayerController = CrosshairController.Get();
+	AChaosCarnivalPlayerController* PlayerController = CrosshairController.Get();
 	CrosshairController = nullptr;
 
 	if (!PlayerController)
@@ -160,9 +158,8 @@ void ADuckShooter::HideCrosshair()
 		return;
 	}
 
-	PlayerController->SetShowMouseCursor(bPrevShowMouseCursor);
 	PlayerController->CurrentMouseCursor = PrevMouseCursor;
-	PlayerController->SetInputMode(FInputModeGameOnly());
+	PlayerController->RemoveUIInputRequest(this);
 }
 
 void ADuckShooter::EndPlay(const EEndPlayReason::Type EndPlayReason)
