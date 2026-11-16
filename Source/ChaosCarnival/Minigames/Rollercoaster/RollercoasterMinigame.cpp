@@ -80,12 +80,12 @@ void ARollercoasterMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
  */
 void ARollercoasterMinigame::TryStartForTesting()
 {
-	const TArray<AChaosCarnivalPlayerState*> Players = UMatchWinnerLibrary::GetPlayersInMatch(this);
+	const TArray<AChaosCarnivalPlayerState*> MatchPlayers = UMatchWinnerLibrary::GetPlayersInMatch(this);
 
-	const bool bEveryoneHasPawn = !Players.IsEmpty() && !Players.ContainsByPredicate(
+	const bool bEveryoneHasPawn = !MatchPlayers.IsEmpty() && !MatchPlayers.ContainsByPredicate(
 		[](const AChaosCarnivalPlayerState* Player) { return !Player || !Player->GetPawn(); });
 
-	if (!bEveryoneHasPawn && !Players.IsEmpty())
+	if (!bEveryoneHasPawn && !MatchPlayers.IsEmpty())
 	{
 		TestNoPawnTime += TestCheckInterval;
 		if (TestNoPawnTime >= TestNoPawnWarningTime && !bWarnedNoPawn)
@@ -97,10 +97,10 @@ void ARollercoasterMinigame::TryStartForTesting()
 		}
 	}
 
-	if (Players.Num() != TestPlayerCount || !bEveryoneHasPawn)
+	if (MatchPlayers.Num() != TestPlayerCount || !bEveryoneHasPawn)
 	{
 		// Someone joined (or is still spawning): start waiting again.
-		TestPlayerCount = Players.Num();
+		TestPlayerCount = MatchPlayers.Num();
 		TestStableTime = 0.f;
 		return;
 	}
@@ -112,7 +112,7 @@ void ARollercoasterMinigame::TryStartForTesting()
 	}
 
 	GetWorldTimerManager().ClearTimer(TestStartTimer);
-	StartMinigame(Players);
+	StartMinigame(MatchPlayers);
 }
 
 /**
@@ -244,19 +244,19 @@ void ARollercoasterMinigame::SeatPlayers()
 {
 	SeatedPawns.Reset();
 
-	const TArray<AChaosCarnivalPlayerState*> Players = GetPlayers();
-	for (int32 Index = 0; Index < Players.Num(); Index++)
+	const TArray<AChaosCarnivalPlayerState*> MatchPlayers = GetPlayers();
+	for (int32 Index = 0; Index < MatchPlayers.Num(); Index++)
 	{
-		APawn* Pawn = Players[Index] ? Players[Index]->GetPawn() : nullptr;
+		APawn* Pawn = MatchPlayers[Index] ? MatchPlayers[Index]->GetPawn() : nullptr;
 		if (!Pawn)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no pawn to seat."), *RiderName(Players[Index]));
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no pawn to seat."), *RiderName(MatchPlayers[Index]));
 			continue;
 		}
 
 		if (Index >= Cart->GetNumSeats())
 		{
-			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: the cart has %d seats, so %s shares the last one."), Cart->GetNumSeats(), *RiderName(Players[Index]));
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: the cart has %d seats, so %s shares the last one."), Cart->GetNumSeats(), *RiderName(MatchPlayers[Index]));
 		}
 
 		SetPawnRiding(Pawn, true);
