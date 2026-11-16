@@ -375,15 +375,15 @@ private:
 	void ApplyRequestedPlayerCount();
 
 	/** Most players the board supports. RegisterPlayer has start positions for four players. */
-	static constexpr int32 MaxPlayerCount = 2;
+	static constexpr int32 MaxPlayerCount = 4;
 
 	/** How many players take turns. Overridden by the "Players" launch option, see AChaosCarnivalGameModeBase. */
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1", ClampMax = "4"))
-	int32 PlayerCount = 4;
+	int32 PlayerCount = 2;
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make MaxRounds editable
-	int32 MaxRounds = 2;
+	int32 MaxRounds = 10;
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	TObjectPtr<AActor> SlotMachineActor;
