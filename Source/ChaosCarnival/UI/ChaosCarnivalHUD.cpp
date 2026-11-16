@@ -59,6 +59,7 @@ void AChaosCarnivalHUD::CreatePanels(APlayerController* PC)
 		Settings->ActionPanelClass,
 		Settings->InventoryPanelClass,
 		Settings->PathDecisionPanelClass,
+		Settings->SlotChoicePanelClass,
 		Settings->ShopPanelClass,
 	};
 

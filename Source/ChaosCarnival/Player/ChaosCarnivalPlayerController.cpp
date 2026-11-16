@@ -3,6 +3,7 @@
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UI/ChaosCarnivalHUD.h"
 #include "UI/Panels/PathDecision/PathDecisionPanelWidget.h"
+#include "UI/Panels/Action/SlotChoicePanelWidget.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
@@ -14,6 +15,9 @@ namespace
 {
 	/** Key of the on-screen debug message that lists the paths when there is no path decision panel. */
 	constexpr int32 BoardPathDebugMessageKey = 9800;
+
+	/** Key of the on-screen warning shown when a slot value must be picked but there is no slot choice panel. */
+	constexpr int32 SlotChoiceDebugMessageKey = 9801;
 }
 
 void AChaosCarnivalPlayerController::SetupInputComponent()
@@ -132,7 +136,7 @@ bool AChaosCarnivalPlayerController::HasPathDecisionPanel() const
 
 void AChaosCarnivalPlayerController::ServerChooseBoardPath_Implementation(int32 ChoiceIndex, int32 RequestId)
 {
-	if (ATurnManager* Manager = Cast<ATurnManager>(UGameplayStatics::GetActorOfClass(this, ATurnManager::StaticClass())))
+	if (ATurnManager* Manager = FindTurnManager())
 	{
 		Manager->ChooseBoardPath(this, ChoiceIndex, RequestId);
 	}
@@ -143,11 +147,163 @@ void AChaosCarnivalPlayerController::ClientClearBoardPaths_Implementation()
 	ClearPendingBoardPaths();
 }
 
+ATurnManager* AChaosCarnivalPlayerController::FindTurnManager() const
+{
+	return Cast<ATurnManager>(UGameplayStatics::GetActorOfClass(this, ATurnManager::StaticClass()));
+}
+
+int32 AChaosCarnivalPlayerController::GetServerBoardPlayerIndex() const
+{
+	const AChaosCarnivalPlayerState* ChaosPlayerState = GetPlayerState<AChaosCarnivalPlayerState>();
+	return ChaosPlayerState ? ChaosPlayerState->BoardPlayerIndex : INDEX_NONE;
+}
+
+void AChaosCarnivalPlayerController::RequestSkipItem()
+{
+	ServerRequestSkipItem();
+}
+
+void AChaosCarnivalPlayerController::RequestSpin()
+{
+	ServerRequestSpin();
+}
+
+void AChaosCarnivalPlayerController::RequestEndTurn()
+{
+	ServerRequestEndTurn();
+}
+
+void AChaosCarnivalPlayerController::ServerRequestEndTurn_Implementation()
+{
+	ATurnManager* Manager = FindTurnManager();
+	const int32 PlayerIndex = GetServerBoardPlayerIndex();
+
+	// OnTileResolved does not know who is asking, so check the player and phase here.
+	const bool bAllowed = Manager
+		&& PlayerIndex != INDEX_NONE
+		&& Manager->IsActivePlayer(PlayerIndex)
+		&& Manager->GetCurrentPhase() == ETurnPhase::ResolvingTile;
+	if (!bAllowed)
+	{
+		UE_LOG(LogTemp, Verbose, TEXT("%s: end turn request rejected (board player %d, TurnManager %s, phase %s)."),
+			*GetName(), PlayerIndex + 1, Manager ? TEXT("found") : TEXT("missing"),
+			Manager ? *UEnum::GetValueAsString(Manager->GetCurrentPhase()) : TEXT("-"));
+		return;
+	}
+
+	Manager->OnTileResolved();
+}
+
+void AChaosCarnivalPlayerController::ServerRequestSkipItem_Implementation()
+{
+	ATurnManager* Manager = FindTurnManager();
+	const int32 PlayerIndex = GetServerBoardPlayerIndex();
+	// SkipItem checks that this is the active player and the item-choice phase.
+	if (!Manager || PlayerIndex == INDEX_NONE || !Manager->SkipItem(PlayerIndex))
+	{
+		UE_LOG(LogTemp, Verbose, TEXT("%s: skip item request rejected (board player %d, TurnManager %s)."),
+			*GetName(), PlayerIndex + 1, Manager ? TEXT("found") : TEXT("missing"));
+	}
+}
+
+void AChaosCarnivalPlayerController::ServerRequestSpin_Implementation()
+{
+	ATurnManager* Manager = FindTurnManager();
+	const int32 PlayerIndex = GetServerBoardPlayerIndex();
+	// ActivateSlot checks that this is the active player and the ready-for-slot phase.
+	if (!Manager || PlayerIndex == INDEX_NONE || !Manager->ActivateSlot(PlayerIndex))
+	{
+		UE_LOG(LogTemp, Verbose, TEXT("%s: spin request rejected (board player %d, TurnManager %s)."),
+			*GetName(), PlayerIndex + 1, Manager ? TEXT("found") : TEXT("missing"));
+	}
+}
+
+/**
+ * @brief Stores the rolled values and tells the UI. Runs on the active player's own machine.
+ */
+void AChaosCarnivalPlayerController::ClientOfferSlotChoices_Implementation(const TArray<FSlotChoiceOption>& Options, int32 RequestId)
+{
+	PendingSlotRequestId = RequestId;
+	PendingSlotChoices = Options;
+
+	const FString ValuesText = FString::JoinBy(Options, TEXT(", "), [](const FSlotChoiceOption& Option)
+	{
+		return FString::Printf(TEXT("%s %d"), *Option.SymbolName.ToString(), Option.Value);
+	});
+	UE_LOG(LogTemp, Log, TEXT("%s: choose a slot value: %s"), *GetName(), *ValuesText);
+
+	// Without the panel this player has no way to choose (the slot machine's own prompt is off).
+	const AChaosCarnivalHUD* ChaosHUD = Cast<AChaosCarnivalHUD>(GetHUD());
+	if (GetHUD() && !(ChaosHUD && ChaosHUD->GetPanel<USlotChoicePanelWidget>()))
+	{
+		const FString Warning = FString::Printf(
+			TEXT("No Slot Choice panel to pick a value (%s). Set Slot Choice Panel Class in Project Settings > Chaos Carnival, ")
+			TEXT("or untick Use Umg Slot Choice on the TurnManager."), *ValuesText);
+		UE_LOG(LogTemp, Warning, TEXT("%s"), *Warning);
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(SlotChoiceDebugMessageKey, 3600.f, FColor::Orange, Warning);
+		}
+	}
+
+	OnSlotChoicesOffered.Broadcast(PendingSlotChoices);
+}
+
+void AChaosCarnivalPlayerController::ClientClearSlotChoices_Implementation()
+{
+	ClearPendingSlotChoices();
+}
+
+void AChaosCarnivalPlayerController::ServerChooseSlotValue_Implementation(int32 ReelIndex, int32 RequestId)
+{
+	if (ATurnManager* Manager = FindTurnManager())
+	{
+		Manager->ChooseSlotValue(this, ReelIndex, RequestId);
+	}
+}
+
+void AChaosCarnivalPlayerController::ChooseSlotValue(int32 ReelIndex)
+{
+	const bool bIsPendingValue = PendingSlotChoices.ContainsByPredicate(
+		[ReelIndex](const FSlotChoiceOption& Option) { return Option.ReelIndex == ReelIndex; });
+	if (!bIsPendingValue)
+	{
+		// Nothing offered, already chosen, or not one of the reels.
+		return;
+	}
+
+	ServerChooseSlotValue(ReelIndex, PendingSlotRequestId);
+
+	// The server answers with ClientClearSlotChoices. Clearing now as well means a second click cannot send again.
+	ClearPendingSlotChoices();
+}
+
+void AChaosCarnivalPlayerController::ClearPendingSlotChoices()
+{
+	const bool bWasPending = HasPendingSlotChoices();
+	PendingSlotChoices.Reset();
+
+	if (GEngine)
+	{
+		GEngine->RemoveOnScreenDebugMessage(SlotChoiceDebugMessageKey);
+	}
+
+	// Only when something changed, so the server's clear after a local choice does not fire twice.
+	if (bWasPending)
+	{
+		OnSlotChoicesCleared.Broadcast();
+	}
+}
+
 void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (HasPendingBoardPaths())
 	{
 		ClearPendingBoardPaths();
+	}
+	if (HasPendingSlotChoices())
+	{
+		ClearPendingSlotChoices();
 	}
 	UIInputRequesters.Reset();
 	bUIInputModeActive = false;
