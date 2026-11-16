@@ -8,6 +8,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
 #define LOCTEXT_NAMESPACE "ShrinkingCarouselMinigame"
@@ -34,8 +36,13 @@ AShrinkingCarouselMinigame::AShrinkingCarouselMinigame()
 		"Run with WASD or the left stick, shove with Space, the left mouse button or the bottom button.\n"
 		"The rings fall away from the outside in. Last one standing wins."
 	);
-	TimeLimit = 60.f;
+	// The round has its own timer (RoundLength), so it can show "Time's up!" before ending.
+	TimeLimit = 0.f;
 	bHigherScoreWins = true;
+
+	// Sends the countdown, the time left and the winner to every player's HUD.
+	bReplicates = true;
+	bAlwaysRelevant = true;
 
 	// Four players on the middle ring, facing the middle.
 	SpawnPoints.Reset();
@@ -94,7 +101,7 @@ void AShrinkingCarouselMinigame::OnMinigameStarted_Implementation()
 	StartTime = GetWorld()->GetTimeSeconds();
 	GetWorldTimerManager().ClearTimer(WinnerTimer);
 
-	const float SurvivorScore = TimeLimit > 0.f ? TimeLimit : ShrinkingCarouselPrivate::NoTimeLimitSurvivorScore;
+	const float SurvivorScore = RoundLength > 0.f ? RoundLength : ShrinkingCarouselPrivate::NoTimeLimitSurvivorScore;
 
 	for (AChaosCarnivalPlayerState* Player : GetPlayers())
 	{
@@ -116,6 +123,81 @@ void AShrinkingCarouselMinigame::OnMinigameStarted_Implementation()
 		Character->OnFellOff.AddUniqueDynamic(this, &AShrinkingCarouselMinigame::HandlePlayerFellOff);
 	}
 
+	// The countdown and the time limit, for every player's HUD.
+	const double Now = GetServerTime();
+	GoTime = Now + CountdownTime;
+	EndTime = RoundLength > 0.f ? Now + RoundLength : -1.0;
+	Winner = nullptr;
+	bTimeUp = false;
+	bRoundOver = false;
+	ForceNetUpdate();
+
+	GetWorldTimerManager().SetTimer(GoTimer, this, &AShrinkingCarouselMinigame::Go, FMath::Max(CountdownTime, 0.01f), false);
+
+	if (RoundLength > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(TimeUpTimer, this, &AShrinkingCarouselMinigame::TimeUp, RoundLength, false);
+	}
+}
+
+/**
+ * Tells every player's HUD that the round is over, and stops the timers.
+ */
+void AShrinkingCarouselMinigame::OnMinigameFinished_Implementation()
+{
+	Super::OnMinigameFinished_Implementation();
+
+	GetWorldTimerManager().ClearTimer(GoTimer);
+	GetWorldTimerManager().ClearTimer(TimeUpTimer);
+	GetWorldTimerManager().ClearTimer(WinnerTimer);
+
+	bRoundOver = true;
+	ForceNetUpdate();
+}
+
+/**
+ * The round's time has run out: shows "Time's up!", then ends the minigame a moment later.
+ * Everyone still standing keeps the survivor score and shares 1st.
+ */
+void AShrinkingCarouselMinigame::TimeUp()
+{
+	// Already decided by the last player standing.
+	if (!IsRunning() || GetWorldTimerManager().IsTimerActive(WinnerTimer))
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Shrinking Carousel: time's up."));
+
+	bTimeUp = true;
+	WinnerDecidedTime = GetWorld()->GetTimeSeconds();
+	ForceNetUpdate();
+
+	GetWorldTimerManager().SetTimer(
+		WinnerTimer,
+		this,
+		&AShrinkingCarouselMinigame::FinishMinigame,
+		FMath::Max(WinnerShowTime, 0.01f),
+		false
+	);
+}
+
+bool AShrinkingCarouselMinigame::IsPlaying() const
+{
+	const bool bAfterGo = GoTime >= 0.0 && GetServerTime() >= GoTime;
+	return bAfterGo && !Winner && !bTimeUp && !bRoundOver;
+}
+
+/**
+ * Ends the countdown: starts the carousel. Players can move from now on.
+ */
+void AShrinkingCarouselMinigame::Go()
+{
+	if (!IsRunning())
+	{
+		return;
+	}
+
 	if (ACarouselPlatform* Carousel = FindCarousel())
 	{
 		Carousel->StartCarousel();
@@ -126,6 +208,53 @@ void AShrinkingCarouselMinigame::OnMinigameStarted_Implementation()
 	}
 }
 
+bool AShrinkingCarouselMinigame::IsCountingDown() const
+{
+	return GoTime >= 0.0 && GetServerTime() < GoTime;
+}
+
+float AShrinkingCarouselMinigame::GetCountdownRemaining() const
+{
+	return IsCountingDown() ? static_cast<float>(GoTime - GetServerTime()) : 0.f;
+}
+
+float AShrinkingCarouselMinigame::GetTimeSinceGo() const
+{
+	return GoTime >= 0.0 ? static_cast<float>(GetServerTime() - GoTime) : -1.f;
+}
+
+float AShrinkingCarouselMinigame::GetTimeLeft() const
+{
+	return EndTime >= 0.0 ? FMath::Max(0.f, static_cast<float>(EndTime - GetServerTime())) : -1.f;
+}
+
+void AShrinkingCarouselMinigame::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AShrinkingCarouselMinigame, GoTime);
+	DOREPLIFETIME(AShrinkingCarouselMinigame, EndTime);
+	DOREPLIFETIME(AShrinkingCarouselMinigame, Winner);
+	DOREPLIFETIME(AShrinkingCarouselMinigame, bTimeUp);
+	DOREPLIFETIME(AShrinkingCarouselMinigame, bRoundOver);
+}
+
+double AShrinkingCarouselMinigame::GetServerTime() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return 0.0;
+	}
+
+	if (const AGameStateBase* GameState = World->GetGameState())
+	{
+		return GameState->GetServerWorldTimeSeconds();
+	}
+
+	return World->GetTimeSeconds();
+}
+
 /**
  * Scores a player who fell off by how long they lasted: falling later places better, and players who fall
  * at the same moment share a placement. Once one player is left standing, the minigame ends a moment later.
@@ -134,7 +263,8 @@ void AShrinkingCarouselMinigame::HandlePlayerFellOff(ACarouselCharacter* FallenC
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 
-	// Once the winner is decided, falling later does not change it. Falling at that same moment still counts as a tie.
+	// Once the round is decided (a winner, or time up), falling later does not change it.
+	// Falling at that same moment still counts.
 	const bool bWinnerDecided = GetWorldTimerManager().IsTimerActive(WinnerTimer) && Now > WinnerDecidedTime;
 	if (!HasAuthority() || !IsRunning() || bWinnerDecided)
 	{
@@ -158,6 +288,17 @@ void AShrinkingCarouselMinigame::HandlePlayerFellOff(ACarouselCharacter* FallenC
 	if (IsRunning() && GetPlayers().Num() > 1 && GetPlayersStanding() <= 1 && !GetWorldTimerManager().IsTimerActive(WinnerTimer))
 	{
 		WinnerDecidedTime = Now;
+
+		// Shown on every player's HUD until the minigame ends.
+		for (AChaosCarnivalPlayerState* StandingPlayer : GetPlayers())
+		{
+			if (!HasPlayerFinished(StandingPlayer))
+			{
+				Winner = StandingPlayer;
+				ForceNetUpdate();
+			}
+		}
+
 		GetWorldTimerManager().SetTimer(
 			WinnerTimer,
 			this,

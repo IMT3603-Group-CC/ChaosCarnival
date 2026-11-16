@@ -1,6 +1,9 @@
 #include "CarouselCharacter.h"
 
+#include "Minigames/ShrinkingCarousel/CarouselHudWidget.h"
 #include "Minigames/ShrinkingCarousel/CarouselPlatform.h"
+#include "Minigames/ShrinkingCarousel/ShrinkingCarouselMinigame.h"
+#include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -27,6 +30,9 @@ namespace
 
 	/** The server allows shoves a little earlier than the cooldown, because of network timing. */
 	constexpr double CooldownSlack = 0.2;
+
+	/** Above the board's HUD and its panels, below popups like the match results. */
+	constexpr int32 CarouselHudZOrder = 50;
 }
 
 ACarouselCharacter::ACarouselCharacter()
@@ -55,7 +61,7 @@ ACarouselCharacter::ACarouselCharacter()
  */
 void ACarouselCharacter::Shove()
 {
-	if (bFellOff || GetShoveCooldownRemaining() > 0.f)
+	if (!CanPlay() || GetShoveCooldownRemaining() > 0.f)
 	{
 		return;
 	}
@@ -76,6 +82,18 @@ float ACarouselCharacter::GetShoveCooldownRemaining() const
 {
 	const double SinceLastShove = GetWorld()->GetTimeSeconds() - LastShoveTime;
 	return FMath::Max(0.f, ShoveCooldown - static_cast<float>(SinceLastShove));
+}
+
+bool ACarouselCharacter::CanPlay() const
+{
+	if (bFellOff)
+	{
+		return false;
+	}
+
+	// Without a minigame (only the carousel in the level), players can always move.
+	const AShrinkingCarouselMinigame* CurrentMinigame = Minigame.Get();
+	return !CurrentMinigame || CurrentMinigame->IsPlaying();
 }
 
 /**
@@ -172,9 +190,14 @@ void ACarouselCharacter::NotifyControllerChanged()
 	RemoveInputMapping();
 	AddInputMapping();
 
-	// Leaving the tent, for example back to the board: the board needs its sky again.
-	if (!IsLocallyControlled())
+	if (IsLocallyControlled())
 	{
+		ShowHud();
+	}
+	else
+	{
+		// Leaving the tent, for example back to the board: the board needs its sky again.
+		HideHud();
 		RestoreBoardSky();
 	}
 }
@@ -189,6 +212,7 @@ void ACarouselCharacter::BeginPlay()
 void ACarouselCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	RemoveInputMapping();
+	HideHud();
 	RestoreBoardSky();
 
 	Super::EndPlay(EndPlayReason);
@@ -199,6 +223,11 @@ void ACarouselCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
  */
 void ACarouselCharacter::Move(const FInputActionValue& Value)
 {
+	if (!CanPlay())
+	{
+		return;
+	}
+
 	const FVector2D Input2D = Value.Get<FVector2D>();
 	const FRotator CameraYawRotation(0.0, Camera->GetComponentRotation().Yaw, 0.0);
 
@@ -210,7 +239,7 @@ void ACarouselCharacter::ServerShove_Implementation()
 {
 	// The server keeps its own cooldown, so a player cannot shove faster by sending more requests.
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (bFellOff || Now - LastShoveTime < ShoveCooldown - CooldownSlack)
+	if (!CanPlay() || Now - LastShoveTime < ShoveCooldown - CooldownSlack)
 	{
 		return;
 	}
@@ -347,6 +376,10 @@ bool ACarouselCharacter::FindCarousel()
 
 	Carousel = *FoundCarousel;
 
+	// The minigame is in the same level, so it has loaded too.
+	TActorIterator<AShrinkingCarouselMinigame> FoundMinigame(GetWorld());
+	Minigame = FoundMinigame ? *FoundMinigame : nullptr;
+
 	const FVector Centre = FoundCarousel->GetActorLocation();
 	CarouselHeight = Centre.Z;
 
@@ -391,6 +424,40 @@ void ACarouselCharacter::HideBoardSky()
 				HiddenBoardSky.Add(SceneComponent);
 			}
 		}
+	}
+}
+
+/**
+ * Shows the minigame HUD on the screen of the player controlling this character.
+ */
+void ACarouselCharacter::ShowHud()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (Hud || !PlayerController || !PlayerController->IsLocalController())
+	{
+		return;
+	}
+
+	if (!HudClass)
+	{
+		UE_LOG(LogTemp, Error, TEXT("CarouselCharacter %s: set the HUD Class to WBP_CarouselHud."), *GetName());
+		return;
+	}
+
+	Hud = CreateWidget<UCarouselHudWidget>(PlayerController, HudClass);
+	if (Hud)
+	{
+		Hud->SetCharacter(this);
+		Hud->AddToViewport(CarouselHudZOrder);
+	}
+}
+
+void ACarouselCharacter::HideHud()
+{
+	if (Hud)
+	{
+		Hud->RemoveFromParent();
+		Hud = nullptr;
 	}
 }
 

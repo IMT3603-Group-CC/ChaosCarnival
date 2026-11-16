@@ -6,7 +6,9 @@
 
 class ACarouselCharacter;
 class ACarouselPlatform;
+class AShrinkingCarouselMinigame;
 class UCameraComponent;
+class UCarouselHudWidget;
 class UInputAction;
 class UInputMappingContext;
 class ULocalPlayer;
@@ -33,8 +35,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
  * The server decides every shove. The player's machine only asks for one, and both check the cooldown.
  * A player who falls off is frozen and hidden below the carousel, so their camera keeps showing the arena.
  * While a player is in the tent, their machine turns off the board's sun and sky, so the tent looks the same
- * on the board as when its level is played on its own.
- * Make a Blueprint child (BP_CarouselPlayer) to set the mesh and the input assets.
+ * on the board as when its level is played on its own, and shows the minigame HUD on their screen.
+ * Nobody can move or shove during the minigame's countdown, or once the round is decided.
+ * Make a Blueprint child (BP_CarouselPlayer) to set the mesh, the input assets and the HUD.
  */
 UCLASS()
 class CHAOSCARNIVAL_API ACarouselCharacter : public ACharacter
@@ -52,9 +55,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shove")
 	float GetShoveCooldownRemaining() const;
 
+	/** Gets how long a player has to wait between shoves. */
+	UFUNCTION(BlueprintPure, Category = "Shove")
+	float GetShoveCooldown() const { return ShoveCooldown; }
+
 	/** True once this player has fallen off the carousel. */
 	UFUNCTION(BlueprintPure, Category = "Carousel")
 	bool HasFallenOff() const { return bFellOff; }
+
+	/** True while this player can move and shove: while the minigame is being played, and before falling off. */
+	UFUNCTION(BlueprintPure, Category = "Carousel")
+	bool CanPlay() const;
 
 	/** Fired on the server and on every player's machine when this player falls off. The minigame uses it for the placements. */
 	UPROPERTY(BlueprintAssignable, Category = "Carousel")
@@ -98,6 +109,12 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> ShoveAction;
+
+	// HUD
+
+	/** The minigame HUD shown on the player's own screen: a Widget Blueprint with CarouselHudWidget as its parent. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD")
+	TSubclassOf<UCarouselHudWidget> HudClass;
 
 	// Camera
 
@@ -184,8 +201,21 @@ private:
 	/** Turns the board's sky back on. */
 	void RestoreBoardSky();
 
+	/** Shows the minigame HUD on this player's screen. */
+	void ShowHud();
+
+	/** Removes the minigame HUD again. */
+	void HideHud();
+
 	/** The carousel this character plays on, once its level has loaded on this machine. */
 	TWeakObjectPtr<ACarouselPlatform> Carousel;
+
+	/** The minigame in the carousel's level, for its countdown. */
+	TWeakObjectPtr<AShrinkingCarouselMinigame> Minigame;
+
+	/** The minigame HUD on this player's screen, while they control this character. */
+	UPROPERTY(Transient)
+	TObjectPtr<UCarouselHudWidget> Hud;
 
 	/** The board's sky parts turned off by HideBoardSky, to turn back on. */
 	TArray<TWeakObjectPtr<USceneComponent>> HiddenBoardSky;
