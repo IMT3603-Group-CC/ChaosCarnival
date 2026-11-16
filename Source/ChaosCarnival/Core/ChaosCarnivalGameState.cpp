@@ -8,6 +8,30 @@ void AChaosCarnivalGameState::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(AChaosCarnivalGameState, TurnPhase);
 	DOREPLIFETIME(AChaosCarnivalGameState, ActivePlayerIndex);
 	DOREPLIFETIME(AChaosCarnivalGameState, RoundNumber);
+	DOREPLIFETIME(AChaosCarnivalGameState, SlotSpinState);
+}
+
+/**
+ * @brief Stores the slot machine's spin state on the server. Clients receive it through replication;
+ * the listen-server host gets no OnRep, so the change is broadcast here directly.
+ */
+void AChaosCarnivalGameState::SetSlotSpinState(const FSlotSpinState& NewState)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	SlotSpinState = NewState;
+
+	// Clients should start the reels as close to the server as possible.
+	ForceNetUpdate();
+	OnSlotSpinStateChanged.Broadcast(SlotSpinState);
+}
+
+void AChaosCarnivalGameState::OnRep_SlotSpinState()
+{
+	OnSlotSpinStateChanged.Broadcast(SlotSpinState);
 }
 
 /**
