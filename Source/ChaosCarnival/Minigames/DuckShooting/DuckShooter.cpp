@@ -1,0 +1,206 @@
+#include "DuckShooter.h"
+
+#include "Minigames/DuckShooting/DuckShootingMinigame.h"
+#include "Minigames/DuckShooting/DuckTarget.h"
+#include "Player/ChaosCarnivalPlayerController.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Camera/CameraComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/HitResult.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
+
+namespace
+{
+	// Height of the camera above the spawn point. Spawn points at 100 put the eyes at 160, above a 100 high counter.
+	constexpr float EyeHeight = 60.f;
+}
+
+ADuckShooter::ADuckShooter()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	// The player aims with the cursor, so the camera stays facing the way the spawn point faces.
+	bUseControllerRotationYaw = false;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(Root);
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, EyeHeight));
+
+	// The default shot sound. Pick another in the Details panel.
+	ShotSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Minigames/DuckShooting/Sounds/GunSoundEffect.GunSoundEffect")));
+}
+
+/**
+ * Connects the pawn to the minigame its hits count in.
+ * @param InMinigame The minigame being played
+ */
+void ADuckShooter::SetMinigame(ADuckShootingMinigame* InMinigame)
+{
+	Minigame = InMinigame;
+
+	// Sent to the player's machine, which counts down to it.
+	EndTime = InMinigame ? GetServerTime() + InMinigame->GetTimeRemaining() : 0.0;
+}
+
+void ADuckShooter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ADuckShooter::Shoot);
+}
+
+/**
+ * Shows the crosshair on the player's own machine when they take control, and gives back their cursor when they leave.
+ * Runs on the server and on the player's machine.
+ */
+void ADuckShooter::NotifyControllerChanged()
+{
+	Super::NotifyControllerChanged();
+
+	AChaosCarnivalPlayerController* PlayerController = Cast<AChaosCarnivalPlayerController>(GetController());
+	if (PlayerController && PlayerController->IsLocalController())
+	{
+		ShowCrosshair(PlayerController);
+	}
+	else
+	{
+		HideCrosshair();
+	}
+}
+
+/**
+ * Shoots at whatever is under the cursor. Only ducks count, and the counter and back wall block shots.
+ */
+void ADuckShooter::Shoot()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !PlayerController->IsLocalController())
+	{
+		return;
+	}
+
+	if (USoundBase* Sound = ShotSound.LoadSynchronous())
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
+	}
+
+	FHitResult Hit;
+	if (!PlayerController->GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	{
+		return;
+	}
+
+	if (ADuckTarget* Duck = Cast<ADuckTarget>(Hit.GetActor()))
+	{
+		ServerShoot(Duck);
+	}
+}
+
+/**
+ * Counts a hit on the server. The first player to hit a standing duck gets its points.
+ * @param Duck The duck under the player's cursor
+ */
+void ADuckShooter::ServerShoot_Implementation(ADuckTarget* Duck)
+{
+	ADuckShootingMinigame* CurrentMinigame = Minigame.Get();
+	if (!CurrentMinigame || !Duck)
+	{
+		return;
+	}
+
+	if (CurrentMinigame->RegisterHit(GetPlayerState<AChaosCarnivalPlayerState>(), Duck))
+	{
+		Score += Duck->GetPoints();
+	}
+}
+
+/**
+ * Shows the mouse cursor as a crosshair and lets clicks reach the game.
+ * The controller shows the cursor while any cursor request is open, so this asks it instead of setting the input mode.
+ * @param PlayerController The player's controller, on their own machine
+ */
+void ADuckShooter::ShowCrosshair(AChaosCarnivalPlayerController* PlayerController)
+{
+	if (CrosshairController.Get() == PlayerController)
+	{
+		return;
+	}
+
+	HideCrosshair();
+
+	CrosshairController = PlayerController;
+	PrevMouseCursor = PlayerController->CurrentMouseCursor;
+	PlayerController->CurrentMouseCursor = EMouseCursor::Crosshairs;
+
+	PlayerController->AddUIInputRequest(this);
+}
+
+/**
+ * Puts the cursor shape back and ends this pawn's cursor request.
+ * The cursor only hides if no board panel still needs it.
+ */
+void ADuckShooter::HideCrosshair()
+{
+	AChaosCarnivalPlayerController* PlayerController = CrosshairController.Get();
+	CrosshairController = nullptr;
+
+	if (!PlayerController)
+	{
+		return;
+	}
+
+	PlayerController->CurrentMouseCursor = PrevMouseCursor;
+	PlayerController->RemoveUIInputRequest(this);
+}
+
+void ADuckShooter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	HideCrosshair();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ADuckShooter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ADuckShooter, Score);
+	DOREPLIFETIME(ADuckShooter, EndTime);
+}
+
+/**
+ * @return The seconds left before the minigame ends, or 0 before it starts
+ */
+float ADuckShooter::GetTimeRemaining() const
+{
+	if (EndTime <= 0.0)
+	{
+		return 0.f;
+	}
+
+	return FMath::Max(0.f, static_cast<float>(EndTime - GetServerTime()));
+}
+
+/**
+ * @return The server's game time, which every machine knows
+ */
+double ADuckShooter::GetServerTime() const
+{
+	const UWorld* World = GetWorld();
+	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+
+	if (GameState)
+	{
+		return GameState->GetServerWorldTimeSeconds();
+	}
+
+	return World ? World->GetTimeSeconds() : 0.0;
+}
