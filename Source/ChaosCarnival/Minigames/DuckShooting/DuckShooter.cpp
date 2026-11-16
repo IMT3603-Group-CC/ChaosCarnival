@@ -10,7 +10,9 @@
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -31,6 +33,9 @@ ADuckShooter::ADuckShooter()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
 	Camera->SetRelativeLocation(FVector(0.f, 0.f, EyeHeight));
+
+	// The default shot sound. Pick another in the Details panel.
+	ShotSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Minigames/DuckShooting/Sounds/GunSoundEffect.GunSoundEffect")));
 }
 
 /**
@@ -80,6 +85,11 @@ void ADuckShooter::Shoot()
 	if (!PlayerController || !PlayerController->IsLocalController())
 	{
 		return;
+	}
+
+	if (USoundBase* Sound = ShotSound.LoadSynchronous())
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
 	}
 
 	FHitResult Hit;

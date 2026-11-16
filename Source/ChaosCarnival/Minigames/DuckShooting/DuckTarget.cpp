@@ -6,10 +6,12 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RotationMatrix.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -108,6 +110,9 @@ ADuckTarget::ADuckTarget()
 		Group->SetCanEverAffectNavigation(false);
 		Shapes.Add(Group);
 	}
+
+	// The default hit sound. Pick another in the Details panel.
+	HitSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Minigames/DuckShooting/Sounds/TargetHitSoundEffect.TargetHitSoundEffect")));
 }
 
 void ADuckTarget::OnConstruction(const FTransform& Transform)
@@ -125,8 +130,8 @@ void ADuckTarget::BeginPlay()
 
 	BuildDuck();
 
-	// The duck may already be down when a player's machine starts it.
-	OnRep_KnockedDown();
+	// The duck may already be down when a player's machine starts it. No sound, since nobody just shot it.
+	UpdateKnockedDownLook();
 }
 
 /**
@@ -296,9 +301,27 @@ void ADuckTarget::StandUp()
 }
 
 /**
- * Hides every part of the duck while it is down, and turns off its hit box so shots go through it.
+ * Shows that the duck went down or stood up. Runs on every player's machine, so everyone hears the hit.
  */
 void ADuckTarget::OnRep_KnockedDown()
+{
+	UpdateKnockedDownLook();
+
+	if (!bKnockedDown)
+	{
+		return;
+	}
+
+	if (USoundBase* Sound = HitSound.LoadSynchronous())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Duck->GetComponentLocation());
+	}
+}
+
+/**
+ * Hides every part of the duck while it is down, and turns off its hit box so shots go through it.
+ */
+void ADuckTarget::UpdateKnockedDownLook()
 {
 	Duck->SetVisibility(!bKnockedDown, true);
 	HitBox->SetCollisionEnabled(bKnockedDown ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);

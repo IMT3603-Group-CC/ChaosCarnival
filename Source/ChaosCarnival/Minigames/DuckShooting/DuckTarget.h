@@ -8,6 +8,7 @@ class UBoxComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class USceneComponent;
+class USoundBase;
 
 /** The duck's groups of shapes. Defined in DuckTarget.cpp. */
 enum class EDuckPart : uint8;
@@ -64,9 +65,12 @@ private:
 	/** Stands the duck back up after it was shot. */
 	void StandUp();
 
-	/** Hides the duck while it is down, so it can't be seen or shot. */
+	/** Shows that the duck went down or stood up, and plays the hit sound when it goes down. */
 	UFUNCTION()
 	void OnRep_KnockedDown();
+
+	/** Hides the duck while it is down, so it can't be seen or shot. */
+	void UpdateKnockedDownLook();
 
 	/** Gets the server's game time, which every machine knows. */
 	double GetServerTime() const;
@@ -135,6 +139,10 @@ private:
 	/** The color of the hat on ducks worth more than 1 point, so players can spot them. */
 	UPROPERTY(EditAnywhere, Category = "Duck|Look")
 	FLinearColor BonusHatColor = FLinearColor(1.f, 0.6f, 0.05f);
+
+	/** Played at the duck on every player's machine when it is shot. */
+	UPROPERTY(EditAnywhere, Category = "Duck|Sounds")
+	TSoftObjectPtr<USoundBase> HitSound;
 
 	/** True while the duck is down after being shot. */
 	UPROPERTY(ReplicatedUsing = OnRep_KnockedDown)

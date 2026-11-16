@@ -10,6 +10,7 @@ class ADuckTarget;
 class APlayerController;
 class UCameraComponent;
 class USceneComponent;
+class USoundBase;
 
 /**
  * What each player controls in Duck Shooting: a camera facing the booth, and click to shoot.
@@ -88,6 +89,10 @@ private:
 	/** When the minigame ends, in server time. Sent to the player's machine so their HUD can count down. */
 	UPROPERTY(Replicated)
 	double EndTime = 0.0;
+
+	/** Played on the player's own machine every time they shoot, hit or miss. */
+	UPROPERTY(EditAnywhere, Category = "Duck Shooting|Sounds")
+	TSoftObjectPtr<USoundBase> ShotSound;
 
 	/** Server only. */
 	TWeakObjectPtr<ADuckShootingMinigame> Minigame;
