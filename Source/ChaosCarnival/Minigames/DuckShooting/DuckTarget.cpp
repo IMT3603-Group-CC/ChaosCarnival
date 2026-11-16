@@ -115,12 +115,6 @@ ADuckTarget::ADuckTarget()
 	HitSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Minigames/DuckShooting/Sounds/TargetHitSoundEffect.TargetHitSoundEffect")));
 }
 
-void ADuckTarget::OnConstruction(const FTransform& Transform)
-{
-	Super::OnConstruction(Transform);
-	BuildDuck();
-}
-
 /**
  * Builds the duck again for the game, so it never depends on what the editor saved.
  */
@@ -155,6 +149,105 @@ void ADuckTarget::Tick(float DeltaSeconds)
 
 	const float Offset = FMath::Lerp(-TravelDistance / 2.f, TravelDistance / 2.f, Alpha);
 	Duck->SetRelativeLocation(FVector(0.f, Offset, 0.f));
+}
+
+/**
+ * Knocks the duck down and stands it back up after RespawnDelay.
+ * @return True if the duck was knocked down
+ */
+bool ADuckTarget::TryKnockDown()
+{
+	if (!HasAuthority() || bKnockedDown)
+	{
+		return false;
+	}
+
+	bKnockedDown = true;
+
+	// OnRep only runs on clients, so the server (the host's screen) updates itself.
+	OnRep_KnockedDown();
+
+	GetWorldTimerManager().SetTimer(StandUpTimer, this, &ADuckTarget::StandUp, RespawnDelay, false);
+	return true;
+}
+
+/**
+ * Stands the duck back up so it can be shot again.
+ */
+void ADuckTarget::StandUp()
+{
+	bKnockedDown = false;
+	OnRep_KnockedDown();
+}
+
+/**
+ * Shows that the duck went down or stood up. Runs on every player's machine, so everyone hears the hit.
+ */
+void ADuckTarget::OnRep_KnockedDown()
+{
+	UpdateKnockedDownLook();
+
+	if (!bKnockedDown)
+	{
+		return;
+	}
+
+	if (USoundBase* Sound = HitSound.LoadSynchronous())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Duck->GetComponentLocation());
+	}
+}
+
+/**
+ * Hides every part of the duck while it is down, and turns off its hit box so shots go through it.
+ */
+void ADuckTarget::UpdateKnockedDownLook()
+{
+	Duck->SetVisibility(!bKnockedDown, true);
+	HitBox->SetCollisionEnabled(bKnockedDown ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
+}
+
+/**
+ * @return The server's game time, which every machine knows
+ */
+double ADuckTarget::GetServerTime() const
+{
+	const UWorld* World = GetWorld();
+	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+
+	if (GameState)
+	{
+		return GameState->GetServerWorldTimeSeconds();
+	}
+
+	return World ? World->GetTimeSeconds() : 0.0;
+}
+
+void ADuckTarget::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(StandUpTimer);
+	Super::EndPlay(EndPlayReason);
+}
+
+void ADuckTarget::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ADuckTarget, bKnockedDown);
+}
+
+// ---------------------------------------------------------------------------
+// The duck's look: the clown rubber duck, built from the engine's basic shapes.
+// Nothing here changes how the duck moves or gets shot.
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds the duck in the editor, so it can be seen while placing it.
+ */
+void ADuckTarget::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	BuildDuck();
 }
 
 /**
@@ -269,89 +362,4 @@ void ADuckTarget::Add(EDuckPart Part, const FVector& Center, const FVector& Size
 	{
 		Shapes[Index]->AddInstance(FTransform(Rotation, Center, Size / DuckShapeSize));
 	}
-}
-
-/**
- * Knocks the duck down and stands it back up after RespawnDelay.
- * @return True if the duck was knocked down
- */
-bool ADuckTarget::TryKnockDown()
-{
-	if (!HasAuthority() || bKnockedDown)
-	{
-		return false;
-	}
-
-	bKnockedDown = true;
-
-	// OnRep only runs on clients, so the server (the host's screen) updates itself.
-	OnRep_KnockedDown();
-
-	GetWorldTimerManager().SetTimer(StandUpTimer, this, &ADuckTarget::StandUp, RespawnDelay, false);
-	return true;
-}
-
-/**
- * Stands the duck back up so it can be shot again.
- */
-void ADuckTarget::StandUp()
-{
-	bKnockedDown = false;
-	OnRep_KnockedDown();
-}
-
-/**
- * Shows that the duck went down or stood up. Runs on every player's machine, so everyone hears the hit.
- */
-void ADuckTarget::OnRep_KnockedDown()
-{
-	UpdateKnockedDownLook();
-
-	if (!bKnockedDown)
-	{
-		return;
-	}
-
-	if (USoundBase* Sound = HitSound.LoadSynchronous())
-	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, Duck->GetComponentLocation());
-	}
-}
-
-/**
- * Hides every part of the duck while it is down, and turns off its hit box so shots go through it.
- */
-void ADuckTarget::UpdateKnockedDownLook()
-{
-	Duck->SetVisibility(!bKnockedDown, true);
-	HitBox->SetCollisionEnabled(bKnockedDown ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
-}
-
-/**
- * @return The server's game time, which every machine knows
- */
-double ADuckTarget::GetServerTime() const
-{
-	const UWorld* World = GetWorld();
-	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
-
-	if (GameState)
-	{
-		return GameState->GetServerWorldTimeSeconds();
-	}
-
-	return World ? World->GetTimeSeconds() : 0.0;
-}
-
-void ADuckTarget::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-	GetWorldTimerManager().ClearTimer(StandUpTimer);
-	Super::EndPlay(EndPlayReason);
-}
-
-void ADuckTarget::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-
-	DOREPLIFETIME(ADuckTarget, bKnockedDown);
 }
