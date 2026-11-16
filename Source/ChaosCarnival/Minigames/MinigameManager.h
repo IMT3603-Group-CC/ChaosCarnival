@@ -55,11 +55,29 @@ struct FBoardPlayer
 };
 
 /**
+ * The minigame level loaded on the server. Sent to clients so they load the same level.
+ */
+USTRUCT()
+struct FMinigameLevelInstance
+{
+	GENERATED_BODY()
+
+	/** The minigame level, or nothing while no minigame is loaded. */
+	UPROPERTY()
+	TSoftObjectPtr<UWorld> Level;
+
+	/** The loaded level's name. It must be the same on the server and every client, or the minigame's actors can't be sent to clients. */
+	UPROPERTY()
+	FString InstanceName;
+};
+
+/**
  * Moves players from the board into a minigame, gives the rewards when it finishes, and returns them to the board.
  *
  * Put it in the board level and select it in the TurnManager's MinigameManager setting.
  * Each minigame is its own level with an AMinigameBase actor in it. The level is loaded into
  * the board world far away from the board, so the board and the match state stay loaded.
+ * The server loads the level and every client loads the same level under the same name.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AMinigameManager : public AActor
@@ -92,6 +110,9 @@ public:
 	/** Fired when the minigame is over and the players are back on the board. The TurnManager listens for this. */
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameEnded OnMinigameEnded;
+
+protected:
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
 	/** The minigames to pick from. Each level needs one minigame actor (a subclass of MinigameBase). */
@@ -133,6 +154,17 @@ private:
 	AMinigameBase* FindMinigameInLevel() const;
 
 	void UnloadMinigameLevel();
+
+	/** Client only: loads or unloads the minigame level to match the server. */
+	UFUNCTION()
+	void OnRep_LoadedLevel();
+
+	/** The minigame level the server has loaded, sent to clients. */
+	UPROPERTY(Transient, ReplicatedUsing = OnRep_LoadedLevel)
+	FMinigameLevelInstance LoadedLevel;
+
+	/** Counts the minigames started, to give each loaded level a new name. */
+	int32 MinigamesStarted = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ULevelStreamingDynamic> MinigameLevel;
