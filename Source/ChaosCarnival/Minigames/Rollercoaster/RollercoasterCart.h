@@ -126,7 +126,7 @@ protected:
 
 	/** The chain lift speed: the cart never goes slower than this, so it can always get up a hill. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Speed", meta = (ClampMin = "1", Units = "cm/s"))
-	float MinSpeed = 400.f;
+	float MinSpeed = 800.f;
 
 	/** The cart never goes faster than this. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Speed", meta = (ClampMin = "1", Units = "cm/s"))
