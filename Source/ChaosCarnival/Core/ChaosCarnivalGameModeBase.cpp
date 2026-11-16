@@ -5,11 +5,15 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
-#include "GameFramework/GameStateBase.h"
+#include "Core/ChaosCarnivalGameState.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include "TurnSystem/TurnManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+const TCHAR* AChaosCarnivalGameModeBase::PlayersOptionKey = TEXT("Players");
 
 
 AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
@@ -18,7 +22,7 @@ AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
 	PlayerStateClass = AChaosCarnivalPlayerState::StaticClass();
 
 	PlayerControllerClass = AChaosCarnivalPlayerController::StaticClass();
-	GameStateClass = AGameStateBase::StaticClass();
+	GameStateClass = AChaosCarnivalGameState::StaticClass();
 
 	static ConstructorHelpers::FClassFinder<APawn> PlayerBP(
 		TEXT("/Game/ChaosCarnavial/Blueprints/BP_CCplayer")
@@ -27,6 +31,35 @@ AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
 	if (PlayerBP.Succeeded())
 	{
 		DefaultPawnClass = PlayerBP.Class;
+	}
+}
+
+/**
+ * @brief Reads the player count from the launch options.
+ * The player selection menu opens the board level with the option "Players=N".
+ * When the option is missing, "-Players=N" on the command line is used instead.
+ * If neither is given, the TurnManager keeps the PlayerCount set in the level.
+ */
+void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	if (UGameplayStatics::HasOption(Options, PlayersOptionKey))
+	{
+		RequestedPlayerCount = UGameplayStatics::GetIntOption(Options, PlayersOptionKey, INDEX_NONE);
+	}
+	else
+	{
+		int32 CommandLineCount = INDEX_NONE;
+		if (FParse::Value(FCommandLine::Get(), TEXT("-Players="), CommandLineCount))
+		{
+			RequestedPlayerCount = CommandLineCount;
+		}
+	}
+
+	if (RequestedPlayerCount != INDEX_NONE)
+	{
+		UE_LOG(LogTemp, Log, TEXT("GameMode: player count %d requested by launch options."), RequestedPlayerCount);
 	}
 }
 

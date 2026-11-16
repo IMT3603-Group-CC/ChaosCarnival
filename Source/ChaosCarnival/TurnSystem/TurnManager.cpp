@@ -10,6 +10,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerStatus/PlayerStatusComponent.h"
+#include "TurnSystem/SlotChoiceTypes.h"
+#include "Core/ChaosCarnivalGameModeBase.h"
+#include "Core/ChaosCarnivalGameState.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -31,6 +34,11 @@ void ATurnManager::BeginPlay()
 		return;
 	}
 
+	ApplyRequestedPlayerCount();
+
+	// Clients see the board's starting state (not started, round 1) before the first turn.
+	PushTurnStateToGameState();
+
 	// Continue with the next round once the players are back from the end-of-round minigame.
 	if (MinigameManager)
 	{
@@ -43,6 +51,12 @@ void ATurnManager::BeginPlay()
 		if (SlotMachine)
 		{
 			SlotMachine->OnMoveChosen.AddDynamic(this, &ATurnManager::HandleMoveChosen);
+			SlotMachine->OnSpinFinished.AddDynamic(this, &ATurnManager::HandleSpinFinished);
+			if (bUseUmgSlotChoice)
+			{
+				// The active player chooses in their own Slot Choice panel. The built-in prompt would open on the server's screen.
+				SlotMachine->SetShowChoicePrompt(false);
+			}
 		}
 		else
 		{
@@ -74,9 +88,38 @@ bool ATurnManager::HasSlotMachine() const
 	return SlotMachine != nullptr;
 }
 
+/**
+ * Replaces PlayerCount with the count chosen in the player selection menu or on the command line.
+ * Keeps the value set in the level when no count was given.
+ */
+void ATurnManager::ApplyRequestedPlayerCount()
+{
+	const AChaosCarnivalGameModeBase* GameMode = GetWorld()->GetAuthGameMode<AChaosCarnivalGameModeBase>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	const int32 Requested = GameMode->GetRequestedPlayerCount();
+	if (Requested == INDEX_NONE)
+	{
+		return;
+	}
+
+	PlayerCount = FMath::Clamp(Requested, 1, MaxPlayerCount);
+	if (PlayerCount != Requested)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: requested player count %d is out of range, using %d."), Requested, PlayerCount);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("TurnManager: playing with %d players."), PlayerCount);
+}
+
 void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+	bSlotChoicePending = false;
+	SlotChoicePlayer.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -274,7 +317,47 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 
 	CurrentPhase = NewPhase;
 	UpdatePlayerStatuses();
+	PushTurnStateToGameState();
 	OnPhaseChanged.Broadcast(NewPhase);
+}
+
+/**
+ * True while a player is taking their turn.
+ * Nobody is "active" before the first turn, during the minigame, or after the game ends.
+ */
+bool ATurnManager::IsTurnRunning() const
+{
+	return CurrentPhase != ETurnPhase::NotStarted
+		&& CurrentPhase != ETurnPhase::PlayingMinigame
+		&& CurrentPhase != ETurnPhase::GameOver;
+}
+
+/**
+ * Copies the phase, the active player and the round to the ChaosCarnivalGameState, which replicates them
+ * to every client. The active player is INDEX_NONE while no turn is running.
+ * Does nothing without a ChaosCarnivalGameState (e.g. automation tests with a plain game state).
+ *
+ * SetPhase and StartTurn call this. Every other change of ActivePlayerIndex or RoundNumber (EndTurn,
+ * EndRound, StartNextRound, EndGame, RegisterPlayer) is followed by one of them, so the clients
+ * get the new player, round and phase in one update instead of a half-finished state in between.
+ */
+void ATurnManager::PushTurnStateToGameState()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	AChaosCarnivalGameState* ChaosGameState = World ? World->GetGameState<AChaosCarnivalGameState>() : nullptr;
+	if (!ChaosGameState)
+	{
+		return;
+	}
+
+	// After the last turn of a round ActivePlayerIndex is PlayerCount, which is not a player.
+	const bool bHasActivePlayer = IsTurnRunning() && ActivePlayerIndex >= 0 && ActivePlayerIndex < PlayerCount;
+	ChaosGameState->SetTurnState(CurrentPhase, bHasActivePlayer ? ActivePlayerIndex : INDEX_NONE, RoundNumber);
 }
 
 /**
@@ -285,10 +368,7 @@ void ATurnManager::UpdatePlayerStatuses()
 {
 	if (!HasAuthority()) return;
 
-	// Nobody is "active" before the first turn, during the minigame, or after the game ends.
-	const bool bTurnRunning = CurrentPhase != ETurnPhase::NotStarted
-		&& CurrentPhase != ETurnPhase::PlayingMinigame
-		&& CurrentPhase != ETurnPhase::GameOver;
+	const bool bTurnRunning = IsTurnRunning();
 
 	for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
 	{
@@ -310,6 +390,9 @@ void ATurnManager::StartTurn()
 	// Set the current phase to item choice
 	SetPhase(ETurnPhase::ItemChoice);
 	UpdatePlayerStatuses();
+	// SetPhase does nothing when the phase is already ItemChoice (the active player was eliminated
+	// during item choice), but the active player and round may still have changed.
+	PushTurnStateToGameState();
 
 	UE_LOG(
 		LogTemp,
@@ -564,7 +647,145 @@ void ATurnManager::OnSlotResult(int32 Steps)
  */
 void ATurnManager::HandleMoveChosen(int32 MoveAmount)
 {
+	// Whoever chose (the player's panel, the key tester or the built-in prompt), the offer is over.
+	ClearSlotChoiceOffer();
+	if (bUseUmgSlotChoice && SlotMachine)
+	{
+		// Undo the built-in prompt HandleSpinFinished may have turned on for one spin.
+		SlotMachine->SetShowChoicePrompt(false);
+	}
+
+	if (bDiscardingSlotChoice)
+	{
+		return;
+	}
 	OnSlotResult(MoveAmount);
+}
+
+/**
+ * Called when the slot machine's reels stop. Offers the rolled values to the active player's own UI.
+ * @param Values The move amount of each reel, left to right.
+ */
+void ATurnManager::HandleSpinFinished(const TArray<int32>& Values)
+{
+	if (GetNetMode() == NM_Client || !HasAuthority() || !SlotMachine)
+	{
+		return;
+	}
+
+	// The turn that spun ended while the reels were turning (e.g. the player was eliminated), so nobody may choose.
+	if (CurrentPhase != ETurnPhase::WaitingForSlotResult)
+	{
+		CancelSlotChoice();
+		return;
+	}
+
+	if (!bUseUmgSlotChoice)
+	{
+		return;
+	}
+
+	APlayerController* PC = RegisteredPlayers.IsValidIndex(ActivePlayerIndex) ? RegisteredPlayers[ActivePlayerIndex].Get() : nullptr;
+	AChaosCarnivalPlayerController* BoardPC = Cast<AChaosCarnivalPlayerController>(PC);
+	if (!BoardPC)
+	{
+		// Without our controller there is no panel to offer to. The slot machine opens its prompt right after this.
+		UE_LOG(LogTemp, Error,
+			TEXT("TurnManager: player %d has no ChaosCarnivalPlayerController; using the slot machine's built-in prompt on the server for this spin."),
+			ActivePlayerIndex + 1);
+		SlotMachine->SetShowChoicePrompt(true);
+		return;
+	}
+
+	const TArray<FSlotChoiceOption> Options = FSlotChoiceOptions::MakeOptions(SlotMachine->GetRolledSymbols(), Values);
+	bSlotChoicePending = true;
+	SlotChoicePlayer = BoardPC;
+	BoardPC->ClientOfferSlotChoices(Options, ++SlotChoiceRequestId);
+
+	UE_LOG(LogTemp, Log, TEXT("Board player %d choosing between %d slot values."), ActivePlayerIndex + 1, Options.Num());
+}
+
+/**
+ * Server: the active player's answer to ClientOfferSlotChoices.
+ * @return True if the value was accepted and the move started
+ */
+bool ATurnManager::ChooseSlotValue(APlayerController* RequestingPlayer, int32 ReelIndex, int32 RequestId)
+{
+	const TCHAR* RejectReason = nullptr;
+	if (GetNetMode() == NM_Client || !HasAuthority())
+	{
+		RejectReason = TEXT("not the server");
+	}
+	else if (CurrentPhase != ETurnPhase::WaitingForSlotResult)
+	{
+		RejectReason = TEXT("not waiting for a slot result");
+	}
+	else if (!RequestingPlayer || !RegisteredPlayers.IsValidIndex(ActivePlayerIndex)
+		|| RegisteredPlayers[ActivePlayerIndex] != RequestingPlayer)
+	{
+		RejectReason = TEXT("not the active player");
+	}
+	else if (!bSlotChoicePending || RequestId != SlotChoiceRequestId)
+	{
+		RejectReason = TEXT("no open offer with this request id");
+	}
+	else if (!SlotMachine || !SlotMachine->IsAwaitingChoice())
+	{
+		RejectReason = TEXT("the slot machine is not waiting for a choice");
+	}
+	else if (!SlotMachine->GetRolledSymbols().IsValidIndex(ReelIndex))
+	{
+		RejectReason = TEXT("no such reel");
+	}
+
+	if (RejectReason)
+	{
+		UE_LOG(LogTemp, Verbose, TEXT("Slot value choice from %s rejected (reel %d, request %d): %s."),
+			*GetNameSafe(RequestingPlayer), ReelIndex, RequestId, RejectReason);
+		return false;
+	}
+
+	// Close the player's panel, then move: ChooseMove fires OnMoveChosen -> HandleMoveChosen -> OnSlotResult.
+	ClearSlotChoiceOffer();
+	return SlotMachine->ChooseMove(ReelIndex);
+}
+
+void ATurnManager::ClearSlotChoiceOffer()
+{
+	if (!bSlotChoicePending)
+	{
+		return;
+	}
+
+	bSlotChoicePending = false;
+	if (AChaosCarnivalPlayerController* BoardPC = SlotChoicePlayer.Get())
+	{
+		BoardPC->ClientClearSlotChoices();
+	}
+	SlotChoicePlayer.Reset();
+}
+
+void ATurnManager::CancelSlotChoice()
+{
+	ClearSlotChoiceOffer();
+
+	if (!SlotMachine)
+	{
+		return;
+	}
+
+	// Nobody will choose any more. Without this the machine keeps waiting and the next player's spin fails.
+	// A spin that is still running is freed in HandleSpinFinished when its reels stop.
+	if (SlotMachine->IsAwaitingChoice())
+	{
+		TGuardValue<bool> DiscardGuard(bDiscardingSlotChoice, true);
+		SlotMachine->ChooseMove(0);
+	}
+
+	if (bUseUmgSlotChoice)
+	{
+		SlotMachine->SetShowChoicePrompt(false);
+	}
 }
 
 /**
@@ -633,8 +854,9 @@ void ATurnManager::EndTurn()
 		ActivePlayerIndex + 1
 	);
 
-	// The turn can end mid-move, for example when the moving player is eliminated.
+	// The turn can end mid-move or mid-spin, for example when the active player is eliminated.
 	CancelBoardMovement();
+	CancelSlotChoice();
 
 	// Move on to the next player who is still in the match.
 	do
@@ -724,6 +946,7 @@ void ATurnManager::HandleMinigameEnded()
 void ATurnManager::EndGame()
 {
 	CancelBoardMovement();
+	CancelSlotChoice();
 	SetPhase(ETurnPhase::GameOver);
 
 	UE_LOG(
@@ -929,7 +1152,8 @@ void ATurnManager::TeleportToNextTile()
 		{
 			Labels.Add(Tile->GetName());
 		}
-		BoardPC->ClientOfferBoardPaths(Labels, Index, ++PathChoiceRequestId);
+		// The tiles are placed in the level, so clients can resolve them and work out left and right.
+		BoardPC->ClientOfferBoardPaths(Labels, Choices, Index, ++PathChoiceRequestId);
 		UE_LOG(LogTemp, Log, TEXT("Board player %d choosing between %d paths; %d steps remain."), Index + 1, Choices.Num(), PendingMovementSteps);
 		return;
 	}

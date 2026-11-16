@@ -55,10 +55,10 @@ struct FBoardPlayer
 };
 
 /**
- * The minigame level loaded on the server. Sent to clients so they load the same level.
+ * Which minigame level is loaded, and where. Sent to every player's machine so they load the same level.
  */
 USTRUCT()
-struct FMinigameLevelInstance
+struct FLoadedMinigameLevel
 {
 	GENERATED_BODY()
 
@@ -66,9 +66,13 @@ struct FMinigameLevelInstance
 	UPROPERTY()
 	TSoftObjectPtr<UWorld> Level;
 
-	/** The loaded level's name. It must be the same on the server and every client, or the minigame's actors can't be sent to clients. */
+	/** The name the loaded copy gets. The same on every machine, so the minigame's actors can be sent to the players. */
 	UPROPERTY()
 	FString InstanceName;
+
+	/** Where the level is loaded. */
+	UPROPERTY()
+	FVector Location = FVector::ZeroVector;
 };
 
 /**
@@ -77,7 +81,6 @@ struct FMinigameLevelInstance
  * Put it in the board level and select it in the TurnManager's MinigameManager setting.
  * Each minigame is its own level with an AMinigameBase actor in it. The level is loaded into
  * the board world far away from the board, so the board and the match state stay loaded.
- * The server loads the level and every client loads the same level under the same name.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AMinigameManager : public AActor
@@ -111,7 +114,6 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameEnded OnMinigameEnded;
 
-protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
@@ -155,17 +157,18 @@ private:
 
 	void UnloadMinigameLevel();
 
-	/** Client only: loads or unloads the minigame level to match the server. */
+	/** Loads or unloads the minigame level on a player's machine, to match the server. */
 	UFUNCTION()
 	void OnRep_LoadedLevel();
 
-	/** The minigame level the server has loaded, sent to clients. */
-	UPROPERTY(Transient, ReplicatedUsing = OnRep_LoadedLevel)
-	FMinigameLevelInstance LoadedLevel;
+	/** The minigame level loaded on the server. Every player's machine loads the same one. */
+	UPROPERTY(ReplicatedUsing = OnRep_LoadedLevel)
+	FLoadedMinigameLevel LoadedLevel;
 
-	/** Counts the minigames started, to give each loaded level a new name. */
-	int32 MinigamesStarted = 0;
+	/** Counts the minigames loaded, so each loaded level gets its own name. Server only. */
+	int32 LoadedLevelCount = 0;
 
+	/** The loaded minigame level on this machine. */
 	UPROPERTY(Transient)
 	TObjectPtr<ULevelStreamingDynamic> MinigameLevel;
 

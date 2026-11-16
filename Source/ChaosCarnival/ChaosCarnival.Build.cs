@@ -14,6 +14,12 @@ public class ChaosCarnival : ModuleRules
 		// Slate UI, used by the slot machine choice prompt; UMG, used by the HUD
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "UMG" });
 
+		// Procedural meshes, used by the Shrinking Carousel floor
+		PrivateDependencyModuleNames.Add("ProceduralMeshComponent");
+
+		// Enhanced Input, used by the Shrinking Carousel character
+		PrivateDependencyModuleNames.Add("EnhancedInput");
+
 		// Lets includes start from the module root, e.g. "PlayerResources/TicketPlayerState.h"
 		PublicIncludePaths.Add(ModuleDirectory);
 
