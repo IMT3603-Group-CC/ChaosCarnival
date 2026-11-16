@@ -2,13 +2,89 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "GenericPlatform/ICursor.h"
 #include "DuckShooter.generated.h"
+
+class ADuckShootingMinigame;
+class ADuckTarget;
+class APlayerController;
+class UCameraComponent;
+class USceneComponent;
 
 /**
  * What each player controls in Duck Shooting: a camera facing the booth, and click to shoot.
+ *
+ * The player aims with the mouse cursor, shown as a crosshair, and shoots with the left mouse button.
+ * Their own machine checks which duck is under the cursor and asks the server to count the hit.
+ * The server gives the duck to the player whose shot arrives first.
  */
 UCLASS()
 class CHAOSCARNIVAL_API ADuckShooter : public APawn
 {
 	GENERATED_BODY()
+
+public:
+	ADuckShooter();
+
+	/**
+	 * Server only: connects the pawn to the minigame its hits count in.
+	 *
+	 * @param InMinigame The minigame being played
+	 */
+	void SetMinigame(ADuckShootingMinigame* InMinigame);
+
+	/** Gets the points this player has scored. */
+	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
+	int32 GetScore() const { return Score; }
+
+protected:
+	/** Shoots with the left mouse button. */
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	/** Shows the crosshair when the player takes control, and gives back their cursor when they leave. */
+	virtual void NotifyControllerChanged() override;
+
+	/** Gives back the player's cursor when the minigame ends. */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	/** Shoots at whatever is under the cursor. Runs on the player's own machine. */
+	void Shoot();
+
+	/**
+	 * Asks the server to count a hit.
+	 *
+	 * @param Duck The duck under the player's cursor
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerShoot(ADuckTarget* Duck);
+
+	/** Shows the mouse cursor as a crosshair and lets the player click in the game. */
+	void ShowCrosshair(APlayerController* PlayerController);
+
+	/** Puts the player's cursor back the way it was. */
+	void HideCrosshair();
+
+	UPROPERTY(VisibleAnywhere, Category = "Duck Shooting")
+	TObjectPtr<USceneComponent> Root;
+
+	/** What the player looks through, at eye height above the spawn point. */
+	UPROPERTY(VisibleAnywhere, Category = "Duck Shooting")
+	TObjectPtr<UCameraComponent> Camera;
+
+	/** The points this player has scored, sent to their machine so a HUD can show it. */
+	UPROPERTY(Replicated)
+	int32 Score = 0;
+
+	/** Server only. */
+	TWeakObjectPtr<ADuckShootingMinigame> Minigame;
+
+	/** The controller showing the crosshair, on the player's own machine. */
+	TWeakObjectPtr<APlayerController> CrosshairController;
+
+	/** The player's cursor before the crosshair, restored when they leave. */
+	bool bPrevShowMouseCursor = false;
+	TEnumAsByte<EMouseCursor::Type> PrevMouseCursor = EMouseCursor::Default;
 };
