@@ -33,7 +33,7 @@ void AMinigameManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 }
 
 /**
- * Picks a random minigame and starts loading its level.
+ * Picks a random minigame that hasn't been played yet and starts loading its level.
  * @return True if a minigame is loading
  */
 bool AMinigameManager::StartRandomMinigame()
@@ -66,11 +66,10 @@ bool AMinigameManager::StartRandomMinigame()
 		return false;
 	}
 
-	// Pick a random minigame, skipping empty entries in the list.
-	TArray<TSoftObjectPtr<UWorld>> Levels = MinigameLevels;
-	Levels.RemoveAll([](const TSoftObjectPtr<UWorld>& Level) { return Level.IsNull(); });
+	// Pick a minigame that hasn't been played yet in this cycle.
+	const TSoftObjectPtr<UWorld> Level = TakeNextMinigameLevel();
 
-	if (Levels.IsEmpty())
+	if (Level.IsNull())
 	{
 		UE_LOG(
 			LogTemp,
@@ -80,8 +79,6 @@ bool AMinigameManager::StartRandomMinigame()
 
 		return false;
 	}
-
-	const TSoftObjectPtr<UWorld>& Level = Levels[FMath::RandRange(0, Levels.Num() - 1)];
 
 	// Load the minigame into the board world, far away from the board. Every player's machine loads it under the
 	// same name, so the minigame's actors can be sent to them.
@@ -127,6 +124,49 @@ bool AMinigameManager::StartRandomMinigame()
 	);
 
 	return true;
+}
+
+/**
+ * Takes a random minigame off the list of minigames not played yet. When every minigame has been played,
+ * the list is filled with all of them again. A picked minigame stays off the list even if its level fails
+ * to load, so a broken level is not picked over and over.
+ * @return The minigame level, or a null pointer if no minigame levels are set
+ */
+TSoftObjectPtr<UWorld> AMinigameManager::TakeNextMinigameLevel()
+{
+	if (RemainingMinigameLevels.IsEmpty())
+	{
+		// Every minigame has been played (or none has yet), so all of them can be picked again.
+		// Empty entries in the list are skipped.
+		RemainingMinigameLevels = MinigameLevels;
+		RemainingMinigameLevels.RemoveAll([](const TSoftObjectPtr<UWorld>& Level) { return Level.IsNull(); });
+
+		if (RemainingMinigameLevels.IsEmpty())
+		{
+			return nullptr;
+		}
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Minigame list filled with all %d minigames."),
+			RemainingMinigameLevels.Num()
+		);
+	}
+
+	const int32 Index = FMath::RandRange(0, RemainingMinigameLevels.Num() - 1);
+	const TSoftObjectPtr<UWorld> Level = RemainingMinigameLevels[Index];
+	RemainingMinigameLevels.RemoveAt(Index);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Picked minigame %s. %d left before the list is filled again."),
+		*Level.GetAssetName(),
+		RemainingMinigameLevels.Num()
+	);
+
+	return Level;
 }
 
 /**
