@@ -185,11 +185,13 @@ void ACarnivalTent::BuildTent()
 }
 
 /**
- * Builds the striped wall and the cone-shaped roof, facing inwards so they are seen from inside the tent.
+ * Builds the striped wall and the cone-shaped roof, facing inwards so they are seen from inside the tent,
+ * and a dark floor at the bottom of the pit, so the tent is closed all round.
  */
 void ACarnivalTent::BuildCanvas()
 {
 	CarouselMesh::FMeshBuilder Stripes[2];
+	CarouselMesh::FMeshBuilder PitFloor;
 
 	const float StripeAngle = 360.f / StripeCount;
 	const int32 StepsPerStripe = FMath::Max(1, FMath::CeilToInt(StripeAngle / TentPrivate::TentEdgeStepDegrees));
@@ -218,6 +220,13 @@ void ACarnivalTent::BuildCanvas()
 			const int32 V1 = Mesh.AddVertex(CarouselMesh::PointAt(Radius, Angle1, WallTop), RoofNormal(Angle1));
 			const int32 V2 = Mesh.AddVertex(Peak, FVector::DownVector);
 			Mesh.AddTriangle(V0, V1, V2, RoofNormal((Angle0 + Angle1) * 0.5f));
+
+			PitFloor.AddFlatTriangle(
+				FVector(0.0, 0.0, WallBottom),
+				CarouselMesh::PointAt(Radius, Angle0, WallBottom),
+				CarouselMesh::PointAt(Radius, Angle1, WallBottom),
+				FVector::UpVector
+			);
 		}
 	}
 
@@ -228,6 +237,9 @@ void ACarnivalTent::BuildCanvas()
 		Stripes[Section].CreateSection(Canvas, Section);
 		Canvas->SetMaterial(Section, MakeColoredMaterial(Material, Section == 0 ? StripeColorA : StripeColorB));
 	}
+
+	PitFloor.CreateSection(Canvas, 2);
+	Canvas->SetMaterial(2, MakeColoredMaterial(Material, PitColor));
 }
 
 /**

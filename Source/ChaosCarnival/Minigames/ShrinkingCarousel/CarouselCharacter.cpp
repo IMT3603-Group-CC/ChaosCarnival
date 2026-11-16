@@ -3,6 +3,11 @@
 #include "Minigames/ShrinkingCarousel/CarouselPlatform.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
@@ -74,11 +79,22 @@ float ACarouselCharacter::GetShoveCooldownRemaining() const
 }
 
 /**
- * Checks on the server whether this player has dropped far enough below the carousel to count as fallen off.
+ * Finds the carousel once its level has loaded, turns off the board's sky for the player in the tent,
+ * and checks on the server whether this player has dropped far enough below the carousel to count as fallen off.
  */
 void ACarouselCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	if (!Carousel.IsValid() && !FindCarousel())
+	{
+		return;
+	}
+
+	if (IsLocallyControlled() && !bBoardSkyHidden)
+	{
+		HideBoardSky();
+	}
 
 	if (HasAuthority() && !bFellOff && GetActorLocation().Z < CarouselHeight - FallOffDepth)
 	{
@@ -155,18 +171,25 @@ void ACarouselCharacter::NotifyControllerChanged()
 
 	RemoveInputMapping();
 	AddInputMapping();
+
+	// Leaving the tent, for example back to the board: the board needs its sky again.
+	if (!IsLocallyControlled())
+	{
+		RestoreBoardSky();
+	}
 }
 
 void ACarouselCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	PlaceCamera();
+	FindCarousel();
 }
 
 void ACarouselCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	RemoveInputMapping();
+	RestoreBoardSky();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -309,16 +332,81 @@ void ACarouselCharacter::RemoveInputMapping()
 }
 
 /**
- * Puts the camera above the middle of the carousel, looking down at an angle, so every player sees the whole carousel.
+ * Looks for the carousel. Once found, puts the camera above its middle, looking down at an angle so every player
+ * sees the whole carousel, and remembers its height for falling off.
+ *
+ * @return true if the carousel was found
  */
-void ACarouselCharacter::PlaceCamera()
+bool ACarouselCharacter::FindCarousel()
 {
-	TActorIterator<ACarouselPlatform> Carousel(GetWorld());
-	const FVector Centre = Carousel ? Carousel->GetActorLocation() : GetActorLocation();
+	TActorIterator<ACarouselPlatform> FoundCarousel(GetWorld());
+	if (!FoundCarousel)
+	{
+		return false;
+	}
+
+	Carousel = *FoundCarousel;
+
+	const FVector Centre = FoundCarousel->GetActorLocation();
 	CarouselHeight = Centre.Z;
 
 	const FVector Offset = FRotator(0.0, CameraYaw, 0.0).RotateVector(FVector(-CameraDistance, 0.0, CameraHeight));
 	const FVector CameraLocation = Centre + Offset;
-
 	Camera->SetWorldLocationAndRotation(CameraLocation, (Centre - CameraLocation).Rotation());
+
+	return true;
+}
+
+/**
+ * Turns off the board's sun, sky light, sky, fog and clouds on this machine. They light up the inside of the tent,
+ * which then looks different on the board than when its level is played on its own.
+ * Only things outside the carousel's level are turned off, so the tent's own lights stay on.
+ */
+void ACarouselCharacter::HideBoardSky()
+{
+	bBoardSkyHidden = true;
+
+	const ULevel* CarouselLevel = Carousel.IsValid() ? Carousel->GetLevel() : nullptr;
+
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->GetLevel() == CarouselLevel)
+		{
+			continue;
+		}
+
+		TInlineComponentArray<USceneComponent*> SceneComponents(*It);
+		for (USceneComponent* SceneComponent : SceneComponents)
+		{
+			const bool bIsSky =
+				SceneComponent->IsA<UDirectionalLightComponent>() ||
+				SceneComponent->IsA<USkyLightComponent>() ||
+				SceneComponent->IsA<USkyAtmosphereComponent>() ||
+				SceneComponent->IsA<UExponentialHeightFogComponent>() ||
+				SceneComponent->IsA<UVolumetricCloudComponent>();
+
+			if (bIsSky && SceneComponent->IsVisible())
+			{
+				SceneComponent->SetVisibility(false);
+				HiddenBoardSky.Add(SceneComponent);
+			}
+		}
+	}
+}
+
+/**
+ * Turns the board's sky back on, for example when the player goes back to the board.
+ */
+void ACarouselCharacter::RestoreBoardSky()
+{
+	for (const TWeakObjectPtr<USceneComponent>& HiddenComponent : HiddenBoardSky)
+	{
+		if (USceneComponent* SceneComponent = HiddenComponent.Get())
+		{
+			SceneComponent->SetVisibility(true);
+		}
+	}
+
+	HiddenBoardSky.Reset();
+	bBoardSkyHidden = false;
 }

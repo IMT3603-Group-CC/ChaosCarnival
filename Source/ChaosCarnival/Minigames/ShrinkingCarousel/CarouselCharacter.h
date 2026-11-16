@@ -5,6 +5,7 @@
 #include "CarouselCharacter.generated.h"
 
 class ACarouselCharacter;
+class ACarouselPlatform;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -31,6 +32,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
  *
  * The server decides every shove. The player's machine only asks for one, and both check the cooldown.
  * A player who falls off is frozen and hidden below the carousel, so their camera keeps showing the arena.
+ * While a player is in the tent, their machine turns off the board's sun and sky, so the tent looks the same
+ * on the board as when its level is played on its own.
  * Make a Blueprint child (BP_CarouselPlayer) to set the mesh and the input assets.
  */
 UCLASS()
@@ -57,7 +60,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Carousel")
 	FCarouselPlayerFellOff OnFellOff;
 
-	/** Checks on the server whether this player has fallen off. */
+	/** Finds the carousel once its level has loaded, and checks on the server whether this player has fallen off. */
 	virtual void Tick(float DeltaSeconds) override;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -69,10 +72,10 @@ public:
 	virtual void NotifyControllerChanged() override;
 
 protected:
-	/** Puts the camera above the carousel. */
+	/** Puts the camera above the carousel, if its level has loaded on this machine. */
 	virtual void BeginPlay() override;
 
-	/** Removes the carousel controls again. */
+	/** Removes the carousel controls and turns the board's sky back on. */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Called on every machine when this player shoves. Add effects and sounds here. */
@@ -167,8 +170,27 @@ private:
 	void AddInputMapping();
 	void RemoveInputMapping();
 
-	/** Puts the camera above the middle of the carousel, or above the character if there is no carousel. Also remembers the carousel's height. */
-	void PlaceCamera();
+	/**
+	 * Looks for the carousel. Once found, puts the camera above it and remembers its height.
+	 * Tried every frame until found, because the carousel's level can load on a player's machine after their character.
+	 *
+	 * @return true if the carousel was found
+	 */
+	bool FindCarousel();
+
+	/** Turns off the board's sun, sky light, sky, fog and clouds on this machine. They light up the inside of the tent. */
+	void HideBoardSky();
+
+	/** Turns the board's sky back on. */
+	void RestoreBoardSky();
+
+	/** The carousel this character plays on, once its level has loaded on this machine. */
+	TWeakObjectPtr<ACarouselPlatform> Carousel;
+
+	/** The board's sky parts turned off by HideBoardSky, to turn back on. */
+	TArray<TWeakObjectPtr<USceneComponent>> HiddenBoardSky;
+
+	bool bBoardSkyHidden = false;
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<UCameraComponent> Camera;

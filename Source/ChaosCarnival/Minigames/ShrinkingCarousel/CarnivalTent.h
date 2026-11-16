@@ -90,6 +90,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Tent|Look")
 	FLinearColor StripeColorB = FLinearColor(0.85f, 0.78f, 0.6f);
 
+	/** The colour of the floor at the bottom of the pit under the carousel. */
+	UPROPERTY(EditAnywhere, Category = "Tent|Look")
+	FLinearColor PitColor = FLinearColor(0.015f, 0.01f, 0.02f);
+
 	/** The colours of the flags, bulbs and balloons. */
 	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Tent|Look")
 	TArray<FLinearColor> PartyColors;
@@ -141,7 +145,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Tent")
 	TObjectPtr<USceneComponent> Root;
 
-	/** The striped wall and roof. */
+	/** The striped wall and roof, and the floor at the bottom of the pit. */
 	UPROPERTY(VisibleAnywhere, Category = "Tent")
 	TObjectPtr<UProceduralMeshComponent> Canvas;
 

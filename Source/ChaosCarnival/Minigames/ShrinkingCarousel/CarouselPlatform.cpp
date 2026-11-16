@@ -1,16 +1,13 @@
 #include "CarouselPlatform.h"
 
-#include "Minigames/MinigameManager.h"
 #include "Minigames/ShrinkingCarousel/CarouselMeshBuilder.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
-#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -129,27 +126,14 @@ void ACarouselPlatform::OnConstruction(const FTransform& Transform)
 }
 
 /**
- * Builds the floor, and starts the carousel by itself when the level is played on its own.
+ * Builds the floor again, in case the level was loaded without building it. The minigame starts the carousel.
  */
 void ACarouselPlatform::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Built again here in case the level was loaded without building it.
 	BuildFloors();
 	StartRotation = GetActorRotation();
-
-	// Played on its own to test the arena. In the game, the minigame starts the carousel.
-	if (HasAuthority() && !HasMinigameManager())
-	{
-		GetWorldTimerManager().SetTimer(
-			TestStartTimer,
-			this,
-			&ACarouselPlatform::StartCarousel,
-			FMath::Max(TestStartDelay, 0.01f),
-			false
-		);
-	}
 }
 
 /**
@@ -438,9 +422,4 @@ double ACarouselPlatform::GetServerTime() const
 	}
 
 	return World->GetTimeSeconds();
-}
-
-bool ACarouselPlatform::HasMinigameManager() const
-{
-	return static_cast<bool>(TActorIterator<AMinigameManager>(GetWorld()));
 }

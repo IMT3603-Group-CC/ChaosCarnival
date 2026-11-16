@@ -86,7 +86,7 @@ public:
 	static constexpr int32 MaxRings = 5;
 
 protected:
-	/** Builds the floor, and starts the carousel by itself when the level is played on its own. */
+	/** Builds the floor again, in case the level was loaded without building it. The minigame starts the carousel. */
 	virtual void BeginPlay() override;
 
 	// Shape
@@ -149,10 +149,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Carousel|Timing", meta = (ClampMin = "0.1", Units = "s"))
 	float FallTime = 1.5f;
 
-	/** When the level is played on its own (no Minigame Manager), the carousel starts by itself after this long. */
-	UPROPERTY(EditAnywhere, Category = "Carousel|Timing", meta = (ClampMin = "0", Units = "s"))
-	float TestStartDelay = 3.f;
-
 private:
 	/** Makes the meshes, colours and collision of the centre disc and the rings. */
 	void BuildFloors();
@@ -171,9 +167,6 @@ private:
 
 	/** The server's clock, the same on every machine. */
 	double GetServerTime() const;
-
-	/** True if the level was loaded by a Minigame Manager, false if it is played on its own. */
-	bool HasMinigameManager() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Carousel")
 	TObjectPtr<USceneComponent> Root;
@@ -198,6 +191,4 @@ private:
 
 	/** Whether each floor piece is showing the warning colour. */
 	TArray<bool> WarningShown;
-
-	FTimerHandle TestStartTimer;
 };
