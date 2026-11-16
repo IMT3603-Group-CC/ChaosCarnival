@@ -25,6 +25,9 @@ namespace
 	// How often a test start checks whether everyone has joined.
 	constexpr float TestCheckInterval = 0.25f;
 
+	// How long a test start waits for players without a character before warning about it.
+	constexpr float TestNoPawnWarningTime = 5.f;
+
 	FString RiderName(const AChaosCarnivalPlayerState* Player)
 	{
 		return Player ? Player->GetPlayerName() : TEXT("Unknown");
@@ -57,6 +60,8 @@ void ARollercoasterMinigame::BeginPlay()
 	{
 		TestPlayerCount = 0;
 		TestStableTime = 0.f;
+		TestNoPawnTime = 0.f;
+		bWarnedNoPawn = false;
 		GetWorldTimerManager().SetTimer(TestStartTimer, this, &ARollercoasterMinigame::TryStartForTesting, TestCheckInterval, true);
 	}
 }
@@ -79,6 +84,18 @@ void ARollercoasterMinigame::TryStartForTesting()
 
 	const bool bEveryoneHasPawn = !Players.IsEmpty() && !Players.ContainsByPredicate(
 		[](const AChaosCarnivalPlayerState* Player) { return !Player || !Player->GetPawn(); });
+
+	if (!bEveryoneHasPawn && !Players.IsEmpty())
+	{
+		TestNoPawnTime += TestCheckInterval;
+		if (TestNoPawnTime >= TestNoPawnWarningTime && !bWarnedNoPawn)
+		{
+			bWarnedNoPawn = true;
+			UE_LOG(LogTemp, Error,
+				TEXT("Scream Coaster: still waiting to start, because a player has no character. ")
+				TEXT("Is there a Player Start above the ground, not inside anything? Check the log for 'Couldn't spawn Pawn'."));
+		}
+	}
 
 	if (Players.Num() != TestPlayerCount || !bEveryoneHasPawn)
 	{

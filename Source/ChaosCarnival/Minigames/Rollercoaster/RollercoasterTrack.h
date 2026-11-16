@@ -146,9 +146,15 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look")
 	bool bTrackCollision = false;
 
-private:
-	/** Removes the old track pieces and builds new ones along the spline. */
+public:
+	/**
+	 * Removes the old track pieces and builds new ones along the spline.
+	 * Happens by itself when the track changes; call it when something under the track changes, so the pillars reach the new ground.
+	 */
+	UFUNCTION(CallInEditor, Category = "Rollercoaster")
 	void RebuildTrack();
+
+private:
 
 	/** Removes everything RebuildTrack made. */
 	void ClearTrack();

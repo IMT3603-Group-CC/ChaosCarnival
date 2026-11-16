@@ -99,6 +99,10 @@ private:
 	int32 TestPlayerCount = 0;
 	float TestStableTime = 0.f;
 
+	/** How long the test start has waited for players without a pawn, to warn about it once. */
+	float TestNoPawnTime = 0.f;
+	bool bWarnedNoPawn = false;
+
 	/** Called when the cart reaches the end of the track. */
 	UFUNCTION()
 	void HandleRideFinished(ARollercoasterCart* FinishedCart);
