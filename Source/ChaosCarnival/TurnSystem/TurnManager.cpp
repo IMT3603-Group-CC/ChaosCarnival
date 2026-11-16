@@ -41,7 +41,7 @@ void ATurnManager::BeginPlay()
 	// Clients see the board's starting state (not started, round 1) before the first turn.
 	PushTurnStateToGameState();
 
-	// Continue with the next round once the players are back from the end-of-round minigame.
+	// End the turn or the round once the players are back from a minigame.
 	if (MinigameManager)
 	{
 		MinigameManager->OnMinigameEnded.AddDynamic(this, &ATurnManager::HandleMinigameEnded);
@@ -223,8 +223,9 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 		return true;
 	}
 
-	// An eliminated player can't finish their turn, so pass it on.
-	if (PlayerIndex == ActivePlayerIndex)
+	// An eliminated player can't finish their turn, so pass it on. During a minigame the turn is passed on
+	// when the players are back on the board (HandleMinigameEnded), not while they are still playing.
+	if (PlayerIndex == ActivePlayerIndex && CurrentPhase != ETurnPhase::PlayingMinigame)
 	{
 		EndTurn();
 	}
@@ -901,7 +902,37 @@ void ATurnManager::OnMovementFinished()
 		ActivePlayerIndex + 1
 	);
 	
-	//TODO: Notify the tile system to resolve the landing tile effect. It should call OnTileResolved() when done.
+	// A minigame tile starts a minigame for every player. The turn ends when they are back on the board.
+	const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(ActivePlayerIndex);
+	const AActor* LandingTile = PS ? PS->CurrentTile.Get() : nullptr;
+	if (IsValid(LandingTile) && LandingTile->ActorHasTag(MinigameTileTag))
+	{
+		if (MinigameManager && MinigameManager->StartRandomMinigame())
+		{
+			bPlayingTileMinigame = true;
+			SetPhase(ETurnPhase::PlayingMinigame);
+
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d landed on minigame tile %s. Starting a minigame."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName()
+			);
+
+			return;
+		}
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Player %d landed on minigame tile %s, but no minigame could start."),
+			ActivePlayerIndex + 1,
+			*LandingTile->GetName()
+		);
+	}
+
+	//TODO: Notify the tile system to resolve other landing tile effects. It should call OnTileResolved() when done.
 }
 
 /**
@@ -970,6 +1001,7 @@ void ATurnManager::EndRound()
 
 	if (MinigameManager && MinigameManager->StartRandomMinigame())
 	{
+		bPlayingTileMinigame = false;
 		SetPhase(ETurnPhase::PlayingMinigame);
 
 		UE_LOG(
@@ -1010,14 +1042,22 @@ void ATurnManager::StartNextRound()
 }
 
 /**
- * Called when the end-of-round minigame is over and the players are back on the board.
- * Starts the next round, or ends the game if that was the last round.
+ * Called when a minigame is over and the players are back on the board.
+ * After a minigame tile's minigame, ends the turn of the player who landed on the tile.
+ * After the end-of-round minigame, starts the next round, or ends the game if that was the last round.
  */
 void ATurnManager::HandleMinigameEnded()
 {
 	// The game may have ended during the minigame, for example if all but one player was eliminated.
 	if (CurrentPhase != ETurnPhase::PlayingMinigame)
 	{
+		return;
+	}
+
+	if (bPlayingTileMinigame)
+	{
+		bPlayingTileMinigame = false;
+		EndTurn();
 		return;
 	}
 

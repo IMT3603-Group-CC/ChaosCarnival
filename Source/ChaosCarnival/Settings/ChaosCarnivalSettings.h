@@ -6,6 +6,11 @@
 #include "ChaosCarnivalSettings.generated.h"
 
 class UHudPanelWidget;
+class ULanGameRowWidget;
+class ULanMenuWidget;
+class ULobbyWidget;
+class UUserWidget;
+class UWorld;
 
 /**
  * @brief Game balance values and HUD setup, editable in Project Settings > Game > Chaos Carnival.
@@ -48,4 +53,32 @@ public:
 	/** @brief Panel for buying items on a shop tile. Leave empty to play without it. */
 	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
 	TSoftClassPtr<UHudPanelWidget> ShopPanelClass;
+
+	/** @brief The main menu level. Players return here when they leave a LAN game or lose the connection. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
+	TSoftObjectPtr<UWorld> MainMenuMap;
+
+	/** @brief The lobby level, where players wait for the host to start a LAN game. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
+	TSoftObjectPtr<UWorld> LobbyMap;
+
+	/** @brief The board level a LAN game is played on. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
+	TSoftObjectPtr<UWorld> BoardMap;
+
+	/** @brief The main menu widget, shown again when a player goes back from the LAN screen. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
+	TSoftClassPtr<UUserWidget> MainMenuWidgetClass;
+
+	/** @brief The LAN screen: host a game, or find and join one. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
+	TSoftClassPtr<ULanMenuWidget> LanMenuWidgetClass;
+
+	/** @brief One game in the LAN screen's list of games. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
+	TSoftClassPtr<ULanGameRowWidget> LanGameRowWidgetClass;
+
+	/** @brief The lobby screen. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
+	TSoftClassPtr<ULobbyWidget> LobbyWidgetClass;
 };

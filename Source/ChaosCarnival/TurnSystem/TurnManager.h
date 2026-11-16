@@ -36,7 +36,7 @@ enum class ETurnPhase : uint8
 	Moving,         
 	// Waiting for the landing tiles effect to finish eg give ticket or whatever.
 	ResolvingTile,   
-	// Every player has finished their turn and the players are playing the end-of-round minigame
+	// Every player is playing a minigame: either the active player landed on a minigame tile, or the round is over
 	PlayingMinigame,
 	// The game has ended, no more turns can be taken
 	GameOver        
@@ -329,6 +329,7 @@ private:
 
 	friend class FBoardTileMovementTest;
 	friend class FSlotValueChoiceTest;
+	friend class FMinigameTileTest;
 	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
@@ -365,7 +366,10 @@ private:
 	UFUNCTION()
 	void HandlePlayerDied(AActor* DeadActor);
 
-	/** Called when the end-of-round minigame is over and the players are back on the board. */
+	/**
+	 * Called when a minigame is over and the players are back on the board.
+	 * Ends the turn after a minigame tile's minigame, or starts the next round after the end-of-round minigame.
+	 */
 	UFUNCTION()
 	void HandleMinigameEnded();
 
@@ -377,11 +381,11 @@ private:
 
 	/** How many players take turns. Overridden by the "Players" launch option, see AChaosCarnivalGameModeBase. */
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1", ClampMax = "4"))
-	int32 PlayerCount = 4;
+	int32 PlayerCount = 2;
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	//TODO: Make MaxRounds editable
-	int32 MaxRounds = 2;
+	int32 MaxRounds = 10;
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	TObjectPtr<AActor> SlotMachineActor;
@@ -423,9 +427,19 @@ private:
 	/** The pawn every player watches during the current turn: the active player's, or null if it has none. */
 	APawn* GetActivePlayerPawn() const;
 
-	/** Starts a minigame at the end of every round. Leave empty to play without minigames. */
+	/**
+	 * Starts a minigame at the end of every round, and when the active player lands on a tile tagged MinigameTileTag.
+	 * Leave empty to play without minigames.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	TObjectPtr<AMinigameManager> MinigameManager;
+
+	/** Landing on a tile with this actor tag starts a minigame. Add it to a tile in the level, or to a tile Blueprint's defaults. */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	FName MinigameTileTag = TEXT("MinigameTile");
+
+	/** True while the minigame being played was started by a minigame tile, false for the end-of-round minigame. */
+	bool bPlayingTileMinigame = false;
 
 	UPROPERTY(VisibleAnywhere, Category="Turn")
 	ETurnPhase CurrentPhase = ETurnPhase::NotStarted;
