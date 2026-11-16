@@ -55,6 +55,27 @@ struct FBoardPlayer
 };
 
 /**
+ * Which minigame level is loaded, and where. Sent to every player's machine so they load the same level.
+ */
+USTRUCT()
+struct FLoadedMinigameLevel
+{
+	GENERATED_BODY()
+
+	/** The minigame level, or nothing while no minigame is loaded. */
+	UPROPERTY()
+	TSoftObjectPtr<UWorld> Level;
+
+	/** The name the loaded copy gets. The same on every machine, so the minigame's actors can be sent to the players. */
+	UPROPERTY()
+	FString InstanceName;
+
+	/** Where the level is loaded. */
+	UPROPERTY()
+	FVector Location = FVector::ZeroVector;
+};
+
+/**
  * Moves players from the board into a minigame, gives the rewards when it finishes, and returns them to the board.
  *
  * Put it in the board level and select it in the TurnManager's MinigameManager setting.
@@ -92,6 +113,8 @@ public:
 	/** Fired when the minigame is over and the players are back on the board. The TurnManager listens for this. */
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameEnded OnMinigameEnded;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
 	/** The minigames to pick from. Each level needs one minigame actor (a subclass of MinigameBase). */
@@ -134,6 +157,18 @@ private:
 
 	void UnloadMinigameLevel();
 
+	/** Loads or unloads the minigame level on a player's machine, to match the server. */
+	UFUNCTION()
+	void OnRep_LoadedLevel();
+
+	/** The minigame level loaded on the server. Every player's machine loads the same one. */
+	UPROPERTY(ReplicatedUsing = OnRep_LoadedLevel)
+	FLoadedMinigameLevel LoadedLevel;
+
+	/** Counts the minigames loaded, so each loaded level gets its own name. Server only. */
+	int32 LoadedLevelCount = 0;
+
+	/** The loaded minigame level on this machine. */
 	UPROPERTY(Transient)
 	TObjectPtr<ULevelStreamingDynamic> MinigameLevel;
 
