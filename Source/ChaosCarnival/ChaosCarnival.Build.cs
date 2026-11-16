@@ -14,6 +14,9 @@ public class ChaosCarnival : ModuleRules
 		// Slate UI, used by the slot machine choice prompt; UMG, used by the HUD
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "UMG" });
 
+		// Microphone input: AudioCapture loads the platform backend, AudioCaptureCore is the capture API
+		PrivateDependencyModuleNames.AddRange(new string[] { "AudioCapture", "AudioCaptureCore" });
+
 		// Lets includes start from the module root, e.g. "PlayerResources/TicketPlayerState.h"
 		PublicIncludePaths.Add(ModuleDirectory);
 
