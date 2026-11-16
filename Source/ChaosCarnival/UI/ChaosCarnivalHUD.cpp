@@ -1,25 +1,107 @@
 #include "ChaosCarnivalHUD.h"
 #include "CarnivalHudWidget.h"
+#include "Settings/ChaosCarnivalSettings.h"
 #include "GameFramework/PlayerController.h"
 
 /**
- * @brief Loads the HUD widget class and adds the widget to the screen.
+ * @brief Loads the HUD widget class and adds the widget to the screen, then adds the HUD panels.
  */
 void AChaosCarnivalHUD::BeginPlay()
 {
 	Super::BeginPlay();
 
 	APlayerController* PC = GetOwningPlayerController();
-	UClass* WidgetClass = HudWidgetClass.LoadSynchronous();
-	if (!PC || !WidgetClass)
+	if (!PC)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("ChaosCarnivalHUD: no player controller or HUD widget class found."));
+		UE_LOG(LogTemp, Warning, TEXT("ChaosCarnivalHUD: no player controller found."));
 		return;
 	}
 
-	HudWidget = CreateWidget<UCarnivalHudWidget>(PC, WidgetClass);
-	if (HudWidget)
+	// A missing card HUD should not stop the panels from appearing.
+	if (UClass* WidgetClass = HudWidgetClass.LoadSynchronous())
 	{
-		HudWidget->AddToViewport();
+		HudWidget = CreateWidget<UCarnivalHudWidget>(PC, WidgetClass);
+		if (HudWidget)
+		{
+			HudWidget->AddToViewport();
+		}
 	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("ChaosCarnivalHUD: no HUD widget class found."));
+	}
+
+	CreatePanels(PC);
+}
+
+void AChaosCarnivalHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	for (UHudPanelWidget* Panel : Panels)
+	{
+		if (Panel)
+		{
+			Panel->RemoveFromParent();
+		}
+	}
+	Panels.Reset();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+/**
+ * @brief Creates every panel set in Project Settings > Game > Chaos Carnival > HUD | Panels.
+ * Each panel starts hidden and shows itself when it is needed.
+ */
+void AChaosCarnivalHUD::CreatePanels(APlayerController* PC)
+{
+	const UChaosCarnivalSettings* Settings = GetDefault<UChaosCarnivalSettings>();
+	const TSoftClassPtr<UHudPanelWidget> PanelClasses[] = {
+		Settings->ActionPanelClass,
+		Settings->InventoryPanelClass,
+		Settings->PathDecisionPanelClass,
+		Settings->ShopPanelClass,
+	};
+
+	for (const TSoftClassPtr<UHudPanelWidget>& SoftPanelClass : PanelClasses)
+	{
+		// Not set yet: the panel has not been made.
+		if (SoftPanelClass.IsNull())
+		{
+			continue;
+		}
+
+		UClass* PanelClass = SoftPanelClass.LoadSynchronous();
+		if (!PanelClass)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("ChaosCarnivalHUD: could not load HUD panel class %s."), *SoftPanelClass.ToString());
+			continue;
+		}
+
+		UHudPanelWidget* Panel = CreateWidget<UHudPanelWidget>(PC, PanelClass);
+		if (!Panel)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("ChaosCarnivalHUD: could not create HUD panel %s."), *PanelClass->GetName());
+			continue;
+		}
+
+		Panel->AddToViewport(PanelZOrder);
+		Panels.Add(Panel);
+	}
+}
+
+UHudPanelWidget* AChaosCarnivalHUD::FindPanelByClass(TSubclassOf<UHudPanelWidget> PanelClass) const
+{
+	if (!PanelClass)
+	{
+		return nullptr;
+	}
+
+	for (UHudPanelWidget* Panel : Panels)
+	{
+		if (Panel && Panel->IsA(PanelClass))
+		{
+			return Panel;
+		}
+	}
+	return nullptr;
 }

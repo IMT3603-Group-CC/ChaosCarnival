@@ -67,5 +67,83 @@ void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 	{
 		ClientClearBoardPaths_Implementation();
 	}
+	UIInputRequesters.Reset();
+	bUIInputModeActive = false;
 	Super::EndPlay(EndPlayReason);
+}
+
+void AChaosCarnivalPlayerController::AddUIInputRequest(UObject* Requester)
+{
+	if (!IsLocalController() || !IsValid(Requester))
+	{
+		return;
+	}
+
+	RemoveStaleUIInputRequests();
+	UIInputRequesters.Add(Requester);
+
+	// Applied on every request, not only the first, so a panel opened after something else
+	// switched back to Game Only (e.g. the slot machine prompt) still gets the cursor.
+	ApplyUIInputMode(true);
+}
+
+void AChaosCarnivalPlayerController::RemoveUIInputRequest(UObject* Requester)
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	UIInputRequesters.Remove(Requester);
+	RemoveStaleUIInputRequests();
+
+	// Only undo the input mode this controller set, so removing a request that was never made
+	// does not take the cursor away from someone else.
+	if (UIInputRequesters.IsEmpty() && bUIInputModeActive)
+	{
+		ApplyUIInputMode(false);
+	}
+}
+
+bool AChaosCarnivalPlayerController::HasUIInputRequests() const
+{
+	for (const TWeakObjectPtr<UObject>& Requester : UIInputRequesters)
+	{
+		if (Requester.IsValid())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AChaosCarnivalPlayerController::RemoveStaleUIInputRequests()
+{
+	for (auto It = UIInputRequesters.CreateIterator(); It; ++It)
+	{
+		if (!It->IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+void AChaosCarnivalPlayerController::ApplyUIInputMode(bool bUIInput)
+{
+	if (bUIInput)
+	{
+		// No widget gets focus, so the game viewport keeps the keyboard and key bindings keep working.
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		SetInputMode(InputMode);
+		SetShowMouseCursor(true);
+	}
+	else
+	{
+		SetInputMode(FInputModeGameOnly());
+		SetShowMouseCursor(false);
+	}
+
+	bUIInputModeActive = bUIInput;
 }
