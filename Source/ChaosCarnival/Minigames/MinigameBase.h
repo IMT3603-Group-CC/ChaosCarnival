@@ -166,9 +166,7 @@ protected:
 	/** Stops the time limit when the minigame level is unloaded. */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-private:
-	UPROPERTY(VisibleAnywhere, Category = "Minigame")
-	TObjectPtr<USceneComponent> Root;
+	// Settings. Protected so C++ minigames can set their own defaults in their constructor.
 
 	/** The name shown to players. */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
@@ -197,6 +195,10 @@ private:
 	/** Where players start, relative to this actor. Drag them in the viewport. */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MakeEditWidget))
 	TArray<FTransform> SpawnPoints;
+
+private:
+	UPROPERTY(VisibleAnywhere, Category = "Minigame")
+	TObjectPtr<USceneComponent> Root;
 
 	/** The players taking part. */
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Minigame")
