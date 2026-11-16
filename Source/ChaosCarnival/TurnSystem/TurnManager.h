@@ -294,7 +294,13 @@ private:
 
 	/** Writes each player's turn index and active-turn flag to their PlayerState, so clients can see it. */
 	void UpdatePlayerStatuses();
-	
+
+	/** True while a player is taking their turn (not before the first turn, during the minigame or after the game). */
+	bool IsTurnRunning() const;
+
+	/** Copies the phase, active player and round to the ChaosCarnivalGameState, so clients can see them. */
+	void PushTurnStateToGameState();
+
 	/** Stops any board movement or path choice that is still running, without finishing the move. */
 	void CancelBoardMovement();
 	FTimerHandle BoardMovementTimer;

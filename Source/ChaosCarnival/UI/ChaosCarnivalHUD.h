@@ -2,21 +2,48 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "UI/Panels/HudPanelWidget.h"
 #include "ChaosCarnivalHUD.generated.h"
 
 class UCarnivalHudWidget;
 
 /**
- * @brief Creates the UMG HUD widget (player cards) for the local player.
+ * @brief Creates the UMG HUD widget (player cards) and the interactive HUD panels for the local player.
  * Unreal spawns one HUD per local player, so each player gets their own.
+ *
+ * The panels are the classes set in Project Settings > Game > Chaos Carnival > HUD | Panels.
+ * Each one is created once, hidden, on top of the player cards. See UI/Panels/README.md.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AChaosCarnivalHUD : public AHUD
 {
 	GENERATED_BODY()
 
+public:
+	/**
+	 * @brief Finds the panel of this class (or a subclass of it) that the HUD created.
+	 * @param PanelClass The panel class to look for, e.g. the inventory panel's Widget Blueprint.
+	 * @return The panel, or null if that class is not set in the project settings.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintPure=false, Category="HUD|Panels", meta=(DeterminesOutputType="PanelClass"))
+	UHudPanelWidget* FindPanelByClass(TSubclassOf<UHudPanelWidget> PanelClass) const;
+
+	/**
+	 * @brief C++ version of FindPanelByClass, e.g. GetPanel<UInventoryPanelWidget>().
+	 * @return The panel of class T, or null if none was created.
+	 */
+	template <typename T>
+	T* GetPanel() const
+	{
+		static_assert(std::is_base_of_v<UHudPanelWidget, T>, "GetPanel only finds HUD panels.");
+		return Cast<T>(FindPanelByClass(T::StaticClass()));
+	}
+
 protected:
 	virtual void BeginPlay() override;
+
+	/** @brief Removes the panels from the screen. */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** @brief The widget Blueprint to show. Defaults to /Game/UI/HUD/WBP_CarnivalHud. */
 	UPROPERTY(EditDefaultsOnly, Category="HUD")
@@ -25,4 +52,15 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCarnivalHudWidget> HudWidget;
+
+	/** @brief The panels created from the project settings, in settings order. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UHudPanelWidget>> Panels;
+
+	/** @brief Z-order of the panels on the screen, above the player cards (0). */
+	static constexpr int32 PanelZOrder = 10;
+
+private:
+	/** @brief Creates and adds one panel per class set in the project settings. Unset classes are skipped. */
+	void CreatePanels(APlayerController* PC);
 };

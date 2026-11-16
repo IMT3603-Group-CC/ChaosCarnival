@@ -11,6 +11,7 @@
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerStatus/PlayerStatusComponent.h"
 #include "Core/ChaosCarnivalGameModeBase.h"
+#include "Core/ChaosCarnivalGameState.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -33,6 +34,9 @@ void ATurnManager::BeginPlay()
 	}
 
 	ApplyRequestedPlayerCount();
+
+	// Clients see the board's starting state (not started, round 1) before the first turn.
+	PushTurnStateToGameState();
 
 	// Continue with the next round once the players are back from the end-of-round minigame.
 	if (MinigameManager)
@@ -304,7 +308,47 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 
 	CurrentPhase = NewPhase;
 	UpdatePlayerStatuses();
+	PushTurnStateToGameState();
 	OnPhaseChanged.Broadcast(NewPhase);
+}
+
+/**
+ * True while a player is taking their turn.
+ * Nobody is "active" before the first turn, during the minigame, or after the game ends.
+ */
+bool ATurnManager::IsTurnRunning() const
+{
+	return CurrentPhase != ETurnPhase::NotStarted
+		&& CurrentPhase != ETurnPhase::PlayingMinigame
+		&& CurrentPhase != ETurnPhase::GameOver;
+}
+
+/**
+ * Copies the phase, the active player and the round to the ChaosCarnivalGameState, which replicates them
+ * to every client. The active player is INDEX_NONE while no turn is running.
+ * Does nothing without a ChaosCarnivalGameState (e.g. automation tests with a plain game state).
+ *
+ * SetPhase and StartTurn call this. Every other change of ActivePlayerIndex or RoundNumber (EndTurn,
+ * EndRound, StartNextRound, EndGame, RegisterPlayer) is followed by one of them, so the clients
+ * get the new player, round and phase in one update instead of a half-finished state in between.
+ */
+void ATurnManager::PushTurnStateToGameState()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	AChaosCarnivalGameState* ChaosGameState = World ? World->GetGameState<AChaosCarnivalGameState>() : nullptr;
+	if (!ChaosGameState)
+	{
+		return;
+	}
+
+	// After the last turn of a round ActivePlayerIndex is PlayerCount, which is not a player.
+	const bool bHasActivePlayer = IsTurnRunning() && ActivePlayerIndex >= 0 && ActivePlayerIndex < PlayerCount;
+	ChaosGameState->SetTurnState(CurrentPhase, bHasActivePlayer ? ActivePlayerIndex : INDEX_NONE, RoundNumber);
 }
 
 /**
@@ -315,10 +359,7 @@ void ATurnManager::UpdatePlayerStatuses()
 {
 	if (!HasAuthority()) return;
 
-	// Nobody is "active" before the first turn, during the minigame, or after the game ends.
-	const bool bTurnRunning = CurrentPhase != ETurnPhase::NotStarted
-		&& CurrentPhase != ETurnPhase::PlayingMinigame
-		&& CurrentPhase != ETurnPhase::GameOver;
+	const bool bTurnRunning = IsTurnRunning();
 
 	for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
 	{
@@ -340,6 +381,9 @@ void ATurnManager::StartTurn()
 	// Set the current phase to item choice
 	SetPhase(ETurnPhase::ItemChoice);
 	UpdatePlayerStatuses();
+	// SetPhase does nothing when the phase is already ItemChoice (the active player was eliminated
+	// during item choice), but the active player and round may still have changed.
+	PushTurnStateToGameState();
 
 	UE_LOG(
 		LogTemp,
