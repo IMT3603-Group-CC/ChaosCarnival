@@ -10,6 +10,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerStatus/PlayerStatusComponent.h"
+#include "Core/ChaosCarnivalGameModeBase.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -30,6 +31,8 @@ void ATurnManager::BeginPlay()
 	{
 		return;
 	}
+
+	ApplyRequestedPlayerCount();
 
 	// Continue with the next round once the players are back from the end-of-round minigame.
 	if (MinigameManager)
@@ -72,6 +75,33 @@ void ATurnManager::BeginPlay()
 bool ATurnManager::HasSlotMachine() const
 {
 	return SlotMachine != nullptr;
+}
+
+/**
+ * Replaces PlayerCount with the count chosen in the player selection menu or on the command line.
+ * Keeps the value set in the level when no count was given.
+ */
+void ATurnManager::ApplyRequestedPlayerCount()
+{
+	const AChaosCarnivalGameModeBase* GameMode = GetWorld()->GetAuthGameMode<AChaosCarnivalGameModeBase>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	const int32 Requested = GameMode->GetRequestedPlayerCount();
+	if (Requested == INDEX_NONE)
+	{
+		return;
+	}
+
+	PlayerCount = FMath::Clamp(Requested, 1, MaxPlayerCount);
+	if (PlayerCount != Requested)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: requested player count %d is out of range, using %d."), Requested, PlayerCount);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("TurnManager: playing with %d players."), PlayerCount);
 }
 
 void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)

@@ -324,8 +324,14 @@ private:
 	UFUNCTION()
 	void HandleMinigameEnded();
 
-	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
-	//TODO: Make playercount editable
+	/** Uses the player count from the launch options, if the GameMode was given one. */
+	void ApplyRequestedPlayerCount();
+
+	/** Most players the board supports. RegisterPlayer has start positions for four players. */
+	static constexpr int32 MaxPlayerCount = 4;
+
+	/** How many players take turns. Overridden by the "Players" launch option, see AChaosCarnivalGameModeBase. */
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1", ClampMax = "4"))
 	int32 PlayerCount = 4;
 
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
