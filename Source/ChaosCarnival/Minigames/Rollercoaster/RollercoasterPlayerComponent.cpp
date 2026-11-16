@@ -18,7 +18,7 @@ namespace
 	constexpr float ReportInterval = 0.1f;
 
 	// Above the HUD (0) and the slot machine prompt (100), below the match results screen (200).
-	constexpr int32 ScreenZOrder = 150;
+	constexpr int32 BoardZOrder = 150;
 }
 
 URollercoasterPlayerComponent::URollercoasterPlayerComponent()
@@ -189,7 +189,7 @@ void URollercoasterPlayerComponent::ShowScreen()
 	}
 
 	Widget->SetComponent(this);
-	Widget->AddToViewport(ScreenZOrder);
+	Widget->AddToViewport(BoardZOrder);
 }
 
 /**

@@ -73,13 +73,20 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Testing")
 	bool bStartOnBeginPlay = false;
 
-	/** Seconds to wait before a test start, so every player has a pawn. */
+	/**
+	 * A test start waits until no new player has joined for this long and every player has a pawn,
+	 * so players joining a moment after the host (as in multiplayer PIE) are included.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Testing", meta = (EditCondition = "bStartOnBeginPlay", ClampMin = "0", Units = "s"))
-	float TestStartDelay = 1.f;
+	float TestStartDelay = 2.f;
 
 private:
-	/** Starts the minigame with every player in the match (testing). */
-	void StartForTesting();
+	/** Checks whether everyone has joined, and starts the minigame with every player in the match once they have (testing). */
+	void TryStartForTesting();
+
+	/** Players seen at the last test-start check, and how long that number has stayed the same. */
+	int32 TestPlayerCount = 0;
+	float TestStableTime = 0.f;
 
 	/** Called when the cart reaches the end of the track. */
 	UFUNCTION()

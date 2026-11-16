@@ -21,7 +21,10 @@ namespace
 	// Extra time after the ride should have ended before the minigame ends anyway.
 	constexpr float SafetyMargin = 5.f;
 
-	FString PlayerName(const AChaosCarnivalPlayerState* Player)
+	// How often a test start checks whether everyone has joined.
+	constexpr float TestCheckInterval = 0.25f;
+
+	FString RiderName(const AChaosCarnivalPlayerState* Player)
 	{
 		return Player ? Player->GetPlayerName() : TEXT("Unknown");
 	}
@@ -51,7 +54,9 @@ void ARollercoasterMinigame::BeginPlay()
 
 	if (bStartOnBeginPlay && HasAuthority())
 	{
-		GetWorldTimerManager().SetTimer(TestStartTimer, this, &ARollercoasterMinigame::StartForTesting, FMath::Max(TestStartDelay, 0.01f), false);
+		TestPlayerCount = 0;
+		TestStableTime = 0.f;
+		GetWorldTimerManager().SetTimer(TestStartTimer, this, &ARollercoasterMinigame::TryStartForTesting, TestCheckInterval, true);
 	}
 }
 
@@ -64,17 +69,31 @@ void ARollercoasterMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 
 /**
- * Starts the minigame with every player in the match. Used when trying the minigame in its own level.
+ * Starts the minigame with every player in the match once no new player has joined for TestStartDelay
+ * and every player has a pawn. Used when trying the minigame in its own level.
  */
-void ARollercoasterMinigame::StartForTesting()
+void ARollercoasterMinigame::TryStartForTesting()
 {
 	const TArray<AChaosCarnivalPlayerState*> Players = UMatchWinnerLibrary::GetPlayersInMatch(this);
-	if (Players.IsEmpty())
+
+	const bool bEveryoneHasPawn = !Players.IsEmpty() && !Players.ContainsByPredicate(
+		[](const AChaosCarnivalPlayerState* Player) { return !Player || !Player->GetPawn(); });
+
+	if (Players.Num() != TestPlayerCount || !bEveryoneHasPawn)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: no players to test with. Is the level using the Chaos Carnival GameMode?"));
+		// Someone joined (or is still spawning): start waiting again.
+		TestPlayerCount = Players.Num();
+		TestStableTime = 0.f;
 		return;
 	}
 
+	TestStableTime += TestCheckInterval;
+	if (TestStableTime < TestStartDelay)
+	{
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(TestStartTimer);
 	StartMinigame(Players);
 }
 
@@ -213,13 +232,13 @@ void ARollercoasterMinigame::SeatPlayers()
 		APawn* Pawn = Players[Index] ? Players[Index]->GetPawn() : nullptr;
 		if (!Pawn)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no pawn to seat."), *PlayerName(Players[Index]));
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no pawn to seat."), *RiderName(Players[Index]));
 			continue;
 		}
 
 		if (Index >= Cart->GetNumSeats())
 		{
-			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: the cart has %d seats, so %s shares the last one."), Cart->GetNumSeats(), *PlayerName(Players[Index]));
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: the cart has %d seats, so %s shares the last one."), Cart->GetNumSeats(), *RiderName(Players[Index]));
 		}
 
 		if (ACharacter* Character = Cast<ACharacter>(Pawn))
@@ -285,7 +304,7 @@ void ARollercoasterMinigame::AddPlayerComponents()
 		APlayerController* Controller = Player ? Player->GetPlayerController() : nullptr;
 		if (!Controller)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no controller, so their mic can't be heard."), *PlayerName(Player));
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no controller, so their mic can't be heard."), *RiderName(Player));
 			continue;
 		}
 
