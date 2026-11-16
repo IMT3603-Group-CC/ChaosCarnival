@@ -6,6 +6,7 @@
 #include "TurnManager.generated.h"
 
 class USlotMachineMechanic;
+class AChaosCarnivalPlayerController;
 class AChaosCarnivalPlayerState;
 class APlayerController;
 class AMinigameManager;
@@ -276,6 +277,17 @@ public:
 	bool MoveActivePlayerAlongBoard(int32 Steps);
 	bool ChooseBoardPath(APlayerController* RequestingPlayer, int32 ChoiceIndex, int32 RequestId);
 
+	/**
+	 * Server: the active player picks which rolled value to move (WaitingForSlotResult -> Moving through the
+	 * slot machine's ChooseMove and OnSlotResult). Only accepts the value offered with ClientOfferSlotChoices.
+	 *
+	 * @param RequestingPlayer The controller that sent the choice (must be the active player's)
+	 * @param ReelIndex Which reel's value to move (0-based)
+	 * @param RequestId The id sent with the offer, so a stale answer from an earlier spin is ignored
+	 * @return true if accepted
+	 */
+	bool ChooseSlotValue(APlayerController* RequestingPlayer, int32 ReelIndex, int32 RequestId);
+
 
 protected:
 	/** Connects the slot machine and registers players already present in the world. */
@@ -314,10 +326,35 @@ private:
 	int32 PathChoiceRequestId = 0;
 
 	friend class FBoardTileMovementTest;
+	friend class FSlotValueChoiceTest;
 	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
 	void HandleMoveChosen(int32 MoveAmount);
+
+	/** Offers the rolled values to the active player's own UI (bUseUmgSlotChoice). */
+	UFUNCTION()
+	void HandleSpinFinished(const TArray<int32>& Values);
+
+	/** Ends the slot value offer, if one is open, and tells the player's machine to close it. */
+	void ClearSlotChoiceOffer();
+
+	/**
+	 * Called when a turn ends early: closes the offer and frees a slot machine that is still waiting for a value,
+	 * so the next player can spin. The freed value is thrown away instead of moving anyone.
+	 */
+	void CancelSlotChoice();
+
+	/** True between ClientOfferSlotChoices and the choice (or the turn ending). */
+	bool bSlotChoicePending = false;
+
+	/** True while CancelSlotChoice frees the slot machine, so HandleMoveChosen ignores that value. */
+	bool bDiscardingSlotChoice = false;
+
+	int32 SlotChoiceRequestId = 0;
+
+	/** The player the open slot value offer was sent to. */
+	TWeakObjectPtr<AChaosCarnivalPlayerController> SlotChoicePlayer;
 
 	/** Listens for a registered player's death, so it eliminates them. */
 	void RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState);
@@ -346,6 +383,13 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	TObjectPtr<AActor> SlotMachineActor;
+
+	/**
+	 * If true, the active player picks the rolled value in their own Slot Choice panel (on their machine), and the
+	 * slot machine's built-in prompt is turned off. If false, the built-in prompt opens on the server's screen, as before.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	bool bUseUmgSlotChoice = true;
 
 	/** Starts a minigame at the end of every round. Leave empty to play without minigames. */
 	UPROPERTY(EditAnywhere, Category = "Turn")
