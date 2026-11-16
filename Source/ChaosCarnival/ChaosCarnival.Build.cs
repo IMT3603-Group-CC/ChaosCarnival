@@ -22,6 +22,9 @@ public class ChaosCarnival : ModuleRules
 		// Enhanced Input, used by the Shrinking Carousel character
 		PrivateDependencyModuleNames.Add("EnhancedInput");
 
+		// LAN multiplayer: sessions (finding and joining games on the network) and the host's network address
+		PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystem", "OnlineSubsystemUtils", "Sockets" });
+
 		// Lets includes start from the module root, e.g. "PlayerResources/TicketPlayerState.h"
 		PublicIncludePaths.Add(ModuleDirectory);
 

@@ -31,7 +31,18 @@ public:
 	int32 GetRequestedPlayerCount() const { return RequestedPlayerCount; }
 
 	/**
+	 * @brief Turns away players once the game has as many players as it was started with,
+	 * e.g. someone trying to join a LAN game by address after it has started. They see the reason on their main menu.
+	 * @param Options The joining player's URL options.
+	 * @param Address The joining player's network address.
+	 * @param UniqueId The joining player's online id.
+	 * @param ErrorMessage Set to turn the player away.
+	 */
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+
+	/**
 	 * @brief Called on the server when a player joins. Gives them a default name.
+	 * Not called for players coming from the LAN lobby, who keep the name they chose there.
 	 * @param NewPlayer The controller of the player who joined.
 	 */
 	virtual void PostLogin(APlayerController* NewPlayer) override;
