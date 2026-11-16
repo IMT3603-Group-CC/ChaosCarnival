@@ -116,6 +116,8 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		ATurnManager* Manager = World->SpawnActor<ATurnManager>();
 		Manager->StartTile = StartTile;
 		Manager->SlotMachineActor = SlotActor;
+		// The scenario needs four turns; don't depend on the class default player count.
+		Manager->PlayerCount = 4;
 		Manager->DispatchBeginPlay();
 		if (!TestTrue(TEXT("Slot machine connects to the TurnManager"), Manager->HasSlotMachine()))
 		{
