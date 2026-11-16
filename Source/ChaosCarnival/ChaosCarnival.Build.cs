@@ -17,6 +17,9 @@ public class ChaosCarnival : ModuleRules
 		// Procedural meshes, used by the Shrinking Carousel floor
 		PrivateDependencyModuleNames.Add("ProceduralMeshComponent");
 
+		// Enhanced Input, used by the Shrinking Carousel character
+		PrivateDependencyModuleNames.Add("EnhancedInput");
+
 		// Lets includes start from the module root, e.g. "PlayerResources/TicketPlayerState.h"
 		PublicIncludePaths.Add(ModuleDirectory);
 

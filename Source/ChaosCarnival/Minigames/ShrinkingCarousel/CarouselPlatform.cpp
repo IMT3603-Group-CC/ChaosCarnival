@@ -1,6 +1,7 @@
 #include "CarouselPlatform.h"
 
 #include "Minigames/MinigameManager.h"
+#include "Minigames/ShrinkingCarousel/CarouselMeshBuilder.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -28,82 +29,10 @@ namespace
 
 	const FName ColorParameter(TEXT("Color"));
 
-	FVector PointAt(float Radius, float AngleDegrees, float Z)
-	{
-		const float Radians = FMath::DegreesToRadians(AngleDegrees);
-		return FVector(Radius * FMath::Cos(Radians), Radius * FMath::Sin(Radians), Z);
-	}
+	using CarouselMesh::PointAt;
 
 	/** The triangles of one stripe colour of a floor piece. */
-	struct FFloorMesh
-	{
-		TArray<FVector> Vertices;
-		TArray<int32> Triangles;
-		TArray<FVector> Normals;
-		TArray<FVector2D> UVs;
-
-		int32 AddVertex(const FVector& Position, const FVector& Normal)
-		{
-			Normals.Add(Normal);
-			UVs.Add(FVector2D(Position.X, Position.Y) / 100.0);
-			return Vertices.Add(Position);
-		}
-
-		/** Adds a triangle that is seen from the side Facing points to. */
-		void AddTriangle(int32 A, int32 B, int32 C, const FVector& Facing)
-		{
-			// Unreal draws a triangle on the side (C - A) x (B - A) points to.
-			const FVector Front = FVector::CrossProduct(Vertices[C] - Vertices[A], Vertices[B] - Vertices[A]);
-			if (FVector::DotProduct(Front, Facing) < 0.0)
-			{
-				Swap(B, C);
-			}
-
-			Triangles.Append({A, B, C});
-		}
-
-		/** Adds a flat triangle face. */
-		void AddFlatTriangle(const FVector& P0, const FVector& P1, const FVector& P2, const FVector& Normal)
-		{
-			AddTriangle(AddVertex(P0, Normal), AddVertex(P1, Normal), AddVertex(P2, Normal), Normal);
-		}
-
-		/** Adds a flat face with four corners, given in order around its edge. */
-		void AddFlatQuad(const FVector& P0, const FVector& P1, const FVector& P2, const FVector& P3, const FVector& Normal)
-		{
-			const int32 V0 = AddVertex(P0, Normal);
-			const int32 V1 = AddVertex(P1, Normal);
-			const int32 V2 = AddVertex(P2, Normal);
-			const int32 V3 = AddVertex(P3, Normal);
-			AddTriangle(V0, V1, V2, Normal);
-			AddTriangle(V0, V2, V3, Normal);
-		}
-
-		/**
-		 * Adds a piece of a curved edge, shaded smoothly.
-		 *
-		 * @param Radius How far the edge is from the centre
-		 * @param Angle0 Where the piece starts, in degrees
-		 * @param Angle1 Where the piece ends, in degrees
-		 * @param Top The height of the top of the floor
-		 * @param Bottom The height of the bottom of the floor
-		 * @param Outwards 1 for the outer edge, which faces away from the centre; -1 for the edge around the hole
-		 */
-		void AddCurvedEdge(float Radius, float Angle0, float Angle1, float Top, float Bottom, float Outwards)
-		{
-			const FVector Normal0 = PointAt(1.f, Angle0, 0.f) * Outwards;
-			const FVector Normal1 = PointAt(1.f, Angle1, 0.f) * Outwards;
-
-			const int32 V0 = AddVertex(PointAt(Radius, Angle0, Top), Normal0);
-			const int32 V1 = AddVertex(PointAt(Radius, Angle1, Top), Normal1);
-			const int32 V2 = AddVertex(PointAt(Radius, Angle1, Bottom), Normal1);
-			const int32 V3 = AddVertex(PointAt(Radius, Angle0, Bottom), Normal0);
-
-			const FVector Facing = PointAt(1.f, (Angle0 + Angle1) * 0.5f, 0.f) * Outwards;
-			AddTriangle(V0, V1, V2, Facing);
-			AddTriangle(V0, V2, V3, Facing);
-		}
-	};
+	using FFloorMesh = CarouselMesh::FMeshBuilder;
 }
 
 ACarouselPlatform::ACarouselPlatform()
