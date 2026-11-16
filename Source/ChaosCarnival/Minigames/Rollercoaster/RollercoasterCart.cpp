@@ -25,7 +25,7 @@ namespace
 	constexpr float ViewBlendTime = 0.5f;
 
 	// Where the cart model is imported. Until it exists, the cart is a flattened cube.
-	const TCHAR* CartModelPath = TEXT("/Game/Minigames/Rollercoaster/Cart/SM_CoasterCart.SM_CoasterCart");
+	const TCHAR* CartModelPath = TEXT("/Game/Minigames/Rollercoaster/Cart/SM_CoasterCart/StaticMeshes/SM_CoasterCart.SM_CoasterCart");
 }
 
 ARollercoasterCart::ARollercoasterCart()
@@ -76,10 +76,10 @@ ARollercoasterCart::ARollercoasterCart()
 
 	// Two rows of two, on the seats of SM_CoasterCart, at the height of its floor.
 	Seats = {
-		FTransform(FVector(49.f, -30.f, 45.f)),
-		FTransform(FVector(49.f, 30.f, 45.f)),
-		FTransform(FVector(-55.f, -30.f, 45.f)),
-		FTransform(FVector(-55.f, 30.f, 45.f)),
+		FTransform(FVector(49.f, -30.f, 50.f)),
+		FTransform(FVector(49.f, 30.f, 50.f)),
+		FTransform(FVector(-55.f, -30.f, 50.f)),
+		FTransform(FVector(-55.f, 30.f, 50.f)),
 	};
 }
 

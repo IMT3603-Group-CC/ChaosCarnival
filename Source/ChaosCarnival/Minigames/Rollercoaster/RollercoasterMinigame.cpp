@@ -243,9 +243,17 @@ void ARollercoasterMinigame::SeatPlayers()
 
 		SetPawnRiding(Pawn, true);
 
-		// Pawns are placed by their centre, so lift them by half their height to put their feet on the seat.
+		// Pawns are placed by their origin, which is usually somewhere in their middle. Lift them by how far
+		// their lowest visible point is below the origin, so their feet (not their capsule) rest on the seat.
+		// Measured while they still stand upright, before they are attached.
+		FVector BoundsOrigin, BoundsExtent;
+		Pawn->GetActorBounds(false, BoundsOrigin, BoundsExtent);
+		const float FeetBelowOrigin = BoundsExtent.IsNearlyZero()
+			? Pawn->GetSimpleCollisionHalfHeight()
+			: Pawn->GetActorLocation().Z - (BoundsOrigin.Z - BoundsExtent.Z);
+
 		FTransform Seat = Cart->GetSeatTransform(FMath::Min(Index, Cart->GetNumSeats() - 1));
-		Seat.AddToTranslation(Seat.GetRotation().GetUpVector() * Pawn->GetSimpleCollisionHalfHeight());
+		Seat.AddToTranslation(Seat.GetRotation().GetUpVector() * FeetBelowOrigin);
 
 		Pawn->AttachToActor(Cart, FAttachmentTransformRules::KeepRelativeTransform);
 		Pawn->SetActorRelativeTransform(Seat);
