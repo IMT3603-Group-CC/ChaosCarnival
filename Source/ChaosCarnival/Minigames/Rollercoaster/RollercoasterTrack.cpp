@@ -15,7 +15,7 @@ namespace
 	const TCHAR* CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* CylinderPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 	const TCHAR* BasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
-	const FName ColorParameter(TEXT("Color"));
+	const FName CarouselColorParameter(TEXT("Color"));
 	constexpr float BasicShapeSize = 100.f;
 
 	// Never make more of any one thing than this, so a tiny spacing can't freeze the editor.
@@ -321,7 +321,7 @@ UMaterialInterface* ARollercoasterTrack::GetMaterial(UMaterialInterface* Custom,
 
 	UMaterialInstanceDynamic* Coloured = UMaterialInstanceDynamic::Create(Basic, this);
 	Coloured->SetFlags(RF_Transient);
-	Coloured->SetVectorParameterValue(ColorParameter, Color);
+	Coloured->SetVectorParameterValue(CarouselColorParameter, Color);
 	return Coloured;
 }
 
