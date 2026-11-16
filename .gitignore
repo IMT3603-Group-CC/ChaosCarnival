@@ -72,3 +72,6 @@ Desktop.ini
 # Binary-only plugins may need explicit exceptions for their Binaries folder.
 
 content/Casino_Free/*
+
+# Rider installs this plugin itself on each machine
+Plugins/Developer/RiderLink/
