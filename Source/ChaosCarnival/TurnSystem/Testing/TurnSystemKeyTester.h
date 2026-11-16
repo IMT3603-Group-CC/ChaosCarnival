@@ -16,8 +16,9 @@ class UHealthComponent;
 //   1  Skip item              (ItemChoice    -> ReadyForSlot)
 //   2  Activate slot          (ReadyForSlot  -> WaitingForSlotResult)
 //   3  Slot result, 1-7 steps (WaitingForSlotResult -> Moving)
-//      Blocked when a slot machine is connected to the TurnManager:
-//      click a value in the slot machine's prompt instead.
+//      Blocked when a slot machine is connected to the TurnManager. Then the active player picks a value
+//      in their Slot Choice panel, or press 1-4 here once the reels stop to pick reel 1-4 for them
+//      (with the TurnManager's Use Umg Slot Choice off, click a value in the slot machine's prompt instead).
 //   4  Shows a reminder that board movement finishes automatically.
 //   5  Tile resolved          (ResolvingTile -> next player's ItemChoice, or GameOver)
 // Item path instead of 1:
@@ -26,7 +27,7 @@ class UHealthComponent;
 // Extra:
 //   8  Wrong player tries to skip (should be rejected)
 //   9  Play a whole turn at once. With a slot machine connected it skips the item and spins,
-//      and the turn finishes by itself after you click a value.
+//      and the turn finishes by itself after a value is picked (panel, keys 1-4 here, or the prompt).
 //   0  Kill the active player (health to 0). The turn passes on, and the game ends when one player is left.
 //   H  Hurt the active player. At 0 health they die, just like pressing 0.
 // Every player's health is shown on screen. The turn starts once all players have joined,
@@ -46,7 +47,14 @@ protected:
 
 private:
 	friend class FBoardTileMovementTest;
+	friend class FSlotValueChoiceTest;
 	bool TryChooseBoardPath(int32 ChoiceIndex);
+
+	// Picks the rolled value of this reel for the active player, through the same check as their own panel.
+	bool TryChooseSlotValue(int32 ReelIndex);
+
+	// The number key 1-9 pressed this frame as 0-8, or INDEX_NONE.
+	static int32 GetPressedNumberKey(const APlayerController* PlayerController);
 
 	// Leave empty to use the first TurnManager found in the level.
 	UPROPERTY(EditAnywhere, Category = "Turn Test")
