@@ -1,0 +1,131 @@
+#include "Shop/ChaosShopWidget.h"
+#include "Shop/ChaosShopCatalog.h"
+#include "ShopTransactionComponent.h"
+#include "Inventory/InventoryComponent.h"
+#include "Player/PlayerResources/TicketComponent.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/ScrollBox.h"
+#include "Components/TextBlock.h"
+#include "InputCoreTypes.h"
+
+void UChaosShopBuyButton::Configure(UShopTransactionComponent* InShop, UItemDefinition* InItem)
+{
+    Shop = InShop;
+    Item = InItem;
+    OnClicked.AddUniqueDynamic(this, &UChaosShopBuyButton::Buy);
+}
+
+void UChaosShopBuyButton::Buy()
+{
+    if (Shop && Item) Shop->Server_AttemptPurchase(Item, Item->Price);
+}
+
+void UChaosShopWidget::NativeOnInitialized()
+{
+    Super::NativeOnInitialized();
+    SetIsFocusable(true);
+    UBorder* Background = WidgetTree->ConstructWidget<UBorder>();
+    Background->SetBrushColor(FLinearColor(0.035f, 0.015f, 0.065f, 0.98f));
+    Background->SetPadding(FMargin(32));
+    WidgetTree->RootWidget = Background;
+    UVerticalBox* Layout = WidgetTree->ConstructWidget<UVerticalBox>();
+    Background->SetContent(Layout);
+
+    UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>();
+    Title->SetText(NSLOCTEXT("Shop", "Title", "CHAOS EMPORIUM"));
+    FSlateFontInfo TitleFont = Title->GetFont();
+    TitleFont.Size = 32;
+    Title->SetFont(TitleFont);
+    Title->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.7f, 0.15f)));
+    Layout->AddChildToVerticalBox(Title);
+    Balance = WidgetTree->ConstructWidget<UTextBlock>();
+    Layout->AddChildToVerticalBox(Balance)->SetPadding(FMargin(0, 12));
+    Feedback = WidgetTree->ConstructWidget<UTextBlock>();
+    Feedback->SetText(NSLOCTEXT("Shop", "Welcome", "Eight ways to turn the carnival upside down. Pick your chaos!"));
+    Feedback->SetAutoWrapText(true);
+    Layout->AddChildToVerticalBox(Feedback)->SetPadding(FMargin(0, 0, 0, 16));
+
+    UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
+    Layout->AddChildToVerticalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>();
+    Grid->SetSlotPadding(FMargin(8));
+    Scroll->AddChild(Grid);
+    const TArray<UItemDefinition*> Items = UChaosShopCatalog::GetChaosItems();
+    for (int32 Index = 0; Index < Items.Num(); ++Index)
+    {
+        UItemDefinition* Item = Items[Index];
+        UChaosShopBuyButton* Button = WidgetTree->ConstructWidget<UChaosShopBuyButton>();
+        Button->Item = Item;
+        Button->SetBackgroundColor(FLinearColor(0.22f, 0.08f, 0.34f));
+        UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
+        Label->SetText(FText::Format(NSLOCTEXT("Shop", "Card", "{0}   |   {1} tickets\n{2}\n{3}\nBUY"),
+            Item->Name, FText::AsNumber(Item->Price), UEnum::GetDisplayValueAsText(Item->Type), Item->Description));
+        Label->SetAutoWrapText(true);
+        Label->SetMinDesiredWidth(280);
+        FSlateFontInfo Font = Label->GetFont();
+        Font.Size = 18;
+        Label->SetFont(Font);
+        Label->SetMargin(FMargin(16));
+        Button->SetContent(Label);
+        Grid->AddChildToUniformGrid(Button, Index / 2, Index % 2);
+        BuyButtons.Add(Button);
+    }
+    UButton* CloseButton = WidgetTree->ConstructWidget<UButton>();
+    UTextBlock* CloseLabel = WidgetTree->ConstructWidget<UTextBlock>();
+    CloseLabel->SetText(NSLOCTEXT("Shop", "Close", "BACK TO THE CARNIVAL  [Esc]"));
+    CloseLabel->SetMargin(FMargin(12));
+    CloseButton->SetContent(CloseLabel);
+    CloseButton->OnClicked.AddDynamic(this, &UChaosShopWidget::Close);
+    Layout->AddChildToVerticalBox(CloseButton)->SetPadding(FMargin(8, 16, 8, 0));
+}
+
+void UChaosShopWidget::SetShop(UShopTransactionComponent* InShop)
+{
+    if (Shop) Shop->OnPurchaseResult.RemoveDynamic(this, &UChaosShopWidget::PurchaseResult);
+    Shop = InShop;
+    if (Shop) Shop->OnPurchaseResult.AddDynamic(this, &UChaosShopWidget::PurchaseResult);
+    for (UChaosShopBuyButton* Button : BuyButtons) Button->Configure(Shop, Button->Item);
+}
+
+void UChaosShopWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+    Super::NativeTick(Geometry, DeltaTime);
+    const UTicketComponent* Tickets = Shop ? Shop->GetTickets() : nullptr;
+    const UInventoryComponent* Inventory = Shop ? Shop->GetInventory() : nullptr;
+    Balance->SetText(FText::Format(NSLOCTEXT("Shop", "Balance", "Your tickets: {0}"), FText::AsNumber(Tickets ? Tickets->GetTickets() : 0)));
+    for (UChaosShopBuyButton* Button : BuyButtons)
+    {
+        Button->SetIsEnabled(Tickets && Inventory && Tickets->CanAfford(Button->Item->Price) && Inventory->CanAddItem(Button->Item, 1));
+    }
+}
+
+void UChaosShopWidget::PurchaseResult(bool bSuccess, const FText& Message)
+{
+    Feedback->SetText(Message);
+    Feedback->SetColorAndOpacity(FSlateColor(bSuccess ? FLinearColor(0.3f, 1.f, 0.6f) : FLinearColor(1.f, 0.4f, 0.3f)));
+}
+
+void UChaosShopWidget::NativeDestruct()
+{
+    if (Shop) Shop->OnPurchaseResult.RemoveDynamic(this, &UChaosShopWidget::PurchaseResult);
+    Super::NativeDestruct();
+}
+
+void UChaosShopWidget::Close()
+{
+    if (Shop) Shop->CloseShop();
+}
+
+FReply UChaosShopWidget::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+    if (Event.GetKey() == EKeys::Escape)
+    {
+        Close();
+        return FReply::Handled();
+    }
+    return Super::NativeOnKeyDown(Geometry, Event);
+}

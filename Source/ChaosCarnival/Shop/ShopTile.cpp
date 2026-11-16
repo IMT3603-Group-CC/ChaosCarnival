@@ -1,32 +1,50 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "ShopTile.h"
-//#include "TicketPlayerState.h"
+#include "Shop/ChaosShopCatalog.h"
+#include "ShopTransactionComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 
-// Sets default values
 AShopTile::AShopTile()
 {
- 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bCanEverTick = false;
+    PopulateCatalog();
+}
 
+void AShopTile::PopulateCatalog()
+{
+    AvailableItems.Reset();
+    for (UItemDefinition* Item : UChaosShopCatalog::GetChaosItems())
+    {
+        FTempShopItem& Entry = AvailableItems.AddDefaulted_GetRef();
+        Entry.ItemName = Item->Name.ToString();
+        Entry.Price = Item->Price;
+        Entry.ItemAsset = Item;
+    }
+}
+
+void AShopTile::PostInitializeComponents()
+{
+    Super::PostInitializeComponents();
+    // Replace legacy Blueprint placeholder rows before the shop can be used.
+    PopulateCatalog();
+}
+
+void AShopTile::OpenShopInterface_Implementation()
+{
+    if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+    {
+        if (UShopTransactionComponent* Shop = PC->FindComponentByClass<UShopTransactionComponent>()) Shop->OpenShop();
+    }
 }
 
 bool AShopTile::PurchaseItem(APlayerController* Buyer, FString ItemName, int32 ItemPrice)
 {
-    if (!Buyer) return false;
-
-    // TODO: Uncomments after merging teammate's TicketPlayerState branch!
-    /*
-    ATicketPlayerState* TicketPS = Buyer->GetPlayerState<ATicketPlayerState>();
-    if (TicketPS)
+    if (!HasAuthority() || !Buyer) return false;
+    UShopTransactionComponent* Shop = Buyer->FindComponentByClass<UShopTransactionComponent>();
+    if (!Shop) return false;
+    for (UItemDefinition* Item : UChaosShopCatalog::GetChaosItems())
     {
-        return TicketPS->SpendTickets(ItemPrice);
+        if (Item->Name.ToString() == ItemName) return Shop->TryPurchase(Item);
     }
-    */
-
-    // Temporary mock success for UI testing on this branch
-    UE_LOG(LogTemp, Warning, TEXT("Simulated purchase of %s for %d tickets by %s!"), *ItemName, ItemPrice, *Buyer->GetName());
-    return true;
+    return false;
 }

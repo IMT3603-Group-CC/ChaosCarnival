@@ -11,6 +11,16 @@
 #include "GameFramework/Pawn.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "ShopTransactionComponent.h"
+#include "Inventory/InventoryComponent.h"
+#include "Items/ItemUseComponent.h"
+
+AChaosCarnivalPlayerController::AChaosCarnivalPlayerController()
+{
+	Shop = CreateDefaultSubobject<UShopTransactionComponent>(TEXT("ChaosShop"));
+	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("ChaosInventory"));
+	ItemUse = CreateDefaultSubobject<UItemUseComponent>(TEXT("ChaosItemUse"));
+}
 
 namespace
 {
@@ -24,6 +34,7 @@ namespace
 void AChaosCarnivalPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+	InputComponent->BindKey(EKeys::B, IE_Pressed, Shop.Get(), &UShopTransactionComponent::OpenShop);
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
@@ -307,6 +318,7 @@ void AChaosCarnivalPlayerController::ClearPendingSlotChoices()
 
 void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	Shop->CloseShop();
 	if (HasPendingBoardPaths())
 	{
 		ClearPendingBoardPaths();

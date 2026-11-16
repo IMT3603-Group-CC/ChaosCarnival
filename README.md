@@ -47,3 +47,44 @@ The Python check reads tracked files from your working tree; the LFS check
 examines the committed `HEAD`. New files must be staged to be included in the
 Python check. Once the workflow is pushed and has run, `Repository checks` can
 be required in the branch protection rule for `main`.
+
+## Chaos shop
+
+Press **B** in a game using `ChaosCarnivalPlayerController` to open the native
+shop; press **Esc** or the back button to close it. This shortcut currently
+allows shopping anywhere. Players start with zero tickets; earn tickets or
+add them through `TicketComponent` when testing.
+
+| Item | Tickets | Effect definition |
+| --- | ---: | --- |
+| Confetti Cannon | 8 | Deal 2 damage |
+| Spring-Loaded Surprise | 10 | Push a rival back 3 spaces |
+| Ticket Tornado | 12 | Steal 6 tickets |
+| Popcorn Mine | 7 | Trap dealing 2 damage |
+| Glue Geyser | 14 | Trap skipping 1 turn |
+| Runaway Rocket Skates | 9 | Gain 3 movement steps |
+| Bubble of Trouble | 8 | Block 1 hit |
+| Rigged Reel | 11 | Gain 1 movement reroll |
+
+The catalog uses native item class defaults with stable object identities for
+inventory replication, so no extra data assets are required. `ShopTile` exposes
+the same eight entries through `AvailableItems`, including existing Blueprint
+row field names. Existing `OpenShopInterface` Blueprint overrides still run;
+call the parent implementation (single local player) or the owning player's
+`Shop.OpenShop` to show the new menu. Multiplayer UI should be opened on the
+buyer's client. Existing widget assets are not modified by this change.
+
+Purchases run through the replicated controller shop component. The server
+accepts catalog items only, ignores client-supplied prices, checks capacity
+before spending, and refunds if delivery fails. The controller also supplies
+an inventory and item-use component. Custom controllers must provide these
+components themselves.
+
+These are effect **definitions** using the existing weapon, trap and utility
+schema. `ItemUseComponent.OnItemUsed` remains the integration point for gameplay
+handlers; this shop change does not implement damage, trap spawning, movement,
+shield or reroll handlers. Buying adds the selected definition to inventory.
+
+Run the Unreal automation test `ChaosCarnival.Shop.CatalogAndTransactions`
+for catalog size, valid purchases, tampered prices, stacking, full inventory,
+invalid items and legacy shop purchase routing.
