@@ -1,8 +1,8 @@
 #include "RockPaperScissorsPlayerComponent.h"
 
-#include "Minigames/RockPaperScissors/SRockPaperScissorsScreen.h"
+#include "Minigames/RockPaperScissors/RockPaperScissorsWidget.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
-#include "Engine/GameViewportClient.h"
+#include "Blueprint/UserWidget.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
@@ -10,7 +10,7 @@
 
 namespace
 {
-	// Above the slot machine prompt (100), below the match results screen (200).
+	// Above the HUD and the slot machine prompt (100), below the match results screen (200).
 	constexpr int32 ScreenZOrder = 150;
 }
 
@@ -18,6 +18,10 @@ URockPaperScissorsPlayerComponent::URockPaperScissorsPlayerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	SetIsReplicatedByDefault(true);
+
+	WidgetClass = TSoftClassPtr<URockPaperScissorsWidget>(
+		FSoftObjectPath(TEXT("/Game/Minigames/RockPaperScissors/WBP_RockPaperScissors.WBP_RockPaperScissors_C"))
+	);
 }
 
 /**
@@ -127,26 +131,41 @@ void URockPaperScissorsPlayerComponent::GetLifetimeReplicatedProps(TArray<FLifet
 void URockPaperScissorsPlayerComponent::ShowScreen()
 {
 	APlayerController* Controller = Cast<APlayerController>(GetOwner());
-	UWorld* World = GetWorld();
-	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
-	if (!Controller || !Controller->IsLocalController() || !Viewport)
+	if (!Controller || !Controller->IsLocalController())
 	{
 		return;
 	}
 
 	HideScreen();
 
-	Screen = SNew(SRockPaperScissorsScreen)
-		.Component(this);
+	UClass* LoadedWidgetClass = WidgetClass.LoadSynchronous();
+	if (!LoadedWidgetClass)
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("Rock Paper Scissors: popup widget %s not found. Create it as a Widget Blueprint with RockPaperScissorsWidget as its parent."),
+			*WidgetClass.ToString()
+		);
 
-	Viewport->AddViewportWidgetContent(Screen.ToSharedRef(), ScreenZOrder);
+		return;
+	}
+
+	Widget = CreateWidget<URockPaperScissorsWidget>(Controller, LoadedWidgetClass);
+	if (!Widget)
+	{
+		return;
+	}
+
+	Widget->SetComponent(this);
+	Widget->AddToViewport(ScreenZOrder);
 
 	bPrevShowMouseCursor = Controller->ShouldShowMouseCursor();
 	Controller->SetShowMouseCursor(true);
 
 	// Focus the popup so keys 1-3 reach it.
 	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(Screen);
+	InputMode.SetWidgetToFocus(Widget->TakeWidget());
 	InputMode.SetHideCursorDuringCapture(false);
 	Controller->SetInputMode(InputMode);
 }
@@ -156,24 +175,19 @@ void URockPaperScissorsPlayerComponent::ShowScreen()
  */
 void URockPaperScissorsPlayerComponent::HideScreen()
 {
-	if (!Screen.IsValid())
+	if (!Widget)
 	{
 		return;
 	}
 
-	UWorld* World = GetWorld();
-	if (UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr)
-	{
-		Viewport->RemoveViewportWidgetContent(Screen.ToSharedRef());
-	}
+	Widget->RemoveFromParent();
+	Widget = nullptr;
 
 	if (APlayerController* Controller = Cast<APlayerController>(GetOwner()))
 	{
 		Controller->SetShowMouseCursor(bPrevShowMouseCursor);
 		Controller->SetInputMode(FInputModeGameOnly());
 	}
-
-	Screen.Reset();
 }
 
 /**

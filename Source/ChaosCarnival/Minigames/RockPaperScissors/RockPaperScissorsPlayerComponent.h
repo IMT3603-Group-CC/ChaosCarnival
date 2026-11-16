@@ -6,7 +6,7 @@
 #include "RockPaperScissorsPlayerComponent.generated.h"
 
 class AChaosCarnivalPlayerState;
-class SWidget;
+class URockPaperScissorsWidget;
 
 /**
  * What one player sees in Rock Paper Scissors. Sent from the server to that player's machine.
@@ -118,11 +118,17 @@ private:
 	UPROPERTY(Replicated)
 	FRockPaperScissorsView View;
 
+	/** The popup layout: a Widget Blueprint with RockPaperScissorsWidget as its parent. The same on every machine. */
+	UPROPERTY(EditDefaultsOnly, Category = "Rock Paper Scissors")
+	TSoftClassPtr<URockPaperScissorsWidget> WidgetClass;
+
 	/** Server only. */
 	TWeakObjectPtr<ARockPaperScissorsMinigame> Minigame;
 	TWeakObjectPtr<AChaosCarnivalPlayerState> Player;
 
 	/** The popup, on the player's own machine. */
-	TSharedPtr<SWidget> Screen;
+	UPROPERTY(Transient)
+	TObjectPtr<URockPaperScissorsWidget> Widget;
+
 	bool bPrevShowMouseCursor = false;
 };
