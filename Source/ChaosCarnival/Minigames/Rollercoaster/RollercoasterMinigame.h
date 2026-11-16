@@ -42,6 +42,17 @@ public:
 	 */
 	float GetReportedLoudness(const AChaosCarnivalPlayerState* Player) const;
 
+	/**
+	 * Freezes a pawn for riding in the cart, or lets it move again.
+	 * While riding it can't walk or collide, and doesn't turn to face where its controller looks,
+	 * so it tilts and turns with the cart. Unfreezing puts the class defaults back.
+	 * Must run on the server and on the player's own machine, which both move the pawn.
+	 *
+	 * @param Pawn The pawn
+	 * @param bRiding true to freeze it for riding, false to let it move again
+	 */
+	static void SetPawnRiding(APawn* Pawn, bool bRiding);
+
 	/** Gets the cart the players ride in. */
 	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
 	ARollercoasterCart* GetCart() const { return Cart; }

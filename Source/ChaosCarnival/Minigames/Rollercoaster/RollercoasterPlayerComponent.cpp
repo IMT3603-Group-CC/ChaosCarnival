@@ -6,8 +6,6 @@
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/World.h"
-#include "GameFramework/Character.h"
-#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -205,8 +203,8 @@ void URollercoasterPlayerComponent::HideScreen()
 }
 
 /**
- * Stops the player's character walking and colliding on this machine. The server does the same, but the
- * player's own machine predicts its movement, so it has to be told too or it fights the seat.
+ * Freezes the player's character for riding on this machine. The server does the same, but the player's
+ * own machine moves its character too, so it has to be told or it fights the seat and stays upright.
  */
 void URollercoasterPlayerComponent::FreezeLocalPawn()
 {
@@ -217,16 +215,7 @@ void URollercoasterPlayerComponent::FreezeLocalPawn()
 		return;
 	}
 
-	if (ACharacter* Character = Cast<ACharacter>(Pawn))
-	{
-		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
-		{
-			Movement->StopMovementImmediately();
-			Movement->DisableMovement();
-		}
-	}
-
-	Pawn->SetActorEnableCollision(false);
+	ARollercoasterMinigame::SetPawnRiding(Pawn, true);
 	FrozenPawn = Pawn;
 }
 
@@ -242,15 +231,7 @@ void URollercoasterPlayerComponent::UnfreezeLocalPawn()
 		return;
 	}
 
-	Pawn->SetActorEnableCollision(true);
-
-	if (ACharacter* Character = Cast<ACharacter>(Pawn))
-	{
-		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
-		{
-			Movement->SetMovementMode(MOVE_Walking);
-		}
-	}
+	ARollercoasterMinigame::SetPawnRiding(Pawn, false);
 }
 
 /**

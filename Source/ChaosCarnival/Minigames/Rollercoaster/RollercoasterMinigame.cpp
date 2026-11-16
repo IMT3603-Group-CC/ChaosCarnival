@@ -241,17 +241,7 @@ void ARollercoasterMinigame::SeatPlayers()
 			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: the cart has %d seats, so %s shares the last one."), Cart->GetNumSeats(), *RiderName(Players[Index]));
 		}
 
-		if (ACharacter* Character = Cast<ACharacter>(Pawn))
-		{
-			if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
-			{
-				Movement->StopMovementImmediately();
-				Movement->DisableMovement();
-			}
-		}
-
-		// Riders don't bump into each other or the cart.
-		Pawn->SetActorEnableCollision(false);
+		SetPawnRiding(Pawn, true);
 
 		// Pawns are placed by their centre, so lift them by half their height to put their feet on the seat.
 		FTransform Seat = Cart->GetSeatTransform(FMath::Min(Index, Cart->GetNumSeats() - 1));
@@ -277,18 +267,55 @@ void ARollercoasterMinigame::UnseatPlayers()
 		}
 
 		Pawn->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-		Pawn->SetActorEnableCollision(true);
 
-		if (ACharacter* Character = Cast<ACharacter>(Pawn))
-		{
-			if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
-			{
-				Movement->SetMovementMode(MOVE_Walking);
-			}
-		}
+		// Stand back up: the cart may have left the pawn tilted.
+		Pawn->SetActorRotation(FRotator(0.f, Pawn->GetActorRotation().Yaw, 0.f));
+
+		SetPawnRiding(Pawn, false);
 	}
 
 	SeatedPawns.Reset();
+}
+
+/**
+ * Freezes a pawn for riding in the cart, or lets it move again.
+ * @param Pawn The pawn
+ * @param bRiding true to freeze it for riding, false to let it move again
+ */
+void ARollercoasterMinigame::SetPawnRiding(APawn* Pawn, bool bRiding)
+{
+	if (!Pawn)
+	{
+		return;
+	}
+
+	// Riders don't bump into each other or the cart.
+	Pawn->SetActorEnableCollision(!bRiding);
+
+	// A pawn normally turns to face where its controller looks every frame, which would keep it upright
+	// in the cart. Unfreezing restores the class defaults rather than saved values, so it doesn't matter
+	// whether the server or the player's machine (the same machine for a listen server host) goes first.
+	const APawn* Defaults = Pawn->GetClass()->GetDefaultObject<APawn>();
+	Pawn->bUseControllerRotationYaw = !bRiding && Defaults->bUseControllerRotationYaw;
+	Pawn->bUseControllerRotationPitch = !bRiding && Defaults->bUseControllerRotationPitch;
+	Pawn->bUseControllerRotationRoll = !bRiding && Defaults->bUseControllerRotationRoll;
+
+	ACharacter* Character = Cast<ACharacter>(Pawn);
+	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	if (!Movement)
+	{
+		return;
+	}
+
+	if (bRiding)
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+	else
+	{
+		Movement->SetMovementMode(MOVE_Walking);
+	}
 }
 
 /**
