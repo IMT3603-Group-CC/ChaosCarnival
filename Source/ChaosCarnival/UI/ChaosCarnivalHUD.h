@@ -7,7 +7,7 @@
 class UCarnivalHudWidget;
 
 /**
- * @brief Creates the HTML HUD widget for the local player.
+ * @brief Creates the UMG HUD widget (player cards) for the local player.
  * Unreal spawns one HUD per local player, so each player gets their own.
  */
 UCLASS()
