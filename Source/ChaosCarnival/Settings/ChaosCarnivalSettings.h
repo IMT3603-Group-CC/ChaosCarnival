@@ -38,6 +38,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
 	TSoftClassPtr<UHudPanelWidget> PathDecisionPanelClass;
 
+	/**
+	 * @brief Panel where the spinning player picks one of the rolled slot values. Needed while the TurnManager's
+	 * Use Umg Slot Choice is on, otherwise players have nowhere to pick (only the server's key tester can).
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
+	TSoftClassPtr<UHudPanelWidget> SlotChoicePanelClass;
+
 	/** @brief Panel for buying items on a shop tile. Leave empty to play without it. */
 	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
 	TSoftClassPtr<UHudPanelWidget> ShopPanelClass;
