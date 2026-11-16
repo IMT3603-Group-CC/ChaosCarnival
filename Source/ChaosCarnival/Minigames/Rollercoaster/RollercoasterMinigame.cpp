@@ -1,0 +1,347 @@
+#include "RollercoasterMinigame.h"
+
+#include "Minigames/Rollercoaster/RollercoasterCart.h"
+#include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Results/MatchWinnerLibrary.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
+
+#define LOCTEXT_NAMESPACE "RollercoasterMinigame"
+
+namespace
+{
+	// How often the players' loudness bars are updated.
+	constexpr float ViewInterval = 0.1f;
+
+	// Extra time after the ride should have ended before the minigame ends anyway.
+	constexpr float SafetyMargin = 5.f;
+
+	FString PlayerName(const AChaosCarnivalPlayerState* Player)
+	{
+		return Player ? Player->GetPlayerName() : TEXT("Unknown");
+	}
+}
+
+ARollercoasterMinigame::ARollercoasterMinigame()
+{
+	// Adds the players' loudness to their scores every frame while the cart moves.
+	PrimaryActorTick.bCanEverTick = true;
+
+	MinigameName = LOCTEXT("Name", "Scream Coaster");
+	Instructions = LOCTEXT(
+		"Instructions",
+		"Everyone rides the rollercoaster. Scream into your microphone!\n"
+		"The louder you scream, and the longer, the more points you get.\n"
+		"Whoever screamed the most when the ride ends wins."
+	);
+
+	// The ride ends the minigame, not a timer.
+	TimeLimit = 0.f;
+	bHigherScoreWins = true;
+}
+
+void ARollercoasterMinigame::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (bStartOnBeginPlay && HasAuthority())
+	{
+		GetWorldTimerManager().SetTimer(TestStartTimer, this, &ARollercoasterMinigame::StartForTesting, FMath::Max(TestStartDelay, 0.01f), false);
+	}
+}
+
+void ARollercoasterMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(TestStartTimer);
+	Cleanup();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+/**
+ * Starts the minigame with every player in the match. Used when trying the minigame in its own level.
+ */
+void ARollercoasterMinigame::StartForTesting()
+{
+	const TArray<AChaosCarnivalPlayerState*> Players = UMatchWinnerLibrary::GetPlayersInMatch(this);
+	if (Players.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: no players to test with. Is the level using the Chaos Carnival GameMode?"));
+		return;
+	}
+
+	StartMinigame(Players);
+}
+
+/**
+ * Seats the players, gives them their components and starts the ride after the countdown.
+ */
+void ARollercoasterMinigame::OnMinigameStarted_Implementation()
+{
+	Super::OnMinigameStarted_Implementation();
+
+	if (!Cart)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Scream Coaster: no Cart is set on %s, so there is nothing to ride."), *GetName());
+		FinishMinigame();
+		return;
+	}
+
+	Loudness.Reset();
+	for (AChaosCarnivalPlayerState* Player : GetPlayers())
+	{
+		// Everyone starts on 0, so a player who never screams still gets a placement.
+		SetScore(Player, 0.f);
+		Loudness.Add(Player, 0.f);
+	}
+
+	SeatPlayers();
+	AddPlayerComponents();
+
+	Cart->OnRideFinished.AddDynamic(this, &ARollercoasterMinigame::HandleRideFinished);
+	Cart->StartRide(CountdownTime);
+
+	FTimerManager& Timers = GetWorldTimerManager();
+	Timers.SetTimer(ViewTimer, this, &ARollercoasterMinigame::RefreshViews, ViewInterval, true, 0.f);
+
+	// In case the ride never reports that it finished, for example if the track is changed mid-ride.
+	const float SafetyTime = CountdownTime + Cart->GetRideDuration() + SafetyMargin;
+	Timers.SetTimer(SafetyTimer, this, &ARollercoasterMinigame::FinishMinigame, SafetyTime, false);
+
+	UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: ride starts in %.0f s and lasts %.1f s."), CountdownTime, Cart->GetRideDuration());
+}
+
+/**
+ * Stops scoring and lets go of the players. The components stay, showing the final scores and turning off
+ * the mics, until the minigame level is unloaded (EndPlay).
+ */
+void ARollercoasterMinigame::OnMinigameFinished_Implementation()
+{
+	FTimerManager& Timers = GetWorldTimerManager();
+	Timers.ClearTimer(ViewTimer);
+	Timers.ClearTimer(SafetyTimer);
+
+	if (Cart)
+	{
+		Cart->OnRideFinished.RemoveAll(this);
+	}
+
+	// One last update with the final scores. IsRunning is false now, so the components see it is over.
+	RefreshViews();
+
+	UnseatPlayers();
+
+	Super::OnMinigameFinished_Implementation();
+}
+
+/**
+ * Records how loud a player is right now (server only).
+ * @param Player The player
+ * @param InLoudness How loud they are, from 0 to 1
+ */
+void ARollercoasterMinigame::ReportLoudness(AChaosCarnivalPlayerState* Player, float InLoudness)
+{
+	if (!IsRunning() || !Player || !Loudness.Contains(Player))
+	{
+		return;
+	}
+
+	// Never trust a client with more than full loudness.
+	Loudness.Add(Player, FMath::Clamp(InLoudness, 0.f, 1.f));
+}
+
+/**
+ * @param Player The player
+ * @return The player's last reported loudness, from 0 to 1
+ */
+float ARollercoasterMinigame::GetReportedLoudness(const AChaosCarnivalPlayerState* Player) const
+{
+	for (const TPair<TObjectPtr<AChaosCarnivalPlayerState>, float>& Entry : Loudness)
+	{
+		if (Entry.Key == Player)
+		{
+			return Entry.Value;
+		}
+	}
+
+	return 0.f;
+}
+
+void ARollercoasterMinigame::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Only screams during the ride count. The server adds them up on its own clock,
+	// so sending reports more often doesn't give a player more points.
+	if (!HasAuthority() || !IsRunning() || !Cart || !Cart->IsRiding())
+	{
+		return;
+	}
+
+	for (const TPair<TObjectPtr<AChaosCarnivalPlayerState>, float>& Entry : Loudness)
+	{
+		if (Entry.Value > 0.f)
+		{
+			AddScore(Entry.Key, Entry.Value * PointsPerSecond * DeltaSeconds);
+		}
+	}
+}
+
+/**
+ * Called when the cart reaches the end of the track.
+ */
+void ARollercoasterMinigame::HandleRideFinished(ARollercoasterCart* FinishedCart)
+{
+	FinishMinigame();
+}
+
+/**
+ * Attaches every player's pawn to a seat in the cart and stops them walking.
+ */
+void ARollercoasterMinigame::SeatPlayers()
+{
+	SeatedPawns.Reset();
+
+	const TArray<AChaosCarnivalPlayerState*> Players = GetPlayers();
+	for (int32 Index = 0; Index < Players.Num(); Index++)
+	{
+		APawn* Pawn = Players[Index] ? Players[Index]->GetPawn() : nullptr;
+		if (!Pawn)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no pawn to seat."), *PlayerName(Players[Index]));
+			continue;
+		}
+
+		if (Index >= Cart->GetNumSeats())
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: the cart has %d seats, so %s shares the last one."), Cart->GetNumSeats(), *PlayerName(Players[Index]));
+		}
+
+		if (ACharacter* Character = Cast<ACharacter>(Pawn))
+		{
+			if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+			{
+				Movement->StopMovementImmediately();
+				Movement->DisableMovement();
+			}
+		}
+
+		// Riders don't bump into each other or the cart.
+		Pawn->SetActorEnableCollision(false);
+
+		// Pawns are placed by their centre, so lift them by half their height to put their feet on the seat.
+		FTransform Seat = Cart->GetSeatTransform(FMath::Min(Index, Cart->GetNumSeats() - 1));
+		Seat.AddToTranslation(Seat.GetRotation().GetUpVector() * Pawn->GetSimpleCollisionHalfHeight());
+
+		Pawn->AttachToActor(Cart, FAttachmentTransformRules::KeepRelativeTransform);
+		Pawn->SetActorRelativeTransform(Seat);
+
+		SeatedPawns.Add(Pawn);
+	}
+}
+
+/**
+ * Detaches the pawns from the cart and lets them walk again.
+ */
+void ARollercoasterMinigame::UnseatPlayers()
+{
+	for (APawn* Pawn : SeatedPawns)
+	{
+		if (!IsValid(Pawn))
+		{
+			continue;
+		}
+
+		Pawn->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		Pawn->SetActorEnableCollision(true);
+
+		if (ACharacter* Character = Cast<ACharacter>(Pawn))
+		{
+			if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+			{
+				Movement->SetMovementMode(MOVE_Walking);
+			}
+		}
+	}
+
+	SeatedPawns.Reset();
+}
+
+/**
+ * Gives every player a component on their PlayerController. It listens to their mic on their own machine
+ * and shows them the loudness bars.
+ */
+void ARollercoasterMinigame::AddPlayerComponents()
+{
+	RemovePlayerComponents();
+
+	for (AChaosCarnivalPlayerState* Player : GetPlayers())
+	{
+		APlayerController* Controller = Player ? Player->GetPlayerController() : nullptr;
+		if (!Controller)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Scream Coaster: %s has no controller, so their mic can't be heard."), *PlayerName(Player));
+			continue;
+		}
+
+		URollercoasterPlayerComponent* Component = NewObject<URollercoasterPlayerComponent>(Controller);
+		Component->Init(this, Player);
+		Component->RegisterComponent();
+		PlayerComponents.Add(Component);
+	}
+}
+
+/**
+ * Removes the players' components, which also turns off their mics and removes their bars.
+ */
+void ARollercoasterMinigame::RemovePlayerComponents()
+{
+	for (URollercoasterPlayerComponent* Component : PlayerComponents)
+	{
+		if (IsValid(Component))
+		{
+			Component->DestroyComponent();
+		}
+	}
+
+	PlayerComponents.Reset();
+}
+
+/**
+ * Sends every player the current loudness and scores.
+ */
+void ARollercoasterMinigame::RefreshViews()
+{
+	for (URollercoasterPlayerComponent* Component : PlayerComponents)
+	{
+		if (IsValid(Component))
+		{
+			Component->UpdateView();
+		}
+	}
+}
+
+/**
+ * Stops the timers and lets go of the cart and the players.
+ */
+void ARollercoasterMinigame::Cleanup()
+{
+	FTimerManager& Timers = GetWorldTimerManager();
+	Timers.ClearTimer(ViewTimer);
+	Timers.ClearTimer(SafetyTimer);
+
+	if (Cart)
+	{
+		Cart->OnRideFinished.RemoveAll(this);
+	}
+
+	UnseatPlayers();
+	RemovePlayerComponents();
+}
+
+#undef LOCTEXT_NAMESPACE
