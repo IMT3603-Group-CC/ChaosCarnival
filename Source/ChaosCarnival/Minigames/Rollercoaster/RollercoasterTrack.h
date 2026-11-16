@@ -64,9 +64,9 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails")
 	FLinearColor RailColor = FLinearColor(0.8f, 0.05f, 0.05f);
 
-	/** Distance between the two rails, centre to centre. */
+	/** Distance between the two rails, centre to centre. Matches the wheels of SM_CoasterCart. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails", meta = (ClampMin = "0", Units = "cm"))
-	float RailGauge = 110.f;
+	float RailGauge = 145.f;
 
 	/** Thickness of each rail. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails", meta = (ClampMin = "0.1", Units = "cm"))
@@ -96,7 +96,7 @@ protected:
 
 	/** Size of each tie: X along the track, Y across it (should be wider than RailGauge), Z thickness. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Ties")
-	FVector TieSize = FVector(14.f, 140.f, 8.f);
+	FVector TieSize = FVector(14.f, 175.f, 8.f);
 
 	// Pillars
 

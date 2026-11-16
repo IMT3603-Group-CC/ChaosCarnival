@@ -140,9 +140,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Speed", meta = (ClampMin = "0", Units = "CentimetersPerSecondSquared"))
 	float Friction = 40.f;
 
-	/** How far above the track the cart rides, in cm. */
+	/**
+	 * How far above the middle of the rails the bottom of the cart is, in cm.
+	 * The default is the track's rail radius, so the wheels of SM_CoasterCart sit on top of the rails.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster", meta = (Units = "cm"))
-	float HeightAboveTrack = 30.f;
+	float HeightAboveTrack = 6.f;
 
 	/** Where the riders sit, relative to the cart. Drag them in the viewport. One per player. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster", meta = (MakeEditWidget))

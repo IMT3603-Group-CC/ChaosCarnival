@@ -23,6 +23,9 @@ namespace
 
 	// How long the camera takes to switch to the cart when the ride starts.
 	constexpr float ViewBlendTime = 0.5f;
+
+	// Where the cart model is imported. Until it exists, the cart is a flattened cube.
+	const TCHAR* CartModelPath = TEXT("/Game/Minigames/Rollercoaster/Cart/SM_CoasterCart.SM_CoasterCart");
 }
 
 ARollercoasterCart::ARollercoasterCart()
@@ -37,16 +40,25 @@ ARollercoasterCart::ARollercoasterCart()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
-	// Placeholder body: a flattened cube. Swap the mesh in the Blueprint or level.
+	// The cart model, if it has been imported; otherwise a flattened cube as a placeholder.
+	// The model's origin is at the bottom of its wheels, so it needs no offset.
 	CartMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CartMesh"));
 	CartMesh->SetupAttachment(Root);
 	CartMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	CartMesh->SetRelativeLocation(FVector(0.f, 0.f, 25.f));
-	CartMesh->SetRelativeScale3D(FVector(2.6f, 1.6f, 0.5f));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (CubeMesh.Succeeded())
+	static UStaticMesh* const CartModel = LoadObject<UStaticMesh>(nullptr, CartModelPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (CartModel)
 	{
-		CartMesh->SetStaticMesh(CubeMesh.Object);
+		CartMesh->SetStaticMesh(CartModel);
+	}
+	else
+	{
+		static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+		if (CubeMesh.Succeeded())
+		{
+			CartMesh->SetStaticMesh(CubeMesh.Object);
+			CartMesh->SetRelativeLocation(FVector(0.f, 0.f, 25.f));
+			CartMesh->SetRelativeScale3D(FVector(2.6f, 1.6f, 0.5f));
+		}
 	}
 
 	// Behind and above the cart. Lag smooths the camera through sharp turns.
@@ -62,12 +74,12 @@ ARollercoasterCart::ARollercoasterCart()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(CameraArm);
 
-	// Two rows of two.
+	// Two rows of two, on the seats of SM_CoasterCart, at the height of its floor.
 	Seats = {
-		FTransform(FVector(60.f, -40.f, 60.f)),
-		FTransform(FVector(60.f, 40.f, 60.f)),
-		FTransform(FVector(-60.f, -40.f, 60.f)),
-		FTransform(FVector(-60.f, 40.f, 60.f)),
+		FTransform(FVector(49.f, -30.f, 45.f)),
+		FTransform(FVector(49.f, 30.f, 45.f)),
+		FTransform(FVector(-55.f, -30.f, 45.f)),
+		FTransform(FVector(-55.f, 30.f, 45.f)),
 	};
 }
 
