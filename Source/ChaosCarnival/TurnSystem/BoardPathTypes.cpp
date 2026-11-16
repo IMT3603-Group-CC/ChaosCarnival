@@ -1,0 +1,100 @@
+#include "TurnSystem/BoardPathTypes.h"
+#include "GameFramework/Actor.h"
+
+#define LOCTEXT_NAMESPACE "BoardPath"
+
+float FBoardPathDirections::ComputeSideScore(const FVector& From, const FVector& To, const FVector& ViewRight)
+{
+	FVector Right2D = ViewRight.GetSafeNormal2D();
+	if (Right2D.IsNearlyZero())
+	{
+		// Only a camera rolled on its side has no horizontal right vector. Use the world's right instead.
+		Right2D = FVector::RightVector;
+	}
+
+	const FVector Direction2D = (To - From).GetSafeNormal2D();
+	return static_cast<float>(FVector::DotProduct(Direction2D, Right2D));
+}
+
+FText FBoardPathDirections::GetDirectionText(EBoardPathDirection Direction)
+{
+	switch (Direction)
+	{
+	case EBoardPathDirection::Left:
+		return LOCTEXT("Left", "Left");
+	case EBoardPathDirection::Right:
+		return LOCTEXT("Right", "Right");
+	default:
+		return LOCTEXT("Straight", "Straight");
+	}
+}
+
+TArray<FBoardPathOption> FBoardPathDirections::MakeOptionsFromLocations(
+	const FVector& From, const FVector& ViewRight, const TArray<FVector>& TileLocations)
+{
+	TArray<FBoardPathOption> Options;
+	Options.Reserve(TileLocations.Num());
+	for (int32 Index = 0; Index < TileLocations.Num(); ++Index)
+	{
+		FBoardPathOption& Option = Options.AddDefaulted_GetRef();
+		Option.ChoiceIndex = Index;
+		Option.SideScore = ComputeSideScore(From, TileLocations[Index], ViewRight);
+	}
+
+	// Left to right; paths that score the same keep the server's order.
+	Options.StableSort([](const FBoardPathOption& A, const FBoardPathOption& B)
+	{
+		return A.SideScore < B.SideScore;
+	});
+
+	// Label by place in that order, not by angle: the leftmost path is Left and the rightmost is Right,
+	// even if both lie on the same side of the player. A single path is Straight.
+	const int32 Count = Options.Num();
+	for (int32 Position = 0; Position < Count; ++Position)
+	{
+		FBoardPathOption& Option = Options[Position];
+		if (Count > 1 && Position == 0)
+		{
+			Option.Direction = EBoardPathDirection::Left;
+		}
+		else if (Count > 1 && Position == Count - 1)
+		{
+			Option.Direction = EBoardPathDirection::Right;
+		}
+		else
+		{
+			Option.Direction = EBoardPathDirection::Straight;
+		}
+
+		// With three paths the middle one is "Straight"; with four or more the middle ones are
+		// "Path 2", "Path 3", ... counting from the left.
+		const bool bNumberedMiddle = Option.Direction == EBoardPathDirection::Straight && Count >= 4;
+		Option.Label = bNumberedMiddle
+			? FText::Format(LOCTEXT("MiddlePath", "Path {0}"), FText::AsNumber(Position + 1))
+			: GetDirectionText(Option.Direction);
+	}
+
+	return Options;
+}
+
+TArray<FBoardPathOption> FBoardPathDirections::MakeOptions(
+	const FVector& From, const FVector& ViewRight, const TArray<AActor*>& Tiles)
+{
+	// A tile that did not resolve sits at From, so it scores 0 and is sorted as if it were straight ahead.
+	TArray<FVector> TileLocations;
+	TileLocations.Reserve(Tiles.Num());
+	for (const AActor* Tile : Tiles)
+	{
+		TileLocations.Add(IsValid(Tile) ? Tile->GetActorLocation() : From);
+	}
+
+	TArray<FBoardPathOption> Options = MakeOptionsFromLocations(From, ViewRight, TileLocations);
+	for (FBoardPathOption& Option : Options)
+	{
+		AActor* Tile = Tiles[Option.ChoiceIndex];
+		Option.Tile = IsValid(Tile) ? Tile : nullptr;
+	}
+	return Options;
+}
+
+#undef LOCTEXT_NAMESPACE

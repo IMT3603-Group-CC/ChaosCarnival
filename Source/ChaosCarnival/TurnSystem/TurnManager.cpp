@@ -1003,7 +1003,8 @@ void ATurnManager::TeleportToNextTile()
 		{
 			Labels.Add(Tile->GetName());
 		}
-		BoardPC->ClientOfferBoardPaths(Labels, Index, ++PathChoiceRequestId);
+		// The tiles are placed in the level, so clients can resolve them and work out left and right.
+		BoardPC->ClientOfferBoardPaths(Labels, Choices, Index, ++PathChoiceRequestId);
 		UE_LOG(LogTemp, Log, TEXT("Board player %d choosing between %d paths; %d steps remain."), Index + 1, Choices.Num(), PendingMovementSteps);
 		return;
 	}
