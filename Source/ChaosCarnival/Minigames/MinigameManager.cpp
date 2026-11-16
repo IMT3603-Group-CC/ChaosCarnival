@@ -12,11 +12,23 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
 AMinigameManager::AMinigameManager()
 {
 	PrimaryActorTick.bCanEverTick = false;
+
+	// Tells every player's machine which minigame level to load.
+	bReplicates = true;
+	bAlwaysRelevant = true;
+}
+
+void AMinigameManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AMinigameManager, LoadedLevel);
 }
 
 /**
@@ -70,14 +82,21 @@ bool AMinigameManager::StartRandomMinigame()
 
 	const TSoftObjectPtr<UWorld>& Level = Levels[FMath::RandRange(0, Levels.Num() - 1)];
 
-	// Load the minigame into the board world, far away from the board.
+	// Load the minigame into the board world, far away from the board. Every player's machine loads it under the
+	// same name, so the minigame's actors can be sent to them.
+	FLoadedMinigameLevel LevelToLoad;
+	LevelToLoad.Level = Level;
+	LevelToLoad.InstanceName = FString::Printf(TEXT("%s_Minigame%d"), *Level.GetAssetName(), ++LoadedLevelCount);
+	LevelToLoad.Location = MinigameLocation;
+
 	bool bLoading = false;
 	MinigameLevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
 		this,
 		Level,
 		MinigameLocation,
 		FRotator::ZeroRotator,
-		bLoading
+		bLoading,
+		LevelToLoad.InstanceName
 	);
 
 	if (!bLoading || !MinigameLevel)
@@ -94,6 +113,10 @@ bool AMinigameManager::StartRandomMinigame()
 	}
 
 	MinigameLevel->OnLevelShown.AddDynamic(this, &AMinigameManager::HandleMinigameLevelShown);
+
+	// The players' machines load the same level when this reaches them.
+	LoadedLevel = LevelToLoad;
+	ForceNetUpdate();
 
 	UE_LOG(
 		LogTemp,
@@ -439,4 +462,51 @@ void AMinigameManager::UnloadMinigameLevel()
 	MinigameLevel = nullptr;
 	CurrentMinigame = nullptr;
 	MinigamePawns.Reset();
+
+	// The players' machines unload their copy too.
+	if (HasAuthority())
+	{
+		LoadedLevel = FLoadedMinigameLevel();
+		ForceNetUpdate();
+	}
+}
+
+/**
+ * Loads or unloads the minigame level on a player's machine, to match the server.
+ * Under the server's name, so the minigame's actors and the players' minigame pawns can be sent to this machine.
+ */
+void AMinigameManager::OnRep_LoadedLevel()
+{
+	// The server loads and unloads its own copy.
+	if (HasAuthority())
+	{
+		return;
+	}
+
+	if (MinigameLevel)
+	{
+		MinigameLevel->SetIsRequestingUnloadAndRemoval(true);
+		MinigameLevel = nullptr;
+	}
+
+	if (LoadedLevel.Level.IsNull())
+	{
+		return;
+	}
+
+	bool bLoading = false;
+	MinigameLevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
+		this,
+		LoadedLevel.Level,
+		LoadedLevel.Location,
+		FRotator::ZeroRotator,
+		bLoading,
+		LoadedLevel.InstanceName
+	);
+
+	if (!bLoading || !MinigameLevel)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Could not load minigame %s on this machine."), *LoadedLevel.Level.ToString());
+		MinigameLevel = nullptr;
+	}
 }

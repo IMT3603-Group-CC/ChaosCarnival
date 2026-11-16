@@ -221,17 +221,17 @@ FText URockPaperScissorsWidget::GetStatusText(const FRockPaperScissorsView& View
  */
 void URockPaperScissorsWidget::SetButtonsVisible(bool bVisible)
 {
-	const ESlateVisibility Visibility = bVisible ? ESlateVisibility::Visible : ESlateVisibility::Hidden;
+	const ESlateVisibility ButtonVisibility = bVisible ? ESlateVisibility::Visible : ESlateVisibility::Hidden;
 
 	if (ChoiceButtons)
 	{
-		ChoiceButtons->SetVisibility(Visibility);
+		ChoiceButtons->SetVisibility(ButtonVisibility);
 		return;
 	}
 
-	RockButton->SetVisibility(Visibility);
-	PaperButton->SetVisibility(Visibility);
-	ScissorsButton->SetVisibility(Visibility);
+	RockButton->SetVisibility(ButtonVisibility);
+	PaperButton->SetVisibility(ButtonVisibility);
+	ScissorsButton->SetVisibility(ButtonVisibility);
 }
 
 #undef LOCTEXT_NAMESPACE

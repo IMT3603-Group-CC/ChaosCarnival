@@ -94,6 +94,15 @@ public:
 	UFUNCTION(BlueprintPure, Category="Slot Machine")
 	static int32 GetSymbolValue(ESlotSymbol Symbol) { return static_cast<int32>(Symbol); }
 
+	/** Turns the built-in on-screen choice prompt on or off, e.g. off when the player's own UI calls ChooseMove.
+	 *  Checked when the reels stop. */
+	UFUNCTION(BlueprintCallable, Category="Slot Machine")
+	void SetShowChoicePrompt(bool bShow) { bShowChoicePrompt = bShow; }
+
+	/** True if the built-in choice prompt opens after a spin. */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	bool GetShowChoicePrompt() const { return bShowChoicePrompt; }
+
 	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
 	FOnSpinStarted OnSpinStarted;
 

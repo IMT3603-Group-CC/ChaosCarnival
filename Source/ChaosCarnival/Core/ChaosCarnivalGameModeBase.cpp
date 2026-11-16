@@ -5,7 +5,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
-#include "GameFramework/GameStateBase.h"
+#include "Core/ChaosCarnivalGameState.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include "TurnSystem/TurnManager.h"
@@ -22,7 +22,7 @@ AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
 	PlayerStateClass = AChaosCarnivalPlayerState::StaticClass();
 
 	PlayerControllerClass = AChaosCarnivalPlayerController::StaticClass();
-	GameStateClass = AGameStateBase::StaticClass();
+	GameStateClass = AChaosCarnivalGameState::StaticClass();
 
 	static ConstructorHelpers::FClassFinder<APawn> PlayerBP(
 		TEXT("/Game/ChaosCarnavial/Blueprints/BP_CCplayer")
