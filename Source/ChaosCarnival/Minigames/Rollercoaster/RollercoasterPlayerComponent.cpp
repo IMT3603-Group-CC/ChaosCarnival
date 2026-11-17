@@ -3,6 +3,7 @@
 #include "Microphone/MicLoudnessComponent.h"
 #include "Minigames/Rollercoaster/RollercoasterMinigame.h"
 #include "Minigames/Rollercoaster/RollercoasterWidget.h"
+#include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/World.h"
@@ -105,7 +106,7 @@ void URollercoasterPlayerComponent::GetLifetimeReplicatedProps(TArray<FLifetimeP
 /**
  * Runs on the server: gives the loudness to the minigame, which checks it.
  */
-void URollercoasterPlayerComponent::ServerReportLoudness_Implementation(float Loudness)
+void URollercoasterPlayerComponent::ReceiveLoudness(float Loudness)
 {
 	if (ARollercoasterMinigame* CurrentMinigame = Minigame.Get())
 	{
@@ -125,7 +126,11 @@ void URollercoasterPlayerComponent::SendLoudness()
 		return;
 	}
 
-	ServerReportLoudness(GetLocalLoudness());
+	// Through the controller, which outlives this component. See ServerReportScreamLoudness.
+	if (AChaosCarnivalPlayerController* Controller = Cast<AChaosCarnivalPlayerController>(GetOwner()))
+	{
+		Controller->ServerReportScreamLoudness(GetLocalLoudness());
+	}
 }
 
 /**

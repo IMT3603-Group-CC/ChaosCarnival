@@ -121,6 +121,16 @@ public:
 	void ServerChooseSlotValue(int32 ReelIndex, int32 RequestId);
 
 	/**
+	 * @brief Scream Coaster: sends this player's mic loudness to the server, a few times per second.
+	 * Sent through the controller instead of the minigame's player component: the server removes that component
+	 * the moment the minigame ends, and a report still on its way to a removed component makes the server drop
+	 * the player. Unreliable: a lost report is replaced by the next one 0.1 s later.
+	 * @param Loudness How loud the player is, from 0 to 1.
+	 */
+	UFUNCTION(Server, Unreliable)
+	void ServerReportScreamLoudness(float Loudness);
+
+	/**
 	 * @brief Sends the player's slot value choice to the server, once.
 	 * Does nothing unless ReelIndex is one of the pending options, so a second click is ignored.
 	 * @param ReelIndex FSlotChoiceOption::ReelIndex of the chosen value.

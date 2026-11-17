@@ -82,6 +82,9 @@ public:
 	/** Server only: copies everyone's loudness and scores from the minigame, to be sent to the player's machine. */
 	void UpdateView();
 
+	/** Server only: gives the player's loudness to the minigame. Called by their controller's ServerReportScreamLoudness. */
+	void ReceiveLoudness(float Loudness);
+
 	/** Gets what the player sees. */
 	const FRollercoasterView& GetView() const { return View; }
 
@@ -98,10 +101,6 @@ protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
-	/** Sends the player's loudness. Unreliable: a lost report is replaced by the next one 0.1 s later. */
-	UFUNCTION(Server, Unreliable)
-	void ServerReportLoudness(float Loudness);
-
 	/** Sends the current loudness to the server, or stops listening once the minigame is over. */
 	void SendLoudness();
 

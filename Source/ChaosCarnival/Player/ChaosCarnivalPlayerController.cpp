@@ -1,5 +1,6 @@
 #include "ChaosCarnivalPlayerController.h"
 #include "TurnSystem/TurnManager.h"
+#include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UI/ChaosCarnivalHUD.h"
 #include "UI/Panels/PathDecision/PathDecisionPanelWidget.h"
@@ -259,6 +260,15 @@ void AChaosCarnivalPlayerController::ServerChooseSlotValue_Implementation(int32 
 	if (ATurnManager* Manager = FindTurnManager())
 	{
 		Manager->ChooseSlotValue(this, ReelIndex, RequestId);
+	}
+}
+
+void AChaosCarnivalPlayerController::ServerReportScreamLoudness_Implementation(float Loudness)
+{
+	// A report that was on its way when the minigame ended finds no component, and is dropped.
+	if (URollercoasterPlayerComponent* Coaster = FindComponentByClass<URollercoasterPlayerComponent>())
+	{
+		Coaster->ReceiveLoudness(Loudness);
 	}
 }
 
