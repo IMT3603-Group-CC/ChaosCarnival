@@ -39,6 +39,21 @@ struct FSlotReelStrip
 	TArray<ESlotSymbol> Symbols;
 };
 
+/** The result of the latest spin, sent from the server to every player's machine so their reels spin too. */
+USTRUCT()
+struct FSlotSpinState
+{
+	GENERATED_BODY()
+
+	/** Per reel: strip row that lands on the middle row. */
+	UPROPERTY()
+	TArray<int32> Slots;
+
+	/** Goes up by one every spin, so two spins with the same result still reach the players' machines. */
+	UPROPERTY()
+	uint8 SpinCount = 0;
+};
+
 /** Runtime state for one reel (not exposed to Blueprint). */
 enum class ESlotReelState : uint8 { Stopped, Spinning, Settling };
 
@@ -113,6 +128,7 @@ public:
 	FOnMoveChosen OnMoveChosen;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -173,6 +189,13 @@ private:
 
 	TArray<FSlotReelRuntime> ReelRuntime;
 
+	/** Set by the server in Spin. The players' machines spin their reels to the same result when it arrives. */
+	UPROPERTY(ReplicatedUsing=OnRep_SpinState)
+	FSlotSpinState SpinState;
+
+	UFUNCTION()
+	void OnRep_SpinState();
+
 	bool bIsSpinning = false;
 	bool bAwaitingChoice = false;
 	float Elapsed = 0.f;
@@ -184,6 +207,7 @@ private:
 	bool bPrevShowMouseCursor = false;
 
 	const FSlotReelStrip* GetStrip(int32 ReelIndex) const;
+	void StartReelAnimation();
 	void ApplyReelScroll(int32 Index);
 	void FinishSpin();
 	void ShowChoicePrompt();

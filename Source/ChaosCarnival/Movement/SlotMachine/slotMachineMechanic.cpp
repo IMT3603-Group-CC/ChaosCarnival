@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Input/SButton.h"
@@ -119,6 +120,9 @@ USlotMachineMechanic::USlotMachineMechanic()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false; // only ticks while spinning
 
+	// The server rolls; the result is sent to every player's machine so their reels spin too.
+	SetIsReplicatedByDefault(true);
+
 	ReelMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Casino_Free/Materials/M_SlotReel.M_SlotReel")));
 
 	// The four fruit columns of T_Slots, top to bottom. Icons without a value (cherry, orange, crown,
@@ -133,9 +137,27 @@ USlotMachineMechanic::USlotMachineMechanic()
 	};
 }
 
+void USlotMachineMechanic::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(USlotMachineMechanic, SpinState);
+}
+
 void USlotMachineMechanic::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// The slot machine is a StaticMeshActor placed in the map, which doesn't replicate by default. The spin result can
+	// only reach the players' machines if the actor replicates. Always relevant, so players far from it (e.g. in a
+	// minigame) still get the spin.
+	AActor* Owner = GetOwner();
+	if (Owner && Owner->HasAuthority())
+	{
+		Owner->bAlwaysRelevant = true;
+		Owner->SetReplicates(true);
+		SetIsReplicated(true);
+	}
 
 	if (Reels.Num() == 0 && GetOwner())
 	{
@@ -232,6 +254,12 @@ bool USlotMachineMechanic::Spin()
 		return false;
 	}
 
+	// Only the server rolls. The players' machines spin when the result reaches them (OnRep_SpinState).
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		return false;
+	}
+
 	// A component without reels has nothing to show, so it must not roll or open a prompt.
 	if (Reels.Num() == 0)
 	{
@@ -268,6 +296,20 @@ bool USlotMachineMechanic::Spin()
 	RolledSlots = MoveTemp(NewSlots);
 	RolledSymbols = MoveTemp(NewSymbols);
 
+	// Send the result to the players' machines.
+	SpinState.Slots = RolledSlots;
+	++SpinState.SpinCount;
+	GetOwner()->ForceNetUpdate();
+
+	StartReelAnimation();
+	return true;
+}
+
+/**
+ * Starts the reels spinning towards RolledSlots. Runs on the server and on every player's machine.
+ */
+void USlotMachineMechanic::StartReelAnimation()
+{
 	OnSpinStarted.Broadcast();
 
 	bIsSpinning = true;
@@ -278,8 +320,40 @@ bool USlotMachineMechanic::Spin()
 		R.State = ESlotReelState::Spinning;
 	}
 	SetComponentTickEnabled(true);
+}
 
-	return true;
+/**
+ * Called on a player's machine when the server spun. Spins this machine's reels to the same symbols.
+ */
+void USlotMachineMechanic::OnRep_SpinState()
+{
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
+	// Initial state, or a machine that found a different number of reels than the server.
+	if (SpinState.Slots.Num() == 0 || SpinState.Slots.Num() != ReelRuntime.Num())
+	{
+		if (SpinState.Slots.Num() != 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: server spun %d reels but this machine has %d, reels will not spin."),
+				*GetNameSafe(GetOwner()), SpinState.Slots.Num(), ReelRuntime.Num());
+		}
+		return;
+	}
+
+	RolledSlots.Reset();
+	RolledSymbols.Reset();
+	for (int32 i = 0; i < SpinState.Slots.Num(); ++i)
+	{
+		const int32 Row = SpinState.Slots[i];
+		const FSlotReelStrip* Strip = GetStrip(i);
+		RolledSlots.Add(Row);
+		RolledSymbols.Add(Strip && Strip->Symbols.IsValidIndex(Row) ? Strip->Symbols[Row] : ESlotSymbol::None);
+	}
+
+	StartReelAnimation();
 }
 
 bool USlotMachineMechanic::ChooseMove(int32 ReelIndex)
@@ -398,8 +472,15 @@ void USlotMachineMechanic::ApplyReelScroll(int32 Index)
 void USlotMachineMechanic::FinishSpin()
 {
 	bIsSpinning = false;
-	bAwaitingChoice = true;
 	SetComponentTickEnabled(false);
+
+	// On a player's machine the reels are only for show. The server offers the choice.
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
+	bAwaitingChoice = true;
 
 	const TArray<int32> Values = GetRolledValues();
 	const FString ValuesText = FString::JoinBy(Values, TEXT(", "), [](int32 V) { return FString::FromInt(V); });
