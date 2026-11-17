@@ -7,9 +7,13 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
+	// The board map's carnival materials (from the haunted carousel), so the ride matches its night carnival look.
+	const TCHAR* CarnivalMaterials = TEXT("/Game/ChaosCarnavial/SM_HauntedCarousel/Materials/");
+
 	// Engine basic shapes, used when no custom mesh is set. Both are 100 cm and centred.
 	// The cylinder's length runs along Z.
 	const TCHAR* CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
@@ -23,6 +27,13 @@ namespace
 
 	// No pillars where the track leans more than this, e.g. upside down in a loop.
 	constexpr float MinUpForPillar = 0.3f;
+
+	UMaterialInterface* FindCarnivalMaterial(const TCHAR* Name)
+	{
+		const FString Path = FString::Printf(TEXT("%s%s.%s"), CarnivalMaterials, Name, Name);
+		ConstructorHelpers::FObjectFinder<UMaterialInterface> Finder(*Path);
+		return Finder.Succeeded() ? Finder.Object : nullptr;
+	}
 }
 
 ARollercoasterTrack::ARollercoasterTrack()
@@ -39,6 +50,12 @@ ARollercoasterTrack::ARollercoasterTrack()
 	Spline->AddSplinePoint(FVector(3000.f, 0.f, 0.f), ESplineCoordinateSpace::Local, false);
 	Spline->AddSplinePoint(FVector(4500.f, 0.f, 200.f), ESplineCoordinateSpace::Local, false);
 	Spline->UpdateSpline();
+
+	// Gold rails like the carousel's trim, iron ties, and purple pillars to sit in the purple night.
+	// If a material is missing, the matching colour is used instead.
+	RailMaterial = FindCarnivalMaterial(TEXT("Tarnished_Gold"));
+	TieMaterial = FindCarnivalMaterial(TEXT("Blackened_Iron"));
+	PillarMaterial = FindCarnivalMaterial(TEXT("Midnight_Purple"));
 }
 
 /**
