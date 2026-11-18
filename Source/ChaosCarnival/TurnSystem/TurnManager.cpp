@@ -1,4 +1,5 @@
 #include "TurnManager.h"
+#include "Movement/BoardPawnMovementComponent.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/Health/HealthComponent.h"
@@ -1043,7 +1044,8 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 		);
 
 		Pawn->SetReplicates(true);
-		Pawn->SetReplicateMovement(true);
+		// The board component replicates a timed route instead of CharacterMovement snapshots.
+		Pawn->SetReplicateMovement(false);
 		if (UCharacterMovementComponent* Movement = Pawn->FindComponentByClass<UCharacterMovementComponent>())
 		{
 			// Board positions are controlled by the server, including height above each tile.
@@ -1059,6 +1061,13 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 			UE_LOG(LogTemp, Error, TEXT("TurnManager: could not place %s on StartTile."), *Pawn->GetName());
 			return;
 		}
+		UBoardPawnMovementComponent* BoardMovement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+		if (!BoardMovement)
+		{
+			BoardMovement = NewObject<UBoardPawnMovementComponent>(Pawn);
+			BoardMovement->RegisterComponent();
+		}
+		BoardMovement->StopTravel(false);
 	}
 
 	RegisteredPlayers.Add(NewPlayer);
@@ -1156,13 +1165,14 @@ bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
 	}
 
 	PendingMovementSteps = Steps;
-	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::TeleportToNextTile,
-		FMath::Max(0.05f, TileStepInterval), true);
+	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::StartNextTile,
+		FMath::Max(0.05f, TileStepInterval), false);
 	return true;
 }
 
-void ATurnManager::TeleportToNextTile()
+void ATurnManager::StartNextTile()
 {
+	if (IsValid(MovementDestination)) return;
 	if (GetNetMode() == NM_Client || CurrentPhase != ETurnPhase::Moving || PendingMovementSteps <= 0)
 	{
 		GetWorldTimerManager().ClearTimer(BoardMovementTimer);
@@ -1218,28 +1228,45 @@ void ATurnManager::TeleportToNextTile()
 		PawnHeightOffset
 	);
 
-	const bool bMoved = Pawn->SetActorLocation(
-		Destination->GetActorLocation() + Offset,
-		false,
-		nullptr,
-		ETeleportType::TeleportPhysics
-	);
-
-	if (!bMoved)
+	UBoardPawnMovementComponent* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+	if (!Movement)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Could not move player %d onto %s."), Index + 1, *Destination->GetName());
 		FinishBoardMovement();
 		return;
 	}
+	MovingPawn = Pawn;
+	MovementDestination = Destination;
+	Movement->StartTravel(Destination->GetActorLocation() + Offset, TileStepInterval);
+	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::CompleteTileStep,
+		FMath::Max(0.05f, TileStepInterval), false);
+}
 
-	PS->CurrentTile = Destination;
-	Pawn->ForceNetUpdate();
+void ATurnManager::CompleteTileStep()
+{
+	if (GetNetMode() == NM_Client) return;
+	AChaosCarnivalPlayerState* PS = GetBoardPlayerState(ActivePlayerIndex);
+	if (!IsValid(MovingPawn) || !IsValid(MovementDestination) || !IsValid(PS))
+	{
+		FinishBoardMovement();
+		return;
+	}
+	if (UBoardPawnMovementComponent* Movement = MovingPawn->FindComponentByClass<UBoardPawnMovementComponent>())
+	{
+		Movement->StopTravel(true);
+	}
+	PS->CurrentTile = MovementDestination;
+	MovementDestination = nullptr;
+	MovingPawn = nullptr;
 	PS->ForceNetUpdate();
 	--PendingMovementSteps;
-	UE_LOG(LogTemp, Log, TEXT("Board player %d reached %s; %d steps remaining."), Index + 1, *Destination->GetName(), PendingMovementSteps);
 	if (PendingMovementSteps == 0)
 	{
 		FinishBoardMovement();
+	}
+	else
+	{
+		GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::StartNextTile,
+			0.05f, false);
 	}
 }
 
@@ -1252,6 +1279,15 @@ void ATurnManager::FinishBoardMovement()
 void ATurnManager::CancelBoardMovement()
 {
 	GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+	if (IsValid(MovingPawn))
+	{
+		if (UBoardPawnMovementComponent* Movement = MovingPawn->FindComponentByClass<UBoardPawnMovementComponent>())
+		{
+			Movement->StopTravel(false);
+		}
+	}
+	MovingPawn = nullptr;
+	MovementDestination = nullptr;
 	if (!PendingPathChoices.IsEmpty() && RegisteredPlayers.IsValidIndex(ActivePlayerIndex))
 	{
 		if (AChaosCarnivalPlayerController* BoardPC = Cast<AChaosCarnivalPlayerController>(RegisteredPlayers[ActivePlayerIndex]))
@@ -1280,7 +1316,7 @@ bool ATurnManager::ChooseBoardPath(APlayerController* RequestingPlayer, int32 Ch
 	{
 		BoardPC->ClientClearBoardPaths();
 	}
-	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::TeleportToNextTile,
-		FMath::Max(0.05f, TileStepInterval), true);
+	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::StartNextTile,
+		FMath::Max(0.05f, TileStepInterval), false);
 	return true;
 }

@@ -113,6 +113,7 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		AActor* StartTile = World->SpawnActor<AActor>(AActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Spawn);
 
 		ATurnManager* Manager = World->SpawnActor<ATurnManager>();
+		Manager->PlayerCount = 4;
 		Manager->StartTile = StartTile;
 		Manager->SlotMachineActor = SlotActor;
 		Manager->DispatchBeginPlay();

@@ -96,6 +96,11 @@ bool FMinigameTileTest::RunTest(const FString& Parameters)
 	ATurnManager* Manager = World->SpawnActor<ATurnManager>();
 	AMinigameManager* Minigames = World->SpawnActor<AMinigameManager>();
 	Tiles[1]->Tags.Add(Manager->MinigameTileTag);
+	auto AdvanceTile = [&]()
+	{
+		Manager->StartNextTile();
+		if (Manager->MovementDestination) Manager->CompleteTileStep();
+	};
 	Manager->StartTile = Tiles[0];
 	Manager->MinigameManager = Minigames;
 	Manager->PlayerCount = 3;
@@ -117,7 +122,7 @@ bool FMinigameTileTest::RunTest(const FString& Parameters)
 	Manager->SkipItem(0);
 	Manager->ActivateSlot(0);
 	Manager->OnSlotResult(1);
-	Manager->TeleportToNextTile();
+	AdvanceTile();
 	TestEqual(TEXT("Player 1 is on the minigame tile"),
 		Players[0]->GetPlayerState<AChaosCarnivalPlayerState>()->CurrentTile.Get(), Tiles[1]);
 	TestEqual(TEXT("A minigame that can't start leaves the turn in ResolvingTile"),
@@ -129,8 +134,8 @@ bool FMinigameTileTest::RunTest(const FString& Parameters)
 	Manager->SkipItem(1);
 	Manager->ActivateSlot(1);
 	Manager->OnSlotResult(2);
-	Manager->TeleportToNextTile();
-	Manager->TeleportToNextTile();
+	AdvanceTile();
+	AdvanceTile();
 	TestEqual(TEXT("An ordinary tile resolves as before"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
 	Manager->OnTileResolved();
 
@@ -138,9 +143,9 @@ bool FMinigameTileTest::RunTest(const FString& Parameters)
 	Manager->SkipItem(2);
 	Manager->ActivateSlot(2);
 	Manager->OnSlotResult(3);
-	Manager->TeleportToNextTile();
-	Manager->TeleportToNextTile();
-	Manager->TeleportToNextTile();
+	AdvanceTile();
+	AdvanceTile();
+	AdvanceTile();
 	TestEqual(TEXT("Player 3 ends on the last tile"),
 		Players[2]->GetPlayerState<AChaosCarnivalPlayerState>()->CurrentTile.Get(), Tiles[3]);
 

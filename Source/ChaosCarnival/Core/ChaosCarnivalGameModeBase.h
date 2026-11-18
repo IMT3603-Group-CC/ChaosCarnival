@@ -55,12 +55,17 @@ public:
 		APlayerController* NewPlayer
 	) override;
 
+	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer,
+		const FTransform& SpawnTransform) override;
+
 protected:
 	/** @brief Text before the player number in default names, e.g. "Player" gives "Player 1". */
 	UPROPERTY(EditDefaultsOnly, Category="Players")
 	FString PlayerNamePrefix = TEXT("Player");
 
 private:
+	bool HasRoomForBoardPawn(AController* Player) const;
+
 	/** @brief Player count from the launch options, or INDEX_NONE to keep the TurnManager's own value. */
 	int32 RequestedPlayerCount = INDEX_NONE;
 
