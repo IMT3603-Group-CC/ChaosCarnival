@@ -58,8 +58,9 @@ ARollercoasterScenery::ARollercoasterScenery()
 
 	GroundMesh = FindForestMesh(TEXT("LandMass"), TEXT("SM_LM100RND"));
 
+	// The board map's ocean, tinted purple for its night look.
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
-		TEXT("/Game/FAB/Materials/RPGTinyFantasyForest/BaseMAT/M_WaterBase.M_WaterBase"));
+		TEXT("/Game/FAB/Materials/RPGTinyFantasyForest/MI_Ocean.MI_Ocean"));
 	WaterMaterial = Water.Succeeded() ? Water.Object : nullptr;
 
 	// Trees and rocks keep well clear of the track; grass and flowers can grow right up to it.

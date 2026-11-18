@@ -18,8 +18,9 @@ class UStaticMesh;
  * (Alt-drag a point to add one). Rotate a point around the track direction to bank the track there.
  *
  * The track is built along the spline automatically: two rails, cross ties under them, and support pillars
- * down to the ground. Out of the box it uses the engine's basic shapes in plain colours; set your own meshes
- * and materials under Look to restyle it. The spline itself runs along the middle, between the rails.
+ * down to the ground. Out of the box it uses the engine's basic shapes with the board map's carnival materials
+ * (gold rails, iron ties, purple pillars); set your own meshes and materials under Look to restyle it.
+ * The spline itself runs along the middle, between the rails.
  *
  * The track only shows where the cart goes. It does not move anything itself; see ARollercoasterCart.
  */
@@ -62,7 +63,7 @@ protected:
 
 	/** The rails' colour when no material is set. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails")
-	FLinearColor RailColor = FLinearColor(0.8f, 0.05f, 0.05f);
+	FLinearColor RailColor = FLinearColor(0.56f, 0.27f, 0.045f);
 
 	/** Distance between the two rails, centre to centre. Matches the wheels of SM_CoasterCart. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails", meta = (ClampMin = "0", Units = "cm"))
@@ -88,7 +89,7 @@ protected:
 
 	/** The ties' colour when no material is set. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Ties")
-	FLinearColor TieColor = FLinearColor(0.12f, 0.12f, 0.14f);
+	FLinearColor TieColor = FLinearColor(0.025f, 0.035f, 0.045f);
 
 	/** Distance between ties along the track. 0 turns ties off. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Ties", meta = (ClampMin = "0", Units = "cm"))
@@ -110,7 +111,7 @@ protected:
 
 	/** The pillars' colour when no material is set. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Pillars")
-	FLinearColor PillarColor = FLinearColor(0.85f, 0.85f, 0.8f);
+	FLinearColor PillarColor = FLinearColor(0.075f, 0.012f, 0.12f);
 
 	/** Distance between pillars along the track. 0 turns pillars off. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Pillars", meta = (ClampMin = "0", Units = "cm"))
