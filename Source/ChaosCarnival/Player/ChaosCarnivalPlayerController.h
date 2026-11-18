@@ -32,6 +32,17 @@ class CHAOSCARNIVAL_API AChaosCarnivalPlayerController : public APlayerControlle
 	GENERATED_BODY()
 
 public:
+	AChaosCarnivalPlayerController();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shop")
+	TObjectPtr<class UShopTransactionComponent> Shop;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
+	TObjectPtr<class UInventoryComponent> Inventory;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
+	TObjectPtr<class UItemUseComponent> ItemUse;
+
 	/**
 	 * @brief Server to the active player's machine: they reached a fork and must choose a path.
 	 * Works out Left / Straight / Right from the local camera and fires OnBoardPathsOffered.

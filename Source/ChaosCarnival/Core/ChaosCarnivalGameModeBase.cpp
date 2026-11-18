@@ -7,6 +7,8 @@
 #include "GameFramework/PlayerState.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "UObject/ConstructorHelpers.h"
+#include "EngineUtils.h"
+#include "Movement/BoardPawnMovementComponent.h"
 
 #include "TurnSystem/TurnManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -101,6 +103,11 @@ void AChaosCarnivalGameModeBase::PostLogin(APlayerController* NewPlayer)
 void AChaosCarnivalGameModeBase::HandleStartingNewPlayer_Implementation(
 	APlayerController* NewPlayer)
 {
+	if (!HasRoomForBoardPawn(NewPlayer))
+	{
+		NewPlayer->StartSpectatingOnly();
+		return;
+	}
 	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
 
 	ATurnManager* Manager = Cast<ATurnManager>(
@@ -114,4 +121,40 @@ void AChaosCarnivalGameModeBase::HandleStartingNewPlayer_Implementation(
 	{
 		Manager->RegisterPlayer(NewPlayer);
 	}
+}
+
+bool AChaosCarnivalGameModeBase::HasRoomForBoardPawn(AController* Player) const
+{
+	const ATurnManager* Manager = Cast<ATurnManager>(
+		UGameplayStatics::GetActorOfClass(this, ATurnManager::StaticClass()));
+	if (!Manager) return true;
+	const int32 Limit = RequestedPlayerCount == INDEX_NONE
+		? Manager->GetPlayerCount() : FMath::Clamp(RequestedPlayerCount, 1, 4);
+	int32 Occupied = 0;
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		if (IsValid(*It) && DefaultPawnClass && It->IsA(DefaultPawnClass) && It->GetController() != Player)
+		{
+			++Occupied;
+		}
+	}
+	return Occupied < Limit;
+}
+
+APawn* AChaosCarnivalGameModeBase::SpawnDefaultPawnAtTransform_Implementation(
+	AController* NewPlayer, const FTransform& SpawnTransform)
+{
+	if (!HasRoomForBoardPawn(NewPlayer)) return nullptr;
+	APawn* Pawn = Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, SpawnTransform);
+	if (Pawn && UGameplayStatics::GetActorOfClass(this, ATurnManager::StaticClass()))
+	{
+		UBoardPawnMovementComponent* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+		if (!Movement)
+		{
+			Movement = NewObject<UBoardPawnMovementComponent>(Pawn);
+			Movement->RegisterComponent();
+		}
+		Movement->StopTravel(false);
+	}
+	return Pawn;
 }

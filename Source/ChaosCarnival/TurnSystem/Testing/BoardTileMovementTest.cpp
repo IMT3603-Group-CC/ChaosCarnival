@@ -10,6 +10,10 @@
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "UObject/Script.h"
 #include "TurnSystem/Testing/TurnSystemKeyTester.h"
+#include "Movement/BoardPawnMovementComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Components/SkeletalMeshComponent.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardTileMovementTest,
 	"ChaosCarnival.Board.TileStepsAndBranchChoice",
@@ -20,6 +24,9 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 	UClass* TileClass = LoadClass<AActor>(nullptr,
 		TEXT("/Game/ChaosCarnavial/Blueprints/BP_Tile.BP_Tile_C"));
 	if (!TestNotNull(TEXT("Existing BP_Tile class"), TileClass)) return false;
+	UClass* PlayerClass = LoadClass<ACharacter>(nullptr,
+		TEXT("/Game/ChaosCarnavial/Blueprints/BP_CCplayer.BP_CCplayer_C"));
+	if (!TestNotNull(TEXT("Existing board player Blueprint"), PlayerClass)) return false;
 	FArrayProperty* LinksProperty = FindFProperty<FArrayProperty>(TileClass, TEXT("AdjacentSpaces"));
 	FObjectPropertyBase* LinkProperty = LinksProperty ? CastField<FObjectPropertyBase>(LinksProperty->Inner) : nullptr;
 	if (!TestNotNull(TEXT("BP_Tile actor link array"), LinkProperty)) return false;
@@ -49,6 +56,12 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 	SetLinks(Tiles[4], {});
 
 	ATurnManager* Manager = World->SpawnActor<ATurnManager>();
+	Manager->PlayerCount = 4;
+	auto AdvanceTile = [&]()
+	{
+		Manager->StartNextTile();
+		if (Manager->MovementDestination) Manager->CompleteTileStep();
+	};
 	Manager->StartTile = Tiles[0];
 	Manager->DispatchBeginPlay();
 	TArray<AChaosCarnivalPlayerController*> Players;
@@ -56,21 +69,50 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 	{
 		auto* PC = World->SpawnActor<AChaosCarnivalPlayerController>();
 		PC->PlayerState = World->SpawnActor<AChaosCarnivalPlayerState>();
-		PC->Possess(World->SpawnActor<ACharacter>(ACharacter::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Spawn));
+		PC->Possess(World->SpawnActor<ACharacter>(PlayerClass, FVector::ZeroVector, FRotator::ZeroRotator, Spawn));
 		Manager->RegisterPlayer(PC);
 		Players.Add(PC);
 	}
 	AChaosCarnivalPlayerState* State = Players[0]->GetPlayerState<AChaosCarnivalPlayerState>();
+	APawn* Pawn = Players[0]->GetPawn();
+	UBoardPawnMovementComponent* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+	USkeletalMeshComponent* Mesh = Pawn->FindComponentByClass<USkeletalMeshComponent>();
+	if (!TestNotNull(TEXT("Board animation component is installed"), Movement) ||
+		!TestNotNull(TEXT("Idle creates an animation instance"), Mesh->GetSingleNodeInstance()))
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+	TestEqual(TEXT("Waiting player plays idle"), Mesh->GetSingleNodeInstance()->GetCurrentAsset(),
+		static_cast<UAnimationAsset*>(Movement->IdleAnimation));
+	TestTrue(TEXT("Idle loops"), Mesh->GetSingleNodeInstance()->IsLooping());
 	TestEqual(TEXT("Four players start the turn"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
 	Manager->SkipItem(0);
 	Manager->ActivateSlot(0);
 	Manager->OnSlotResult(3);
-	Manager->TeleportToNextTile();
-	TestEqual(TEXT("First teleport follows one link"), State->CurrentTile.Get(), Tiles[1]);
-	TestEqual(TEXT("First teleport consumes exactly one step"), Manager->PendingMovementSteps, 2);
-	Manager->TeleportToNextTile();
+	const FVector Start = Pawn->GetActorLocation();
+	Manager->StartNextTile();
+	TestTrue(TEXT("Travel starts the movement state"), Movement->IsMoving());
+	TestEqual(TEXT("Travelling player plays run"), Mesh->GetSingleNodeInstance()->GetCurrentAsset(),
+		static_cast<UAnimationAsset*>(Movement->MovingAnimation));
+	TestTrue(TEXT("Run loops"), Mesh->GetSingleNodeInstance()->IsLooping());
+	TestEqual(TEXT("Starting travel does not teleport"), Pawn->GetActorLocation(), Start);
+	TestEqual(TEXT("Departure does not consume a step"), Manager->PendingMovementSteps, 3);
+	World->TimeSeconds += Manager->TileStepInterval * 0.5;
+	Movement->TickComponent(Manager->TileStepInterval * 0.5f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("Halfway through travel the pawn is between tiles"),
+		Pawn->GetActorLocation().Equals(Start + FVector(150.f, 0, 0), 0.1f));
+	TestEqual(TEXT("Current tile changes only on arrival"), State->CurrentTile.Get(), Tiles[0]);
+	Manager->CompleteTileStep();
+	TestFalse(TEXT("Arrival stops the movement state"), Movement->IsMoving());
+	TestEqual(TEXT("Arrival returns to idle"), Mesh->GetSingleNodeInstance()->GetCurrentAsset(),
+		static_cast<UAnimationAsset*>(Movement->IdleAnimation));
+	TestEqual(TEXT("First move follows one link"), State->CurrentTile.Get(), Tiles[1]);
+	TestEqual(TEXT("First move consumes exactly one step"), Manager->PendingMovementSteps, 2);
+	AdvanceTile();
 	TestEqual(TEXT("Fork pauses at the current tile"), State->CurrentTile.Get(), Tiles[1]);
 	TestEqual(TEXT("Fork offers both paths"), Manager->PendingPathChoices.Num(), 2);
+	TestFalse(TEXT("Choosing a path keeps the pawn idle"), Movement->IsMoving());
 	TestEqual(TEXT("Waiting does not consume a step"), Manager->PendingMovementSteps, 2);
 	Manager->OnMovementFinished();
 	TestEqual(TEXT("Premature completion is rejected"), Manager->CurrentPhase, ETurnPhase::Moving);
@@ -80,10 +122,10 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Stale request rejected"), Manager->ChooseBoardPath(Players[0], 1, RequestId - 1));
 	TestTrue(TEXT("Active player chooses second path"), Manager->ChooseBoardPath(Players[0], 1, RequestId));
 	TestFalse(TEXT("Duplicate choice rejected"), Manager->ChooseBoardPath(Players[0], 1, RequestId));
-	Manager->TeleportToNextTile();
+	AdvanceTile();
 	TestEqual(TEXT("Chosen path consumes one step"), State->CurrentTile.Get(), Tiles[3]);
 	TestEqual(TEXT("One step remains"), Manager->PendingMovementSteps, 1);
-	Manager->TeleportToNextTile();
+	AdvanceTile();
 	TestEqual(TEXT("Third step reaches the next tile"), State->CurrentTile.Get(), Tiles[4]);
 	TestEqual(TEXT("Completion resolves landing tile"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
 	Manager->OnTileResolved();
@@ -91,23 +133,23 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 	Manager->SkipItem(1);
 	Manager->ActivateSlot(1);
 	Manager->OnSlotResult(1);
-	Manager->TeleportToNextTile();
+	AdvanceTile();
 	TestEqual(TEXT("Landing on a fork with no steps left does not request a choice"), Manager->PendingPathChoices.Num(), 0);
-	TestEqual(TEXT("One-step turn resolves immediately after its teleport"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
+	TestEqual(TEXT("One-step turn resolves immediately after arrival"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
 
 	// Player 2 starts on the fork; the server test window must select for Player 2, not its own Player 1.
 	Manager->StartTurn();
 	Manager->SkipItem(1);
 	Manager->ActivateSlot(1);
 	Manager->OnSlotResult(2);
-	Manager->TeleportToNextTile();
+	AdvanceTile();
 	ATurnSystemKeyTester* Tester = World->SpawnActor<ATurnSystemKeyTester>();
 	Tester->TurnManager = Manager;
 	TestEqual(TEXT("Second player reaches a fresh choice"), Manager->PendingPathChoices.Num(), 2);
 	TestTrue(TEXT("Server test controls choose for the second player"), Tester->TryChooseBoardPath(1));
 	TestFalse(TEXT("Server cannot submit the same choice twice"), Tester->TryChooseBoardPath(1));
-	Manager->TeleportToNextTile();
-	Manager->TeleportToNextTile();
+	AdvanceTile();
+	AdvanceTile();
 	TestEqual(TEXT("Second player finishes the remaining steps"), Players[1]->GetPlayerState<AChaosCarnivalPlayerState>()->CurrentTile.Get(), Tiles[4]);
 	TestEqual(TEXT("Second player's fork does not stall"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
 	Tester->Destroy();
@@ -122,6 +164,7 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 		AActor* SlotActor = World->SpawnActor<AActor>(SlotClass, FVector(0, 3000, 0), FRotator::ZeroRotator, Spawn);
 		SlotActor->DispatchBeginPlay();
 		Manager = World->SpawnActor<ATurnManager>();
+		Manager->PlayerCount = 4;
 		Manager->StartTile = Tiles[0];
 		Manager->SlotMachineActor = SlotActor;
 		Manager->DispatchBeginPlay();
@@ -140,12 +183,23 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("Choose first reel value"), Manager->SlotMachine->ChooseMove(0));
 				TestEqual(TEXT("Chosen slot value becomes board step count"), Manager->PendingMovementSteps, Values[0]);
 				TestEqual(TEXT("Slot choice starts movement"), Manager->CurrentPhase, ETurnPhase::Moving);
-				Manager->TeleportToNextTile();
+				AdvanceTile();
 				TestEqual(TEXT("Real slot choice moves the active player"), State->CurrentTile.Get(), Tiles[1]);
 				TestEqual(TEXT("Real slot choice consumes one step per tile"), Manager->PendingMovementSteps, Values[0] - 1);
 			}
 		}
 	}
+	Manager->CancelBoardMovement();
+	Movement->StartTravel(Pawn->GetActorLocation() + FVector(300.f, 0, 0), 1.0f);
+	World->TimeSeconds += 0.5;
+	Movement->TickComponent(0.5f, LEVELTICK_All, nullptr);
+	const FVector CancelledPosition = Pawn->GetActorLocation();
+	Movement->StopTravel(false);
+	World->TimeSeconds += 1.0;
+	Movement->TickComponent(1.0f, LEVELTICK_All, nullptr);
+	TestEqual(TEXT("Cancelled travel stays stopped"), Pawn->GetActorLocation(), CancelledPosition);
+	TestEqual(TEXT("Cancelled travel returns to idle"), Mesh->GetSingleNodeInstance()->GetCurrentAsset(),
+		static_cast<UAnimationAsset*>(Movement->IdleAnimation));
 	World->DestroyWorld(false);
 	return true;
 }

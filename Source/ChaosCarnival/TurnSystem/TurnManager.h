@@ -301,7 +301,8 @@ private:
 	void EndRound();
 	void StartNextRound();
 	void EndGame();
-	void TeleportToNextTile();
+	void StartNextTile();
+	void CompleteTileStep();
 	void FinishBoardMovement();
 
 	/** Writes each player's turn index and active-turn flag to their PlayerState, so clients can see it. */
@@ -318,6 +319,12 @@ private:
 	FTimerHandle BoardMovementTimer;
 
 	UPROPERTY(Transient)
+	TObjectPtr<AActor> MovementDestination;
+
+	UPROPERTY(Transient)
+	TObjectPtr<APawn> MovingPawn;
+
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> PendingPathChoices;
 
 	UPROPERTY(Transient)
@@ -326,6 +333,7 @@ private:
 	int32 PathChoiceRequestId = 0;
 
 	friend class FBoardTileMovementTest;
+	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
 	friend class ATurnSystemKeyTester;

@@ -1,0 +1,63 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "BoardPawnMovementComponent.generated.h"
+
+class UAnimSequence;
+class USkeletalMeshComponent;
+
+USTRUCT()
+struct FBoardPawnTravel
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FVector Start = FVector::ZeroVector;
+	UPROPERTY()
+	FVector Destination = FVector::ZeroVector;
+	UPROPERTY()
+	FRotator Facing = FRotator::ZeroRotator;
+	UPROPERTY()
+	double StartTime = 0.0;
+	UPROPERTY()
+	float Duration = 0.0f;
+};
+
+/** Server-authored tile travel, sampled locally so every player sees continuous movement. */
+UCLASS(ClassGroup = (Movement), meta = (BlueprintSpawnableComponent))
+class CHAOSCARNIVAL_API UBoardPawnMovementComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UBoardPawnMovementComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	void StartTravel(const FVector& Destination, float Duration);
+	void StopTravel(bool bComplete);
+
+	UFUNCTION(BlueprintPure, Category = "Board|Animation")
+	bool IsMoving() const { return Travel.Duration > 0.0f; }
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Board|Animation")
+	TObjectPtr<UAnimSequence> IdleAnimation;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Board|Animation")
+	TObjectPtr<UAnimSequence> MovingAnimation;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UFUNCTION()
+	void OnRep_Travel();
+	void UpdateAnimation(bool bMoving);
+	double GetServerTime() const;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Travel)
+	FBoardPawnTravel Travel;
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> Mesh;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> PlayingAnimation;
+};
