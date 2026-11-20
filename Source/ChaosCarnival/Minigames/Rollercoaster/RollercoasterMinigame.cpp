@@ -1,11 +1,13 @@
 #include "RollercoasterMinigame.h"
 
+#include "Minigames/MinigameManager.h"
 #include "Minigames/Rollercoaster/RollercoasterCart.h"
 #include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Results/MatchWinnerLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
@@ -56,7 +58,8 @@ void ARollercoasterMinigame::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (bStartOnBeginPlay && HasAuthority())
+	// Only when the level is played on its own. On the board, the MinigameManager starts it after the ready-up.
+	if (bStartOnBeginPlay && HasAuthority() && !TActorIterator<AMinigameManager>(GetWorld()))
 	{
 		TestPlayerCount = 0;
 		TestStableTime = 0.f;
