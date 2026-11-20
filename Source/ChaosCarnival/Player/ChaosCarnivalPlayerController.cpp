@@ -1,5 +1,6 @@
 #include "ChaosCarnivalPlayerController.h"
 #include "TurnSystem/TurnManager.h"
+#include "Minigames/MinigameManager.h"
 #include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UI/ChaosCarnivalHUD.h"
@@ -208,6 +209,24 @@ void AChaosCarnivalPlayerController::ServerRequestEndTurn_Implementation()
 	}
 
 	Manager->OnTileResolved();
+}
+
+void AChaosCarnivalPlayerController::RequestReadyForMinigame()
+{
+	ServerRequestReadyForMinigame();
+}
+
+void AChaosCarnivalPlayerController::ServerRequestReadyForMinigame_Implementation()
+{
+	AMinigameManager* Manager = Cast<AMinigameManager>(
+		UGameplayStatics::GetActorOfClass(this, AMinigameManager::StaticClass())
+	);
+
+	// SetPlayerReady ignores it if there is no ready-up right now.
+	if (Manager)
+	{
+		Manager->SetPlayerReady(GetPlayerState<AChaosCarnivalPlayerState>());
+	}
 }
 
 void AChaosCarnivalPlayerController::ServerRequestSkipItem_Implementation()

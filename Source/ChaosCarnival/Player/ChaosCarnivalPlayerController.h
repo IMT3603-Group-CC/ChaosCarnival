@@ -115,6 +115,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Turn Actions")
 	void RequestEndTurn();
 
+	/** @brief Asks the server to mark this player as ready for the minigame on the ready-up screen. */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestReadyForMinigame();
+
+	/** @brief UI: the Ready button on the minigame ready-up screen. */
+	UFUNCTION(BlueprintCallable, Category="Minigame")
+	void RequestReadyForMinigame();
+
 	/**
 	 * @brief Server to the active player's machine: the reels stopped, pick which value to move.
 	 * Stores the options and fires OnSlotChoicesOffered.

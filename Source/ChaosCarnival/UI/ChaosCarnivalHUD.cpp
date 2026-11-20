@@ -61,6 +61,7 @@ void AChaosCarnivalHUD::CreatePanels(APlayerController* PC)
 		Settings->PathDecisionPanelClass,
 		Settings->SlotChoicePanelClass,
 		Settings->ShopPanelClass,
+		Settings->MinigameReadyPanelClass,
 	};
 
 	for (const TSoftClassPtr<UHudPanelWidget>& SoftPanelClass : PanelClasses)

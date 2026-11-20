@@ -15,6 +15,10 @@ Build/*
 !Build/Mac/
 Build/Mac/*
 !Build/Mac/Resources/
+!Build/Windows/
+Build/Windows/*
+!Build/Windows/Resources/
+!Build/Windows/Application.ico
 
 # IDE caches and user preferences
 .vs/
