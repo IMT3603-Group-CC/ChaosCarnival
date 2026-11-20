@@ -3,6 +3,7 @@
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/Health/HealthComponent.h"
+#include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -886,6 +887,40 @@ void ATurnManager::OnMovementFinished()
 			ActivePlayerIndex + 1,
 			*LandingTile->GetName()
 		);
+	}
+
+	// Blue tiles give tickets, red tiles take them.
+	UTicketComponent* Tickets = PS ? PS->GetTicketComponent() : nullptr;
+	if (IsValid(LandingTile) && Tickets)
+	{
+		if (LandingTile->ActorHasTag(BlueTileTag))
+		{
+			Tickets->AddTickets(TileTicketAmount);
+
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d landed on blue tile %s and got %d tickets."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName(),
+				TileTicketAmount
+			);
+		}
+		else if (LandingTile->ActorHasTag(RedTileTag))
+		{
+			// SpendTickets refuses when there aren't enough, so take what the player has.
+			const int32 Taken = FMath::Min(TileTicketAmount, Tickets->GetTickets());
+			Tickets->SpendTickets(Taken);
+
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d landed on red tile %s and lost %d tickets."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName(),
+				Taken
+			);
+		}
 	}
 
 	//TODO: Notify the tile system to resolve other landing tile effects. It should call OnTileResolved() when done.
