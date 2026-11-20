@@ -8,6 +8,7 @@
 #include "UI/Panels/Action/SlotChoicePanelWidget.h"
 #include "UI/Panels/PauseMenu/PauseMenuWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
+#include "Core/ChaosCarnivalGameState.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
@@ -41,6 +42,7 @@ void AChaosCarnivalPlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::B, IE_Pressed, Shop.Get(), &UShopTransactionComponent::OpenShop);
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
+	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ThisClass::ToggleMapView);
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
@@ -353,6 +355,10 @@ void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 	}
 	UIInputRequesters.Reset();
 	bUIInputModeActive = false;
+	if (AChaosCarnivalGameState* GameState = MapViewGameState.Get())
+	{
+		GameState->OnTurnStateChanged.RemoveDynamic(this, &ThisClass::HandleTurnStateChangedForMap);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -429,6 +435,81 @@ void AChaosCarnivalPlayerController::TogglePauseMenu()
 	}
 
 	PauseMenu->TogglePauseMenu();
+}
+
+void AChaosCarnivalPlayerController::ToggleMapView()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	if (bShowingMap)
+	{
+		CloseMapView();
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	AChaosCarnivalGameState* GameState = World ? World->GetGameState<AChaosCarnivalGameState>() : nullptr;
+	if (!GameState || !CanShowMapInPhase(GameState->GetTurnPhase()))
+	{
+		return;
+	}
+
+	TArray<AActor*> MapCameras;
+	UGameplayStatics::GetAllActorsWithTag(this, MapCameraTag, MapCameras);
+	if (MapCameras.IsEmpty())
+	{
+		static bool bWarnedNoMapCamera = false;
+		if (!bWarnedNoMapCamera)
+		{
+			bWarnedNoMapCamera = true;
+			UE_LOG(LogTemp, Warning, TEXT("%s: M pressed but no actor has the tag %s. ")
+				TEXT("Place a camera above the board and give it that tag."), *GetName(), *MapCameraTag.ToString());
+		}
+		return;
+	}
+
+	// Remembered so M goes back to the same view, e.g. the slot machine camera rather than the pawn.
+	ViewTargetBeforeMap = GetViewTarget();
+	SetViewTargetWithBlend(MapCameras[0], MapViewBlendTime, VTBlend_EaseInOut, 2.f);
+	bShowingMap = true;
+
+	// Only listened to while the map is shown, so it closes when the phase moves on.
+	MapViewGameState = GameState;
+	GameState->OnTurnStateChanged.AddUniqueDynamic(this, &ThisClass::HandleTurnStateChangedForMap);
+}
+
+void AChaosCarnivalPlayerController::CloseMapView()
+{
+	bShowingMap = false;
+
+	if (AChaosCarnivalGameState* GameState = MapViewGameState.Get())
+	{
+		GameState->OnTurnStateChanged.RemoveDynamic(this, &ThisClass::HandleTurnStateChangedForMap);
+	}
+	MapViewGameState.Reset();
+
+	AActor* PreviousView = ViewTargetBeforeMap.Get();
+	ViewTargetBeforeMap.Reset();
+	if (AActor* BackTo = PreviousView ? PreviousView : GetPawn())
+	{
+		SetViewTargetWithBlend(BackTo, MapViewBlendTime, VTBlend_EaseInOut, 2.f);
+	}
+}
+
+bool AChaosCarnivalPlayerController::CanShowMapInPhase(ETurnPhase Phase)
+{
+	return Phase == ETurnPhase::ItemChoice || Phase == ETurnPhase::ReadyForSlot;
+}
+
+void AChaosCarnivalPlayerController::HandleTurnStateChangedForMap(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber)
+{
+	if (bShowingMap && !CanShowMapInPhase(Phase))
+	{
+		CloseMapView();
+	}
 }
 
 bool AChaosCarnivalPlayerController::IsInMenuLevel() const

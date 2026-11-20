@@ -6,7 +6,9 @@
 #include "TurnSystem/SlotChoiceTypes.h"
 #include "ChaosCarnivalPlayerController.generated.h"
 
+class AChaosCarnivalGameState;
 class ATurnManager;
+enum class ETurnPhase : uint8;
 
 /**
  * @brief Fired on the choosing player's machine when they reach a fork.
@@ -203,6 +205,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Pause Menu")
 	void TogglePauseMenu();
 
+	/**
+	 * @brief Switches this player's view to the map camera above the board (M), or back to their own camera.
+	 * Opens only during Item Choice and Ready For Slot. Any player can look; it only changes their own view.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Map View")
+	void ToggleMapView();
+
+	/** @brief True while this player is looking through the map camera. */
+	UFUNCTION(BlueprintPure, Category="Map View")
+	bool IsShowingMap() const { return bShowingMap; }
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -255,4 +268,31 @@ private:
 
 	/** @brief True while this controller has switched to Game and UI for the requesters. */
 	bool bUIInputModeActive = false;
+
+	/** @brief Actor tag of the camera above the board that the map view looks through. */
+	UPROPERTY(EditDefaultsOnly, Category="Map View")
+	FName MapCameraTag = TEXT("MapCamera");
+
+	/** @brief Seconds the view takes to glide to the map camera and back. */
+	UPROPERTY(EditDefaultsOnly, Category="Map View", meta=(ClampMin="0", Units="s"))
+	float MapViewBlendTime = 0.5f;
+
+	/** @brief True while this player is looking through the map camera. */
+	bool bShowingMap = false;
+
+	/** @brief What the player looked through before the map, e.g. their pawn or the slot machine camera. */
+	TWeakObjectPtr<AActor> ViewTargetBeforeMap;
+
+	/** @brief The game state listened to while the map is shown, to close it when the phase moves on. */
+	TWeakObjectPtr<AChaosCarnivalGameState> MapViewGameState;
+
+	/** @brief True during Item Choice and Ready For Slot, the only phases the map view opens in. */
+	static bool CanShowMapInPhase(ETurnPhase Phase);
+
+	/** @brief Glides back to the camera used before the map (or the pawn) and stops listening for phase changes. */
+	void CloseMapView();
+
+	/** @brief Closes the map view when the phase moves on, e.g. when the slot machine is spun. */
+	UFUNCTION()
+	void HandleTurnStateChangedForMap(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber);
 };
