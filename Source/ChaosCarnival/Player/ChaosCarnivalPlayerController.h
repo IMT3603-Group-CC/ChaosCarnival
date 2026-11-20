@@ -188,6 +188,13 @@ public:
 	UFUNCTION(BlueprintPure, Category="UI Input")
 	bool HasUIInputRequests() const;
 
+	/**
+	 * @brief Opens or closes the pause menu (Esc). Closes the settings screen first if it is open.
+	 * Does nothing without a Pause Menu Panel Class in the project settings. Local player only.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Pause Menu")
+	void TogglePauseMenu();
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
