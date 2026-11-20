@@ -18,7 +18,7 @@ AHighStrikerMinigame::AHighStrikerMinigame()
 		"Mash Space or the left mouse button to send your ball up the tower. First to ring the bell wins."
 	);
 
-	TimeLimit = 30.f;
+	TimeLimit = 0.f;
 	bHigherScoreWins = true;
 	PawnClass = AHighStrikerPawn::StaticClass();
 }
@@ -58,6 +58,8 @@ void AHighStrikerMinigame::BeginPlay()
 void AHighStrikerMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(StandaloneStartTimer);
+	GetWorldTimerManager().ClearTimer(MashTimer);
+	GetWorldTimerManager().ClearTimer(FinishTimer);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -82,7 +84,7 @@ void AHighStrikerMinigame::StartWithEveryone()
 void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 {
 	AChaosCarnivalPlayerState* Player = Pawn ? Pawn->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
-	if (!IsRunning() || !Player || !GetPlayers().Contains(Player))
+	if (!IsRunning() || bLaunched || !Player || !GetPlayers().Contains(Player))
 	{
 		return;
 	}
@@ -109,7 +111,7 @@ void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 			*Player->GetPlayerName()
 		);
 
-		FinishMinigame();
+		LaunchBalls();
 	}
 }
 
@@ -150,6 +152,12 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 		Pawn->SetViewCamera(ViewCamera);
 	}
 
+	bLaunched = false;
+
+	if (MashTime > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(MashTimer, this, &AHighStrikerMinigame::LaunchBalls, MashTime, false);
+	}
 	UE_LOG(
 		LogTemp,
 		Warning,
@@ -157,6 +165,45 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 		MinigamePlayers.Num(),
 		TargetPresses
 	);
+}
+
+/**
+ * Stops the presses, launches every ball and finishes the minigame after FinishDelay.
+ * Called when someone reaches the target, or when MashTime runs out.
+ */
+void AHighStrikerMinigame::LaunchBalls()
+{
+	if (bLaunched || !IsRunning())
+	{
+		return;
+	}
+
+	bLaunched = true;
+	GetWorldTimerManager().ClearTimer(MashTimer);
+
+	for (AChaosCarnivalPlayerState* Player : GetPlayers())
+	{
+		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
+		{
+			Pawn->Launch();
+		}
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("High Striker: Launching the balls. Finishing in %.1f seconds."),
+		FinishDelay
+	);
+
+	// A timer with 0 seconds would never fire, so finish right away instead.
+	if (FinishDelay <= 0.f)
+	{
+		FinishMinigame();
+		return;
+	}
+
+	GetWorldTimerManager().SetTimer(FinishTimer, this, &AHighStrikerMinigame::FinishMinigame, FinishDelay, false);
 }
 
 /**

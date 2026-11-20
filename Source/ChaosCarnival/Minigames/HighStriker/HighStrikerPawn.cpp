@@ -8,6 +8,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -25,7 +26,9 @@ AHighStrikerPawn::AHighStrikerPawn()
 {
 	using namespace HighStrikerPawnPrivate;
 
-	PrimaryActorTick.bCanEverTick = false;
+	// Ticks only while the ball is flying. Turned on by StartLaunchAnimation.
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	// Every player sees every tower, so the pawn and its position are sent to all machines.
 	bReplicates = true;
@@ -68,6 +71,7 @@ void AHighStrikerPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHighStrikerPawn, TargetPresses);
 	DOREPLIFETIME(AHighStrikerPawn, ViewCamera);
 	DOREPLIFETIME(AHighStrikerPawn, TowerTransform);
+	DOREPLIFETIME(AHighStrikerPawn, LaunchStartTime);
 }
 
 /**
@@ -282,6 +286,91 @@ void AHighStrikerPawn::SetMinigame(AHighStrikerMinigame* InMinigame, int32 InTar
 	TargetPresses = InTargetPresses;
 	PressCount = 0;
 	RecentPressTimes.Reset();
+	LaunchStartTime = -1.0;
+}
+
+/**
+ * Remembers where the ball starts, so the launch can move it from there.
+ */
+void AHighStrikerPawn::BeginPlay()
+{
+	Super::BeginPlay();
+
+	BallStartZ = BallMesh->GetRelativeLocation().Z;
+}
+
+/**
+ * Launches the ball up the tower, as high as the player's progress, on every machine.
+ */
+void AHighStrikerPawn::Launch()
+{
+	LaunchStartTime = GetServerTime();
+
+	// OnRep only runs on clients, so the server starts its own animation here.
+	StartLaunchAnimation();
+}
+
+/**
+ * Called on clients when the launch time arrives from the server.
+ */
+void AHighStrikerPawn::OnRep_LaunchStartTime()
+{
+	StartLaunchAnimation();
+}
+
+/**
+ * Starts moving the ball on this machine.
+ */
+void AHighStrikerPawn::StartLaunchAnimation()
+{
+	if (LaunchStartTime >= 0.0)
+	{
+		SetActorTickEnabled(true);
+	}
+}
+
+/**
+ * Moves the ball during the launch. Only ticks while the ball is flying.
+ */
+void AHighStrikerPawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// How far through the launch we are, from 0 to 1. Uses the server's clock, so every machine shows the same moment.
+	const double Elapsed = GetServerTime() - LaunchStartTime;
+	const float Alpha = FMath::Clamp(static_cast<float>(Elapsed / LaunchDuration), 0.f, 1.f);
+
+	// Fast at first and slowing down near the top, like a real high striker.
+	const float Eased = FMath::InterpEaseOut(0.f, 1.f, Alpha, 3.f);
+
+	// The winner's ball stops just under the bell. Everyone else's stops at their share of the way up.
+	const float TopZ = BellMesh->GetRelativeLocation().Z - BellGap;
+	const float TargetZ = FMath::Lerp(BallStartZ, TopZ, GetProgress());
+
+	FVector BallLocation = BallMesh->GetRelativeLocation();
+	BallLocation.Z = FMath::Lerp(BallStartZ, TargetZ, Eased);
+	BallMesh->SetRelativeLocation(BallLocation);
+
+	if (Alpha >= 1.f)
+	{
+		SetActorTickEnabled(false);
+	}
+}
+
+/**
+ * @return The server's clock, which is the same on every machine
+ */
+double AHighStrikerPawn::GetServerTime() const
+{
+	const UWorld* World = GetWorld();
+	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+
+	if (GameState)
+	{
+		return GameState->GetServerWorldTimeSeconds();
+	}
+
+	return World ? World->GetTimeSeconds() : 0.0;
 }
 
 /**

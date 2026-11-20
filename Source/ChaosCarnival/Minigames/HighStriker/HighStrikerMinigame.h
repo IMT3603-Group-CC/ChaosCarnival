@@ -59,6 +59,14 @@ protected:
 	 */
 	UPROPERTY(EditInstanceOnly, Category = "High Striker")
 	TArray<TObjectPtr<ACameraActor>> Cameras;
+	
+	/** How long players can mash before the balls launch anyway. 0 means only reaching the target ends it. */
+	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
+	float MashTime = 30.f;
+
+	/** How long to wait after the launch before the minigame finishes, so everyone sees the balls fly. */
+	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
+	float FinishDelay = 3.f;
 
 	/** Seconds to wait before starting when the level is opened on its own, so the players have time to join. */
 	UPROPERTY(EditAnywhere, Category = "High Striker|Testing", meta = (ClampMin = "0", Units = "s"))
@@ -83,6 +91,15 @@ private:
 	 * @return The camera, or nothing if none is set for that many players
 	 */
 	ACameraActor* GetCameraForPlayerCount(int32 Count) const;
+	
+	/** Stops the presses, launches every ball and finishes the minigame after FinishDelay. */
+	void LaunchBalls();
+
+	/** True once the balls have launched. Presses no longer count after that. */
+	bool bLaunched = false;
+
+	FTimerHandle MashTimer;
+	FTimerHandle FinishTimer;
 
 	FTimerHandle StandaloneStartTimer;
 };

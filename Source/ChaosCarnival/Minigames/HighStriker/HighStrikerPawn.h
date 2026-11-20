@@ -61,6 +61,12 @@ public:
 	* @param InTowerTransform Where the tower stands
 	*/
 	void SetTowerTransform(const FTransform& InTowerTransform);
+	
+	/** Server only: launches the ball up the tower, as high as the player's progress, on every machine. */
+	void Launch();
+
+	/** Moves the ball during the launch. Only ticks while the ball is flying. */
+	virtual void Tick(float DeltaSeconds) override;
 
 	/** Points the player's view at the shared camera again, because starting to control a pawn resets the view. */
 	virtual void PawnClientRestart() override;
@@ -80,6 +86,9 @@ public:
 protected:
 	/** Adds or removes the input mapping when control of this pawn changes. */
 	virtual void NotifyControllerChanged() override;
+	
+	/** Remembers where the ball starts, so the launch can move it from there. */
+	virtual void BeginPlay() override;
 
 	/** Removes the input mapping when the pawn is destroyed. */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -122,6 +131,14 @@ protected:
 	/** The HUD shown to the player controlling this pawn. Set it to WBP_HighStrikerHud. */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UHighStrikerHudWidget> HudClass;
+	
+	/** How long the ball takes to fly up. Keep it shorter than the minigame's Finish Delay. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "0.1", Units = "s"))
+	float LaunchDuration = 1.5f;
+
+	/** Space left between the ball and the bell when the ball reaches the top. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (Units = "cm"))
+	float BellGap = 40.f;
 
 private:
 	/** Called every time the player presses Space or left mouse. */
@@ -142,6 +159,16 @@ private:
 	/** Called on clients when the tower's spot arrives from the server. */
 	UFUNCTION()
 	void OnRep_TowerTransform();
+	
+	/** Called on clients when the launch time arrives from the server. */
+	UFUNCTION()
+	void OnRep_LaunchStartTime();
+
+	/** Starts moving the ball on this machine. */
+	void StartLaunchAnimation();
+
+	/** Gets the server's clock, which is the same on every machine. */
+	double GetServerTime() const;
 
 	/** Makes the local player look through ViewCamera, if this is their pawn. */
 	void ApplyViewCamera();
@@ -152,6 +179,13 @@ private:
 	 **/
 	UPROPERTY(ReplicatedUsing = OnRep_TowerTransform)
 	FTransform TowerTransform;
+	
+	/** When the ball was launched, in server time. Negative until then. */
+	UPROPERTY(ReplicatedUsing = OnRep_LaunchStartTime)
+	double LaunchStartTime = -1.0;
+
+	/** The ball's height on the tower before the launch. */
+	float BallStartZ = 0.f;
 	
 	/**
 	 * Server only: remembers the press unless the player has already pressed MaxPressesPerSecond times
