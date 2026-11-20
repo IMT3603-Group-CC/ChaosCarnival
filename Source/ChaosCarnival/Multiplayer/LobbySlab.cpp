@@ -22,7 +22,7 @@
 namespace
 {
 	const FLinearColor StageColor(0.018f, 0.022f, 0.038f);
-	const FName ColorParameter = TEXT("Color");
+	const FName SlabColorParameter = TEXT("Color");
 	const FName GlowParameter = TEXT("Glow");
 
 	/** The ring glows a little even with nobody on the slab, so the empty slabs can be seen. */
@@ -118,13 +118,13 @@ void ALobbySlab::BeginPlay()
 		UMaterialInstanceDynamic* StageMaterial = StageMesh ? nullptr : Platform->CreateDynamicMaterialInstance(0, SlabMaterial);
 		if (StageMaterial)
 		{
-			StageMaterial->SetVectorParameterValue(ColorParameter, StageColor);
+			StageMaterial->SetVectorParameterValue(SlabColorParameter, StageColor);
 			StageMaterial->SetScalarParameterValue(GlowParameter, 0.0f);
 		}
 		RingMaterial = Ring->CreateDynamicMaterialInstance(0, SlabMaterial);
 		if (RingMaterial)
 		{
-			RingMaterial->SetVectorParameterValue(ColorParameter, SlabColor);
+			RingMaterial->SetVectorParameterValue(SlabColorParameter, SlabColor);
 		}
 	}
 	Spotlight->SetLightColor(FMath::Lerp(FLinearColor::White, SlabColor, 0.35f));
