@@ -8,6 +8,7 @@
 class AChaosCarnivalPlayerState;
 class APawn;
 class USceneComponent;
+class UTexture2D;
 
 /**
  * Delegate fired once when a minigame finishes.
@@ -139,6 +140,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	FText GetInstructions() const { return Instructions; }
 
+	/** Gets the picture shown on the ready-up screen, or nullptr if none is set. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	UTexture2D* GetPreviewImage() const { return PreviewImage; }
+
 	/** Gets the pawn players control in this minigame, or nothing to use the GameMode's default pawn. */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	TSubclassOf<APawn> GetPawnClass() const { return PawnClass; }
@@ -175,6 +180,10 @@ protected:
 	/** Explains how to play, shown to players. */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MultiLine = true))
 	FText Instructions;
+
+	/** A picture of the minigame, shown on the ready-up screen before it starts. */
+	UPROPERTY(EditAnywhere, Category = "Minigame")
+	TObjectPtr<UTexture2D> PreviewImage;
 
 	/** The pawn players control in this minigame. Leave empty to use the GameMode's default pawn. */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
