@@ -295,6 +295,7 @@ bool USlotMachineMechanic::Spin()
 	}
 	RolledSlots = MoveTemp(NewSlots);
 	RolledSymbols = MoveTemp(NewSymbols);
+	Jackpot = USlotSymbolLibrary::GetJackpot(RolledSymbols);
 
 	// Send the result to the players' machines.
 	SpinState.Slots = RolledSlots;
@@ -352,13 +353,15 @@ void USlotMachineMechanic::OnRep_SpinState()
 		RolledSlots.Add(Row);
 		RolledSymbols.Add(Strip && Strip->Symbols.IsValidIndex(Row) ? Strip->Symbols[Row] : ESlotSymbol::None);
 	}
+	Jackpot = USlotSymbolLibrary::GetJackpot(RolledSymbols);
 
 	StartReelAnimation();
 }
 
-bool USlotMachineMechanic::ChooseMove(int32 ReelIndex)
+bool USlotMachineMechanic::ChooseMove(int32 OptionIndex)
 {
-	if (!bAwaitingChoice || !RolledSymbols.IsValidIndex(ReelIndex))
+	const TArray<int32> Options = GetMoveOptions();
+	if (!bAwaitingChoice || !Options.IsValidIndex(OptionIndex))
 	{
 		return false;
 	}
@@ -366,7 +369,7 @@ bool USlotMachineMechanic::ChooseMove(int32 ReelIndex)
 	bAwaitingChoice = false;
 	HideChoicePrompt();
 
-	const int32 MoveAmount = GetSymbolValue(RolledSymbols[ReelIndex]);
+	const int32 MoveAmount = Options[OptionIndex];
 	UE_LOG(LogTemp, Log, TEXT("Slot machine move chosen: %d"), MoveAmount);
 	OnMoveChosen.Broadcast(MoveAmount);
 	return true;
@@ -380,6 +383,23 @@ TArray<int32> USlotMachineMechanic::GetRolledValues() const
 		Values.Add(GetSymbolValue(Symbol));
 	}
 	return Values;
+}
+
+TArray<int32> USlotMachineMechanic::GetMoveOptions() const
+{
+	if (Jackpot != ESlotJackpot::ThreeOfAKind)
+	{
+		return GetRolledValues();
+	}
+
+	// Three of a kind: the player picks any move in the jackpot range instead of a reel.
+	TArray<int32> Options;
+	const int32 MinMove = FMath::Max(1, JackpotMinMove);
+	for (int32 Move = MinMove; Move <= FMath::Max(MinMove, JackpotMaxMove); ++Move)
+	{
+		Options.Add(Move);
+	}
+	return Options;
 }
 
 void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -474,6 +494,11 @@ void USlotMachineMechanic::FinishSpin()
 	bIsSpinning = false;
 	SetComponentTickEnabled(false);
 
+	if (Jackpot != ESlotJackpot::None)
+	{
+		OnJackpot.Broadcast(Jackpot);
+	}
+
 	// On a player's machine the reels are only for show. The server offers the choice.
 	if (GetOwner() && !GetOwner()->HasAuthority())
 	{
@@ -483,7 +508,11 @@ void USlotMachineMechanic::FinishSpin()
 	bAwaitingChoice = true;
 
 	const TArray<int32> Values = GetRolledValues();
-	const FString ValuesText = FString::JoinBy(Values, TEXT(", "), [](int32 V) { return FString::FromInt(V); });
+	FString ValuesText = FString::JoinBy(Values, TEXT(", "), [](int32 V) { return FString::FromInt(V); });
+	if (Jackpot != ESlotJackpot::None)
+	{
+		ValuesText += FString::Printf(TEXT(" - JACKPOT: %s"), *UEnum::GetDisplayValueAsText(Jackpot).ToString());
+	}
 
 	UE_LOG(LogTemp, Log, TEXT("Slot machine rolled: %s"), *ValuesText);
 	if (GEngine)
@@ -522,12 +551,17 @@ void USlotMachineMechanic::ShowChoicePrompt()
 	}
 	HideChoicePrompt();
 
-	// One button per reel showing the symbol and its value.
+	// One button per reel showing the symbol and its value, or one per move after three of a kind.
+	const bool bFreeChoice = Jackpot == ESlotJackpot::ThreeOfAKind;
+	const TArray<int32> Options = GetMoveOptions();
 	TWeakObjectPtr<USlotMachineMechanic> WeakThis(this);
 	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
-	for (int32 i = 0; i < RolledSymbols.Num(); ++i)
+	for (int32 i = 0; i < Options.Num(); ++i)
 	{
-		const ESlotSymbol Symbol = RolledSymbols[i];
+		const FText Label = bFreeChoice
+			? FText::AsNumber(Options[i])
+			: FText::Format(LOCTEXT("ChoiceButton", "{0}\n{1}"),
+				UEnum::GetDisplayValueAsText(RolledSymbols[i]), FText::AsNumber(Options[i]));
 		Buttons->AddSlot()
 		.AutoWidth()
 		.Padding(8.f)
@@ -546,8 +580,7 @@ void USlotMachineMechanic::ShowChoicePrompt()
 				SNew(STextBlock)
 				.Justification(ETextJustify::Center)
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 20))
-				.Text(FText::Format(LOCTEXT("ChoiceButton", "{0}\n{1}"),
-					UEnum::GetDisplayValueAsText(Symbol), FText::AsNumber(GetSymbolValue(Symbol))))
+				.Text(Label)
 			]
 		];
 	}
@@ -569,7 +602,9 @@ void USlotMachineMechanic::ShowChoicePrompt()
 			[
 				SNew(STextBlock)
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
-				.Text(LOCTEXT("ChoiceTitle", "Choose how many tiles to move"))
+				.Text(bFreeChoice
+					? LOCTEXT("JackpotChoiceTitle", "Three of a kind! Choose how many tiles to move")
+					: LOCTEXT("ChoiceTitle", "Choose how many tiles to move"))
 			]
 			+ SVerticalBox::Slot()
 			.AutoHeight()

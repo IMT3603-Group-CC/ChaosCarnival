@@ -28,6 +28,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSpinStarted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpinFinished, const TArray<int32>&, Values);
 /** Fires when the player has picked which of the rolled values to move. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMoveChosen, int32, MoveAmount);
+/** Fires on every player's machine when the reels stop on a jackpot, e.g. for effects and sounds. Fires before OnSpinFinished. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnJackpot, ESlotJackpot, Jackpot);
 
 /** The symbols on one reel strip, from the top of the texture column to the bottom. */
 USTRUCT(BlueprintType)
@@ -82,10 +84,23 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
 	bool Spin();
 
-	/** Picks the value rolled on the given reel (0-based) as the move amount and fires OnMoveChosen.
-	 *  Returns false if there is no choice pending or the index is invalid. */
+	/** Picks GetMoveOptions()[OptionIndex] as the move amount and fires OnMoveChosen. Without a three-of-a-kind
+	 *  jackpot the option index is the reel index. Returns false if there is no choice pending or the index is invalid. */
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
-	bool ChooseMove(int32 ReelIndex);
+	bool ChooseMove(int32 OptionIndex);
+
+	/** The move amounts the player can pick after the last spin: one per reel, or JackpotMinMove..JackpotMaxMove
+	 *  after three of a kind. */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	TArray<int32> GetMoveOptions() const;
+
+	/** The jackpot the last spin landed on (None if no jackpot). */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	ESlotJackpot GetJackpot() const { return Jackpot; }
+
+	/** Joker Cards the spinning player gets for four of a kind (the TurnManager gives them). */
+	UFUNCTION(BlueprintPure, Category="Slot Machine")
+	int32 GetJackpotJokerCards() const { return JackpotJokerCards; }
 
 	/** Manually choose which components are reels (in stop order). If never called, components tagged "Reel" are used. */
 	UFUNCTION(BlueprintCallable, Category="Slot Machine")
@@ -126,6 +141,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
 	FOnMoveChosen OnMoveChosen;
+
+	UPROPERTY(BlueprintAssignable, Category="Slot Machine")
+	FOnJackpot OnJackpot;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -183,6 +201,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Symbols")
 	TArray<FSlotReelStrip> ReelStrips;
 
+	/** Smallest move the player can pick after three of a kind. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Jackpot", meta=(ClampMin="1"))
+	int32 JackpotMinMove = 1;
+
+	/** Largest move the player can pick after three of a kind. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Jackpot", meta=(ClampMin="1"))
+	int32 JackpotMaxMove = 10;
+
+	/** Joker Cards the spinning player gets for four of a kind. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Jackpot", meta=(ClampMin="0"))
+	int32 JackpotJokerCards = 2;
+
 private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USceneComponent>> Reels;
@@ -201,6 +231,7 @@ private:
 	float Elapsed = 0.f;
 	TArray<int32> RolledSlots;          // per reel: strip row that lands on the middle row
 	TArray<ESlotSymbol> RolledSymbols;  // per reel: symbol at that index
+	ESlotJackpot Jackpot = ESlotJackpot::None; // jackpot of RolledSymbols
 
 	TSharedPtr<SWidget> ChoicePrompt;
 	FTimerHandle ChoicePromptTimer;
