@@ -28,6 +28,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMinigameEnded);
 
 /**
+ * Delegate fired on every player's machine when the ready-up screen opens or closes, or a player becomes ready.
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMinigameReadyUpChanged);
+
+/**
  * A player's board state, saved while they are away playing a minigame.
  * Tickets, health, Joker Cards and items stay on the player's PlayerState and board pawn, which are never destroyed.
  */
@@ -119,6 +124,41 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameEnded OnMinigameEnded;
 
+	/** Fired when the ready-up screen opens or closes, or a player becomes ready. The ready-up widget listens for this. */
+	UPROPERTY(BlueprintAssignable, Category = "Minigame|Ready Up")
+	FMinigameReadyUpChanged OnReadyUpChanged;
+
+	/** True while the minigame is loaded and waiting for the players to be ready. */
+	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
+	bool IsWaitingForReady() const { return ReadyUpMinigame != nullptr; }
+
+	/** Gets the minigame the players are getting ready for, or nullptr while there is no ready-up. */
+	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
+	AMinigameBase* GetReadyUpMinigame() const { return ReadyUpMinigame; }
+
+	/** Gets how many players have said they are ready. */
+	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
+	int32 GetReadyPlayerCount() const { return ReadyPlayers.Num(); }
+
+	/** Gets how many players need to be ready before the minigame starts. */
+	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
+	int32 GetReadyUpPlayerCount() const { return ReadyUpPlayerCount; }
+
+	/**
+	 * True if the player has said they are ready.
+	 *
+	 * @param Player The player to check
+	 */
+	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
+	bool IsPlayerReady(AChaosCarnivalPlayerState* Player) const { return ReadyPlayers.Contains(Player); }
+
+	/**
+	 * Server only: marks the player as ready. Starts the minigame once every player is ready.
+	 *
+	 * @param Player The player who is ready
+	 */
+	void SetPlayerReady(AChaosCarnivalPlayerState* Player);
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
@@ -140,6 +180,13 @@ private:
 	float MaxClientLoadWait = 10.f;
 
 	/**
+	 * The longest the server waits for every player to say they are ready.
+	 * After that the minigame starts anyway, so one player who walked away can't hold up everyone else.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
+	float MaxReadyWait = 30.f;
+
+	/**
 	 * The minigames not played yet in this cycle. Each pick removes one; when it is empty it is filled
 	 * with every minigame again. Server only.
 	 */
@@ -159,6 +206,12 @@ private:
 
 	/** Starts the minigame once every player's machine has the level, or once MaxClientLoadWait has passed. */
 	void StartWhenClientsLoaded();
+
+	/** Opens the ready-up screen on every player's machine, and waits for every player or for MaxReadyWait. */
+	void BeginReadyUp();
+
+	/** Closes the ready-up screen and starts the minigame. */
+	void FinishReadyUp();
 
 	/** Moves the players into the loaded minigame and starts it. */
 	void StartLoadedMinigame();
@@ -201,6 +254,25 @@ private:
 	/** The minigame level loaded on the server. Every player's machine loads the same one. */
 	UPROPERTY(ReplicatedUsing = OnRep_LoadedLevel)
 	FLoadedMinigameLevel LoadedLevel;
+
+	/** Tells this machine's ready-up widget that the ready-up changed. */
+	UFUNCTION()
+	void OnRep_ReadyUp();
+
+	/** The minigame the players are getting ready for. nullptr while there is no ready-up. */
+	UPROPERTY(ReplicatedUsing = OnRep_ReadyUp)
+	TObjectPtr<AMinigameBase> ReadyUpMinigame;
+
+	/** The players who have said they are ready. */
+	UPROPERTY(ReplicatedUsing = OnRep_ReadyUp)
+	TArray<TObjectPtr<AChaosCarnivalPlayerState>> ReadyPlayers;
+
+	/** How many players need to be ready before the minigame starts. */
+	UPROPERTY(Replicated)
+	int32 ReadyUpPlayerCount = 0;
+
+	/** Starts the minigame when MaxReadyWait runs out. Server only. */
+	FTimerHandle ReadyUpTimer;
 
 	/** Counts the minigames loaded, so each loaded level gets its own name. Server only. */
 	int32 LoadedLevelCount = 0;
