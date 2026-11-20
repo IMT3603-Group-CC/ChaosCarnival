@@ -53,6 +53,13 @@ public:
 	 * @param InViewCamera The camera, or nothing to look through the pawn's own camera
 	 */
 	void SetViewCamera(AActor* InViewCamera);
+	
+   /**	
+	* Server only: moves the tower to its spot in the row, on every machine.
+	*
+	* @param InTowerTransform Where the tower stands
+	*/
+	void SetTowerTransform(const FTransform& InTowerTransform);
 
 	/** Points the player's view at the shared camera again, because starting to control a pawn resets the view. */
 	virtual void PawnClientRestart() override;
@@ -126,9 +133,20 @@ private:
 	/** Called on clients when the camera to look through arrives from the server. */
 	UFUNCTION()
 	void OnRep_ViewCamera();
+	
+	/** Called on clients when the tower's spot arrives from the server. */
+	UFUNCTION()
+	void OnRep_TowerTransform();
 
 	/** Makes the local player look through ViewCamera, if this is their pawn. */
 	void ApplyViewCamera();
+	
+	/**
+	 * Where the tower stands. Sent separately from normal movement, because a player's
+	 * own pawn ignores movement updates from the server.
+	 **/
+	UPROPERTY(ReplicatedUsing = OnRep_TowerTransform)
+	FTransform TowerTransform;
 	
 	/**
 	 * Server only: remembers the press unless the player has already pressed MaxPressesPerSecond times

@@ -144,12 +144,7 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 			continue;
 		}
 
-		Pawn->SetActorTransform(
-			GetTowerTransform(Index, MinigamePlayers.Num()),
-			false,
-			nullptr,
-			ETeleportType::TeleportPhysics
-		);
+		Pawn->SetTowerTransform(GetTowerTransform(Index, MinigamePlayers.Num()));
 
 		Pawn->SetMinigame(this, TargetPresses);
 		Pawn->SetViewCamera(ViewCamera);

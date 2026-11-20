@@ -66,6 +66,25 @@ void AHighStrikerPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHighStrikerPawn, PressCount);
 	DOREPLIFETIME(AHighStrikerPawn, TargetPresses);
 	DOREPLIFETIME(AHighStrikerPawn, ViewCamera);
+	DOREPLIFETIME(AHighStrikerPawn, TowerTransform);
+}
+
+/**
+ * Moves the tower to its spot in the row, on every machine.
+ * @param InTowerTransform Where the tower stands
+ */
+void AHighStrikerPawn::SetTowerTransform(const FTransform& InTowerTransform)
+{
+	TowerTransform = InTowerTransform;
+	SetActorTransform(TowerTransform, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+/**
+ * Called on clients when the tower's spot arrives from the server.
+ */
+void AHighStrikerPawn::OnRep_TowerTransform()
+{
+	SetActorTransform(TowerTransform, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 /**
