@@ -75,8 +75,8 @@ ARollercoasterCart::ARollercoasterCart()
 	Camera->SetupAttachment(CameraArm);
 
 	// Two rows of two, on the seats of SM_CoasterCart, at the height of its floor.
-	// Turned 90 degrees counter-clockwise so the riders face forward.
-	const FRotator SeatRotation(0.f, -90.f, 0.f);
+	// Riders face the cart's forward (+X); player characters face their pawn's forward.
+	const FRotator SeatRotation = FRotator::ZeroRotator;
 	Seats = {
 		FTransform(SeatRotation, FVector(49.f, -30.f, 50.f)),
 		FTransform(SeatRotation, FVector(49.f, 30.f, 50.f)),
