@@ -40,6 +40,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Board|Animation")
 	bool IsMoving() const { return Travel.Duration > 0.0f; }
 
+	/**
+	 * Replaces the idle and moving animations, e.g. after the pawn's model changed, and plays the right one now.
+	 * Both must use the skeleton of the pawn's mesh.
+	 */
+	void SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving);
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Board|Animation")
 	TObjectPtr<UAnimSequence> IdleAnimation;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Board|Animation")

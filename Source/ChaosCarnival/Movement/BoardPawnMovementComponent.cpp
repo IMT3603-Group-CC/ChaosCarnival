@@ -6,7 +6,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UObject/ConstructorHelpers.h"
 
 UBoardPawnMovementComponent::UBoardPawnMovementComponent()
@@ -33,6 +35,30 @@ void UBoardPawnMovementComponent::BeginPlay()
 	{
 		Movement->DisableMovement();
 	}
+	// Board-game camera: keep the angle the pawn starts with (its PlayerStart's facing) and let the camera lag glide
+	// after the pawn, instead of swinging round behind it every time it turns onto a new tile.
+	if (USpringArmComponent* CameraArm = GetOwner()->FindComponentByClass<USpringArmComponent>())
+	{
+		const FRotator ArmRotation = CameraArm->GetRelativeRotation();
+		CameraArm->bInheritYaw = false;
+		CameraArm->SetRelativeRotation(FRotator(ArmRotation.Pitch, GetOwner()->GetActorRotation().Yaw + ArmRotation.Yaw, ArmRotation.Roll));
+	}
+	UpdateAnimation(IsMoving());
+	// On clients this component can arrive after the player's character was shown, so ask for its animations.
+	if (APawn* Pawn = Cast<APawn>(GetOwner()))
+	{
+		if (const AChaosCarnivalPlayerState* PlayerState = Pawn->GetPlayerState<AChaosCarnivalPlayerState>())
+		{
+			PlayerState->ApplyCharacterToPawn(Pawn);
+		}
+	}
+}
+
+void UBoardPawnMovementComponent::SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving)
+{
+	IdleAnimation = Idle;
+	MovingAnimation = Moving;
+	PlayingAnimation = nullptr;
 	UpdateAnimation(IsMoving());
 }
 

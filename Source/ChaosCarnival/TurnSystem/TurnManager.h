@@ -336,6 +336,7 @@ private:
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
+	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
@@ -367,6 +368,13 @@ private:
 
 	/** Listens for a registered player's death, so it eliminates them. */
 	void RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState);
+
+	/**
+	 * Gives a registered player a random character that no other registered player has.
+	 * A player who already has a character nobody else uses keeps it. Characters are reused only when there are
+	 * more players than characters.
+	 */
+	void AssignCharacter(AChaosCarnivalPlayerState* PlayerState) const;
 
 	/** Eliminates the player whose health reached zero. */
 	UFUNCTION()

@@ -5,12 +5,39 @@
 #include "UObject/SoftObjectPtr.h"
 #include "ChaosCarnivalSettings.generated.h"
 
+class UAnimSequence;
 class UHudPanelWidget;
 class ULanGameRowWidget;
 class ULanMenuWidget;
 class ULobbyWidget;
+class USkeletalMesh;
 class UUserWidget;
 class UWorld;
+
+/**
+ * @brief One character a player can be shown as: a model and the animations made for its skeleton.
+ */
+USTRUCT(BlueprintType)
+struct CHAOSCARNIVAL_API FPlayerCharacterOption
+{
+	GENERATED_BODY()
+
+	/** @brief Name shown to players, e.g. "Jinx". */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	FText DisplayName;
+
+	/** @brief The model. Its origin should be at the feet, facing +Y like most Unreal character models; it is turned to face the pawn's +X. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	TSoftObjectPtr<USkeletalMesh> Mesh;
+
+	/** @brief Played while the player stands still. Must use the model's skeleton. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	TSoftObjectPtr<UAnimSequence> IdleAnimation;
+
+	/** @brief Played while the player moves across the board. Must use the model's skeleton. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	TSoftObjectPtr<UAnimSequence> MovingAnimation;
+};
 
 /**
  * @brief Game balance values and HUD setup, editable in Project Settings > Game > Chaos Carnival.
@@ -27,6 +54,20 @@ public:
 	/** @brief Health every player starts a match with. */
 	UPROPERTY(Config, EditAnywhere, Category="Health", meta=(ClampMin="1"))
 	int32 MaxHealth = 100;
+
+	/**
+	 * @brief Characters players are shown as. Each player in a match gets a different one, picked at random.
+	 * With more players than characters, characters are reused. Leave empty to keep the pawn Blueprint's own model.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Players", meta=(TitleProperty="DisplayName"))
+	TArray<FPlayerCharacterOption> PlayerCharacters;
+
+	/**
+	 * @brief Gets a character from PlayerCharacters.
+	 * @param CharacterIndex Index into PlayerCharacters.
+	 * @return The character, or null if the index is out of range.
+	 */
+	static const FPlayerCharacterOption* GetPlayerCharacter(int32 CharacterIndex);
 
 	/**
 	 * @brief Panel with the skip item, use item and spin buttons. Leave empty to play without it.

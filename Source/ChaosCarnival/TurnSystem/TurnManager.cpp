@@ -14,6 +14,7 @@
 #include "TurnSystem/SlotChoiceTypes.h"
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
+#include "Settings/ChaosCarnivalSettings.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -280,6 +281,44 @@ void ATurnManager::RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState)
 	{
 		HandlePlayerDied(PlayerState);
 	}
+}
+
+void ATurnManager::AssignCharacter(AChaosCarnivalPlayerState* PlayerState) const
+{
+	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
+	if (!PlayerState || CharacterCount == 0)
+	{
+		return;
+	}
+
+	TArray<int32> Taken;
+	for (const APlayerController* Other : RegisteredPlayers)
+	{
+		const AChaosCarnivalPlayerState* OtherState =
+			IsValid(Other) ? Other->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+		if (OtherState && OtherState != PlayerState)
+		{
+			Taken.Add(OtherState->GetCharacterIndex());
+		}
+	}
+
+	const int32 Current = PlayerState->GetCharacterIndex();
+	if (Current >= 0 && Current < CharacterCount && !Taken.Contains(Current))
+	{
+		return;
+	}
+
+	TArray<int32> Free;
+	for (int32 Character = 0; Character < CharacterCount; ++Character)
+	{
+		if (!Taken.Contains(Character))
+		{
+			Free.Add(Character);
+		}
+	}
+	PlayerState->SetCharacterIndex(Free.Num() > 0
+		? Free[FMath::RandHelper(Free.Num())]
+		: FMath::RandHelper(CharacterCount));
 }
 
 /**
@@ -1044,6 +1083,9 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 		);
 
 		Pawn->SetReplicates(true);
+		// Keep board pawns on every machine while players are away in a minigame level, far from the board.
+		// Otherwise clients drop and recreate them, which resets their board camera to the pawn's current facing.
+		Pawn->bAlwaysRelevant = true;
 		// The board component replicates a timed route instead of CharacterMovement snapshots.
 		Pawn->SetReplicateMovement(false);
 		if (UCharacterMovementComponent* Movement = Pawn->FindComponentByClass<UCharacterMovementComponent>())
@@ -1073,10 +1115,11 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 	RegisteredPlayers.Add(NewPlayer);
 	PS->BoardPlayerIndex = Index;
 	PS->CurrentTile = StartTile;
+	AssignCharacter(PS);
 	RegisterPlayerState(PS);
 	UpdatePlayerStatuses();
 
-	UE_LOG(LogTemp, Log, TEXT("Registered board player %d"), Index + 1);
+	UE_LOG(LogTemp, Log, TEXT("Registered board player %d as %s"), Index + 1, *PS->GetCharacterName().ToString());
 
 	if (RegisteredPlayers.Num() == GetPlayerCount() &&
 		GetCurrentPhase() == ETurnPhase::NotStarted)
