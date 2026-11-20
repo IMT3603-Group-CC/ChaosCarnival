@@ -4,6 +4,7 @@
 #include "Minigames/MinigameManager.h"
 #include "Player/Health/HealthComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "UObject/UnrealType.h"
@@ -721,6 +722,24 @@ void ATurnManager::HandleSpinFinished(const TArray<int32>& Values)
 		return;
 	}
 
+	// Four of a kind: the spinning player gets Joker Cards, then picks a value as usual.
+	if (SlotMachine->GetJackpot() == ESlotJackpot::FourOfAKind)
+	{
+		const AChaosCarnivalPlayerState* PlayerState = GetBoardPlayerState(ActivePlayerIndex);
+		UJokerCardComponent* JokerCards = PlayerState ? PlayerState->GetJokerCardComponent() : nullptr;
+		if (JokerCards && SlotMachine->GetJackpotJokerCards() > 0)
+		{
+			JokerCards->AddJokerCards(SlotMachine->GetJackpotJokerCards());
+			UE_LOG(LogTemp, Log, TEXT("Board player %d hit four of a kind and got %d Joker Cards."),
+				ActivePlayerIndex + 1, SlotMachine->GetJackpotJokerCards());
+		}
+		else if (!JokerCards)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("TurnManager: player %d hit four of a kind but has no JokerCardComponent."),
+				ActivePlayerIndex + 1);
+		}
+	}
+
 	if (!bUseUmgSlotChoice)
 	{
 		return;
@@ -738,7 +757,10 @@ void ATurnManager::HandleSpinFinished(const TArray<int32>& Values)
 		return;
 	}
 
-	const TArray<FSlotChoiceOption> Options = FSlotChoiceOptions::MakeOptions(SlotMachine->GetRolledSymbols(), Values);
+	// Three of a kind: the player picks any move in the jackpot range instead of a reel's value.
+	const TArray<FSlotChoiceOption> Options = SlotMachine->GetJackpot() == ESlotJackpot::ThreeOfAKind
+		? FSlotChoiceOptions::MakeJackpotOptions(SlotMachine->GetMoveOptions())
+		: FSlotChoiceOptions::MakeOptions(SlotMachine->GetRolledSymbols(), Values);
 	bSlotChoicePending = true;
 	SlotChoicePlayer = BoardPC;
 	BoardPC->ClientOfferSlotChoices(Options, ++SlotChoiceRequestId);
@@ -774,9 +796,9 @@ bool ATurnManager::ChooseSlotValue(APlayerController* RequestingPlayer, int32 Re
 	{
 		RejectReason = TEXT("the slot machine is not waiting for a choice");
 	}
-	else if (!SlotMachine->GetRolledSymbols().IsValidIndex(ReelIndex))
+	else if (!SlotMachine->GetMoveOptions().IsValidIndex(ReelIndex))
 	{
-		RejectReason = TEXT("no such reel");
+		RejectReason = TEXT("no such option");
 	}
 
 	if (RejectReason)
