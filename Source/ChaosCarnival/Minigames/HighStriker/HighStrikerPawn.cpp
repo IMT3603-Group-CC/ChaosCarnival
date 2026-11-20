@@ -295,7 +295,7 @@ bool AHighStrikerPawn::RecordPressIfAllowed()
 }
 
 /**
- * Connects the pawn to the minigame, so its presses count.
+ * Connects the pawn to the minigame, so its presses count, and reads the player's name again for the label.
  * @param InMinigame The minigame this pawn plays in
  * @param InTargetPresses How many presses it takes to win
  */
@@ -306,6 +306,12 @@ void AHighStrikerPawn::SetMinigame(AHighStrikerMinigame* InMinigame, int32 InTar
 	PressCount = 0;
 	RecentPressTimes.Reset();
 	BellRingTime = -1.0;
+
+	// The label shows the same name as the board HUD (the PlayerState's name), but only reads it when it changes hands.
+	// When a GameMode spawns this pawn as a player joins, it is possessed before AChaosCarnivalGameModeBase::PostLogin
+	// renames the player to "Player N", so the label still has the computer's name. By now every name is final.
+	// Clients only ever receive the final name, so only the server's labels can be out of date.
+	UpdateNameLabel();
 }
 
 /**

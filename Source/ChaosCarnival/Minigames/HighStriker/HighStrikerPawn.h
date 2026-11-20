@@ -36,7 +36,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/**
-	 * Server only: connects the pawn to the minigame, so its presses count.
+	 * Server only: connects the pawn to the minigame, so its presses count, and reads the player's name again for the label.
 	 *
 	 * @param InMinigame The minigame this pawn plays in
 	 * @param InTargetPresses How many presses it takes to win
