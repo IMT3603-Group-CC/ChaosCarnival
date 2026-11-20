@@ -48,6 +48,50 @@ examines the committed `HEAD`. New files must be staged to be included in the
 Python check. Once the workflow is pushed and has run, `Repository checks` can
 be required in the branch protection rule for `main`.
 
+## Packaging
+
+Unreal Engine cannot build a Windows executable on a Mac, or a Mac app on
+Windows. Linux builds can be made on Linux, or cross-compiled on Windows, but
+not on a Mac. All builds use the same project settings, so a package made on
+any machine includes the same maps and assets.
+
+| Platform | Requirements | Command | Output |
+| --- | --- | --- | --- |
+| macOS | UE 5.8, Xcode | `scripts/package/package-mac.sh` | `Packaged/Shipping/Mac/ChaosCarnival.app` |
+| Windows | UE 5.8, Visual Studio 2022 with *Game development with C++* | `scripts\package\package-windows.bat` (or double-click) | `Packaged\Shipping\Windows\ChaosCarnival.exe` |
+| Linux (on Linux) | UE 5.8 for Linux | `UE_ROOT=/path/to/UE_5.8 scripts/package/package-linux.sh` | `Packaged/Shipping/Linux/ChaosCarnival.sh` |
+| Linux (on Windows) | Windows requirements, Linux target support, Linux cross-compile toolchain | `scripts\package\package-linux-from-windows.bat` (or double-click) | `Packaged\Shipping\Linux\ChaosCarnival.sh` |
+
+Pass `Development` as the first argument for a build with logging and the console.
+Set `UE_ROOT` if the engine is not in the default Epic Games Launcher location
+(on Linux the default is `~/UnrealEngine`).
+Packaging from the editor (**Platforms → Windows/Mac/Linux → Package Project**) uses the
+same settings.
+
+To package for Linux on Windows:
+
+1. In the Epic Games Launcher, open **UE 5.8 → Options** and tick **Linux**.
+2. Install the Linux cross-compile toolchain listed for UE 5.8 on Epic's
+   *Linux Development Requirements* page. The installer sets
+   `LINUX_MULTIARCH_ROOT`; open a new terminal so it is picked up.
+3. Run `scripts\package\package-linux-from-windows.bat`.
+
+The Linux build needs a GPU and driver with Vulkan (Shader Model 6). Start it with
+`./ChaosCarnival.sh`. Use a `.tar.gz` to share a build made on Linux, because it
+keeps the files executable. A build made on Windows has no executable flags, so
+after unpacking it on Linux, run
+`chmod +x ChaosCarnival.sh ChaosCarnival/Binaries/Linux/ChaosCarnival*` once.
+Unreal has no microphone support on Linux, so the microphone minigames get no
+microphone input there.
+
+The Windows package includes the Unreal prerequisites installer (Visual C++
+runtime, DirectX). On first launch Windows asks for firewall access: allow it
+on private networks to host or join LAN games. Microphone minigames need
+microphone access for desktop apps to be on in Windows privacy settings.
+
+To give the Windows build an icon, set **Project Settings → Platforms → Windows
+→ Game Icon** and commit the generated `Build/Windows/Application.ico`.
+
 ## Chaos shop
 
 Press **B** in a game using `ChaosCarnivalPlayerController` to open the native
