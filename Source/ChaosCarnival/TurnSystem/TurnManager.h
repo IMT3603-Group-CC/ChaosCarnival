@@ -422,6 +422,18 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	FName MinigameTileTag = TEXT("MinigameTile");
 
+	/** Landing on a tile with this actor tag gives the player TileTicketAmount tickets. */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	FName BlueTileTag = TEXT("BlueTile");
+
+	/** Landing on a tile with this actor tag takes TileTicketAmount tickets, or all the player has if they have fewer. */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	FName RedTileTag = TEXT("RedTile");
+
+	/** How many tickets a blue tile gives and a red tile takes. */
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "0"))
+	int32 TileTicketAmount = 3;
+
 	/** True while the minigame being played was started by a minigame tile, false for the end-of-round minigame. */
 	bool bPlayingTileMinigame = false;
 
