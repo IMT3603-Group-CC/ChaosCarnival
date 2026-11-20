@@ -17,6 +17,17 @@ enum class ESlotSymbol : uint8
 	Seven
 };
 
+/** A bonus for landing the same symbol on several reels in one spin. */
+UENUM(BlueprintType)
+enum class ESlotJackpot : uint8
+{
+	None,
+	/** Exactly three reels show the same symbol: the player picks any move in the jackpot range (1-10). */
+	ThreeOfAKind UMETA(DisplayName="Three of a Kind"),
+	/** Four reels show the same symbol: the player gets Joker Cards. */
+	FourOfAKind UMETA(DisplayName="Four of a Kind")
+};
+
 USTRUCT(BlueprintType)
 struct FSlotSymbolInfo
 {
@@ -52,4 +63,8 @@ public:
 	/** How likely a symbol is to land, relative to the others (0 for None). */
 	UFUNCTION(BlueprintPure, Category = "Slot")
 	static float GetWeight(ESlotSymbol Symbol);
+
+	/** The jackpot a spin earns: four or more equal symbols beat three. None symbols never count as a match. */
+	UFUNCTION(BlueprintPure, Category = "Slot")
+	static ESlotJackpot GetJackpot(const TArray<ESlotSymbol>& Symbols);
 };

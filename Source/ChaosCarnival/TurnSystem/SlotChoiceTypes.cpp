@@ -15,6 +15,20 @@ TArray<FSlotChoiceOption> FSlotChoiceOptions::MakeOptions(const TArray<ESlotSymb
 	return Options;
 }
 
+TArray<FSlotChoiceOption> FSlotChoiceOptions::MakeJackpotOptions(const TArray<int32>& Moves)
+{
+	TArray<FSlotChoiceOption> Options;
+	Options.Reserve(Moves.Num());
+	for (int32 Index = 0; Index < Moves.Num(); ++Index)
+	{
+		FSlotChoiceOption& Option = Options.AddDefaulted_GetRef();
+		Option.ReelIndex = Index;
+		Option.Value = Moves[Index];
+		Option.bJackpot = true;
+	}
+	return Options;
+}
+
 FText FSlotChoiceOptions::GetSymbolName(ESlotSymbol Symbol)
 {
 	return UEnum::GetDisplayValueAsText(Symbol);

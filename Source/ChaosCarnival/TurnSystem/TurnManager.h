@@ -282,7 +282,7 @@ public:
 	 * slot machine's ChooseMove and OnSlotResult). Only accepts the value offered with ClientOfferSlotChoices.
 	 *
 	 * @param RequestingPlayer The controller that sent the choice (must be the active player's)
-	 * @param ReelIndex Which reel's value to move (0-based)
+	 * @param ReelIndex Which reel's value to move (0-based), or after three of a kind which jackpot move (FSlotChoiceOption::ReelIndex)
 	 * @param RequestId The id sent with the offer, so a stale answer from an earlier spin is ignored
 	 * @return true if accepted
 	 */
