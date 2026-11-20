@@ -1,11 +1,26 @@
 #include "LobbyPlayerController.h"
 
+#include "Multiplayer/LobbyGameMode.h"
+#include "Multiplayer/LobbyPlayerState.h"
 #include "Multiplayer/UI/LobbyWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
 #include "Blueprint/UserWidget.h"
+#include "Camera/CameraActor.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+
+const FName ALobbyPlayerController::LobbyCameraTag = TEXT("LobbyCamera");
+
+void ALobbyPlayerController::ServerChangeCharacter_Implementation(int32 Direction)
+{
+	if (ALobbyGameMode* Lobby = GetWorld()->GetAuthGameMode<ALobbyGameMode>())
+	{
+		Lobby->ChangeCharacter(GetPlayerState<ALobbyPlayerState>(), Direction);
+	}
+}
 
 /**
- * Shows the lobby screen on this player's machine, with the mouse.
+ * Shows the lobby camera and the lobby screen on this player's machine, with the mouse.
  */
 void ALobbyPlayerController::BeginPlay()
 {
@@ -14,6 +29,18 @@ void ALobbyPlayerController::BeginPlay()
 	if (!IsLocalController())
 	{
 		return;
+	}
+
+	// Nobody has a pawn in the lobby, so look through the lobby's camera at the slabs.
+	TArray<AActor*> Cameras;
+	UGameplayStatics::GetAllActorsOfClassWithTag(this, ACameraActor::StaticClass(), LobbyCameraTag, Cameras);
+	if (Cameras.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Lobby: no CameraActor tagged %s in the lobby level."), *LobbyCameraTag.ToString());
+	}
+	else
+	{
+		SetViewTarget(Cameras[0]);
 	}
 
 	const TSubclassOf<ULobbyWidget> WidgetClass = GetDefault<UChaosCarnivalSettings>()->LobbyWidgetClass.LoadSynchronous();

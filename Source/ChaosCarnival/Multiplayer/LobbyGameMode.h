@@ -4,6 +4,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "LobbyGameMode.generated.h"
 
+class ALobbyPlayerState;
+
 /**
  * The lobby of a LAN game: players wait here until the host starts the game.
  *
@@ -46,7 +48,40 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Lobby")
 	bool StartGame();
 
+	/**
+	 * Changes the player's character to the next one nobody else has, going forwards or backwards through the list.
+	 * Server only.
+	 *
+	 * @param Player The player changing character
+	 * @param Direction 1 for the next character, -1 for the previous one
+	 * @return true if the character changed; false if every other character is taken
+	 */
+	bool ChangeCharacter(ALobbyPlayerState* Player, int32 Direction);
+
+	/**
+	 * Steps through the characters from From, wrapping round at the ends, and returns the first one not in Taken.
+	 *
+	 * @param Taken The characters other players have
+	 * @param From The character to start from, which is never returned itself; INDEX_NONE starts at an end
+	 * @param Direction 1 to step forwards, -1 to step backwards
+	 * @param Count How many characters there are
+	 * @return The free character, or INDEX_NONE if every other character is taken
+	 */
+	static int32 FindFreeCharacter(const TArray<int32>& Taken, int32 From, int32 Direction, int32 Count);
+
 private:
+	friend class FLobbyCharacterTest;
+
+	/** Gives a player who joined the lowest free slab and a random character nobody else has. */
+	void SeatPlayer(ALobbyPlayerState* Player);
+
+	/**
+	 * Collects the slabs and characters of every lobby player except one.
+	 *
+	 * @param Except The player to leave out, usually the one asking
+	 */
+	void GetTaken(const ALobbyPlayerState* Except, TArray<int32>& OutSlabs, TArray<int32>& OutCharacters) const;
+
 	/** Tells the LAN session how many players are in the lobby, for other players' lists. */
 	void UpdateAdvertisedPlayerCount();
 
