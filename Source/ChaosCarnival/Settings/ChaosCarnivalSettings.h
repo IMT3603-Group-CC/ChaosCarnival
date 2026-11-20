@@ -96,6 +96,11 @@ public:
 	TSoftClassPtr<UHudPanelWidget> ShopPanelClass;
 
 	/**
+	 * @brief The in-game menu opened with Esc (resume, settings, leave, quit). Should be a UPauseMenuWidget.
+	 * Leave empty to play without it. Drawn above the other panels and the shop.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
+	TSoftClassPtr<UHudPanelWidget> PauseMenuPanelClass;
 	 * @brief Ready-up screen shown before every minigame, with its picture and tutorial text.
 	 * Must be set: minigames only start once every player has clicked its Ready button.
 	 */

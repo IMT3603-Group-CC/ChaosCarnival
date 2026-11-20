@@ -6,6 +6,9 @@
 #include "UI/ChaosCarnivalHUD.h"
 #include "UI/Panels/PathDecision/PathDecisionPanelWidget.h"
 #include "UI/Panels/Action/SlotChoicePanelWidget.h"
+#include "UI/Panels/PauseMenu/PauseMenuWidget.h"
+#include "Settings/ChaosCarnivalSettings.h"
+#include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
@@ -36,6 +39,7 @@ void AChaosCarnivalPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::B, IE_Pressed, Shop.Get(), &UShopTransactionComponent::OpenShop);
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
@@ -389,6 +393,57 @@ bool AChaosCarnivalPlayerController::HasUIInputRequests() const
 	for (const TWeakObjectPtr<UObject>& Requester : UIInputRequesters)
 	{
 		if (Requester.IsValid())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AChaosCarnivalPlayerController::TogglePauseMenu()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	const AChaosCarnivalHUD* ChaosHUD = Cast<AChaosCarnivalHUD>(GetHUD());
+	UPauseMenuWidget* PauseMenu = ChaosHUD ? ChaosHUD->GetPanel<UPauseMenuWidget>() : nullptr;
+	if (!PauseMenu)
+	{
+		static bool bWarnedNoPauseMenu = false;
+		if (!bWarnedNoPauseMenu)
+		{
+			bWarnedNoPauseMenu = true;
+			UE_LOG(LogTemp, Warning, TEXT("%s: Esc pressed but there is no pause menu. ")
+				TEXT("Set Pause Menu Panel Class in Project Settings > Game > Chaos Carnival > HUD | Panels."), *GetName());
+		}
+		return;
+	}
+
+	// Closing always works; opening only during a match, never in the main menu or lobby.
+	if (!PauseMenu->IsPanelShown() && IsInMenuLevel())
+	{
+		return;
+	}
+
+	PauseMenu->TogglePauseMenu();
+}
+
+bool AChaosCarnivalPlayerController::IsInMenuLevel() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	// In Play-In-Editor the level is renamed (UEDPIE_0_MainMenuMap), so strip that first.
+	const FString LevelPackage = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	const UChaosCarnivalSettings* Settings = GetDefault<UChaosCarnivalSettings>();
+	for (const TSoftObjectPtr<UWorld>& MenuMap : {Settings->MainMenuMap, Settings->LobbyMap})
+	{
+		if (!MenuMap.IsNull() && MenuMap.ToSoftObjectPath().GetLongPackageName() == LevelPackage)
 		{
 			return true;
 		}

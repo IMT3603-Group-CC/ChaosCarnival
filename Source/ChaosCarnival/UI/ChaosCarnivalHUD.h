@@ -66,7 +66,17 @@ protected:
 	 */
 	static constexpr int32 ReadyPanelZOrder = 110;
 
+	/** @brief Z-order of the pause menu, above everything else: the panels, the shop (50), the tent curtain (100) and the ready-up panel. */
+	static constexpr int32 PauseMenuZOrder = 120;
+
 private:
 	/** @brief Creates and adds one panel per class set in the project settings. Unset classes are skipped. */
 	void CreatePanels(APlayerController* PC);
+
+	/**
+	 * @brief Creates one panel, adds it to the screen and to Panels.
+	 * @param SoftPanelClass The class from the project settings. Does nothing if it is not set.
+	 * @param ZOrder Where the panel is drawn; higher is on top.
+	 */
+	void CreatePanel(APlayerController* PC, const TSoftClassPtr<UHudPanelWidget>& SoftPanelClass, int32 ZOrder);
 };
