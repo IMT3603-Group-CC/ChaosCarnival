@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "HighStrikerPawn.generated.h"
 
+class AHighStrikerMinigame;
 class APlayerController;
 class UCameraComponent;
 class UInputAction;
@@ -27,6 +28,36 @@ public:
 
 	/** Binds the press action. Called on the player's machine when they start controlling this pawn. */
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	/** Lists the properties sent from the server to every machine. */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/**
+	 * Server only: connects the pawn to the minigame, so its presses count.
+	 *
+	 * @param InMinigame The minigame this pawn plays in
+	 * @param InTargetPresses How many presses it takes to win
+	 */
+	void SetMinigame(AHighStrikerMinigame* InMinigame, int32 InTargetPresses);
+
+	/**
+	 * Server only: sets how many presses this player has made.
+	 *
+	 * @param NewPressCount The new number of presses
+	 */
+	void SetPressCount(int32 NewPressCount);
+
+	/** Gets how many presses this player has made. */
+	UFUNCTION(BlueprintPure, Category = "High Striker")
+	int32 GetPressCount() const { return PressCount; }
+
+	/** Gets how many presses it takes to win. */
+	UFUNCTION(BlueprintPure, Category = "High Striker")
+	int32 GetTargetPresses() const { return TargetPresses; }
+
+	/** Gets how far the player is, from 0 (no presses) to 1 (reached the target). */
+	UFUNCTION(BlueprintPure, Category = "High Striker")
+	float GetProgress() const;
 
 protected:
 	/** Adds or removes the input mapping when control of this pawn changes. */
@@ -66,15 +97,49 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	int32 InputMappingPriority = 1;
 
+	/** The most presses the server accepts from one player in one second. Stops macros and auto clickers. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "1"))
+	int32 MaxPressesPerSecond = 20;
+
 private:
 	/** Called every time the player presses Space or left mouse. */
 	void Press();
+
+	/** Asks the server to count a press. */
+	UFUNCTION(Server, Reliable)
+	void ServerPress();
+
+	/** Called on clients when a new press count arrives from the server. */
+	UFUNCTION()
+	void OnRep_PressCount();
+
+	/**
+	 * Server only: remembers the press unless the player has already pressed MaxPressesPerSecond times
+	 * in the last second.
+	 *
+	 * @return True if the press is allowed
+	 */
+	bool RecordPressIfAllowed();
 
 	/** Adds the input mapping if a local player controls this pawn. */
 	void AddInputMapping();
 
 	/** Removes the input mapping from the player it was added to. */
 	void RemoveInputMapping();
+
+	/** How many presses the server has counted for this player. */
+	UPROPERTY(ReplicatedUsing = OnRep_PressCount)
+	int32 PressCount = 0;
+
+	/** How many presses it takes to win. Copied from the minigame, because the minigame isn't sent to clients. */
+	UPROPERTY(Replicated)
+	int32 TargetPresses = 0;
+
+	/** Server only: the minigame that counts this pawn's presses. */
+	TWeakObjectPtr<AHighStrikerMinigame> Minigame;
+
+	/** Server only: when the recent presses happened, for the spam guard. */
+	TArray<double> RecentPressTimes;
 
 	/** The player the input mapping was added to, so it gets removed from the same one. */
 	TWeakObjectPtr<APlayerController> MappedController;

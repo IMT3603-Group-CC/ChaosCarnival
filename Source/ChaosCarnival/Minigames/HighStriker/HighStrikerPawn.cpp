@@ -1,14 +1,17 @@
 ﻿#include "HighStrikerPawn.h"
 
+#include "Minigames/HighStriker/HighStrikerMinigame.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "Net/UnrealNetwork.h" 
 
 namespace HighStrikerPawnPrivate
 {
@@ -51,6 +54,17 @@ AHighStrikerPawn::AHighStrikerPawn()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
 	Camera->SetRelativeLocation(FVector(-700.f, 0.f, 200.f));
+}
+
+/**
+ * Lists the properties sent from the server to every machine.
+ */
+void AHighStrikerPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AHighStrikerPawn, PressCount);
+	DOREPLIFETIME(AHighStrikerPawn, TargetPresses);
 }
 
 /**
@@ -104,12 +118,103 @@ void AHighStrikerPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
  */
 void AHighStrikerPawn::Press()
 {
+	ServerPress();
+}
+
+/**
+ * Runs on the server when the player presses. Checks for spam, then lets the minigame count it.
+ */
+void AHighStrikerPawn::ServerPress_Implementation()   
+{
+	if (!RecordPressIfAllowed())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("High Striker: %s is pressing faster than %d per second, press ignored."),
+			*GetName(),
+			MaxPressesPerSecond
+		);
+
+		return;
+	}
+
+	if (AHighStrikerMinigame* CurrentMinigame = Minigame.Get())
+	{
+		CurrentMinigame->RegisterPress(this);
+	}
+}
+
+/**
+ * Remembers the press unless the player has pressed too often in the last second.
+ * @return True if the press is allowed
+ */
+bool AHighStrikerPawn::RecordPressIfAllowed()   
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+
+	// Forget presses older than one second.
+	RecentPressTimes.RemoveAll([Now](const double PressTime)
+	{
+		return Now - PressTime > 1.0;
+	});
+
+	if (RecentPressTimes.Num() >= MaxPressesPerSecond)
+	{
+		return false;
+	}
+
+	RecentPressTimes.Add(Now);
+	return true;
+}
+
+/**
+ * Connects the pawn to the minigame, so its presses count.
+ * @param InMinigame The minigame this pawn plays in
+ * @param InTargetPresses How many presses it takes to win
+ */
+void AHighStrikerPawn::SetMinigame(AHighStrikerMinigame* InMinigame, int32 InTargetPresses)   
+{
+	Minigame = InMinigame;
+	TargetPresses = InTargetPresses;
+	PressCount = 0;
+	RecentPressTimes.Reset();
+}
+
+/**
+ * Sets how many presses this player has made.
+ * @param NewPressCount The new number of presses
+ */
+void AHighStrikerPawn::SetPressCount(int32 NewPressCount)   
+{
+	PressCount = NewPressCount;
+}
+
+/**
+ * @return How far the player is, from 0 to 1
+ */
+float AHighStrikerPawn::GetProgress() const   
+{
+	if (TargetPresses <= 0)
+	{
+		return 0.f;
+	}
+
+	return FMath::Clamp(static_cast<float>(PressCount) / TargetPresses, 0.f, 1.f);
+}
+
+/**
+ * Called on clients when a new press count arrives from the server.
+ */
+void AHighStrikerPawn::OnRep_PressCount()   
+{
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("High Striker: %s pressed on the %s."),
+		TEXT("High Striker: Client sees %s at %d/%d."),
 		*GetName(),
-		HasAuthority() ? TEXT("server") : TEXT("client")
+		PressCount,
+		TargetPresses
 	);
 }
 

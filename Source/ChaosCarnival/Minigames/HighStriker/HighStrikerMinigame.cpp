@@ -1,11 +1,11 @@
 ﻿#include "HighStrikerMinigame.h"
 
+#include "Minigames/HighStriker/HighStrikerPawn.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Results/MatchWinnerLibrary.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
-#include "Minigames/HighStriker/HighStrikerPawn.h"
 
 #define LOCTEXT_NAMESPACE "HighStrikerMinigame"
 
@@ -75,11 +75,57 @@ void AHighStrikerMinigame::StartWithEveryone()
 }
 
 /**
- * Sets up the minigame once the players are in.
+ * Counts a press from a player, and finishes the minigame when they reach the target.
+ * @param Pawn The pawn of the player who pressed
+ */
+void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
+{
+	AChaosCarnivalPlayerState* Player = Pawn ? Pawn->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+	if (!IsRunning() || !Player || !GetPlayers().Contains(Player))
+	{
+		return;
+	}
+
+	const int32 Presses = Pawn->GetPressCount() + 1;
+	Pawn->SetPressCount(Presses);
+	SetScore(Player, static_cast<float>(Presses));
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("High Striker: %s has %d/%d presses."),
+		*Player->GetPlayerName(),
+		Presses,
+		TargetPresses
+	);
+
+	if (Presses >= TargetPresses)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("High Striker: %s rang the bell!"),
+			*Player->GetPlayerName()
+		);
+
+		FinishMinigame();
+	}
+}
+
+/**
+ * Connects each player's pawn to the minigame. The MinigameManager has already given every player their pawn.
  */
 void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 {
 	Super::OnMinigameStarted_Implementation();
+
+	for (AChaosCarnivalPlayerState* Player : GetPlayers())
+	{
+		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
+		{
+			Pawn->SetMinigame(this, TargetPresses);
+		}
+	}
 
 	UE_LOG(
 		LogTemp,

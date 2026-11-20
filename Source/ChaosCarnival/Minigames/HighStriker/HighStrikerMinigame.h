@@ -4,6 +4,8 @@
 #include "Minigames/MinigameBase.h"
 #include "HighStrikerMinigame.generated.h"
 
+class AHighStrikerPawn;
+
 /**
  * High Striker: players mash a button to send a ball up their tower, and the first to reach the target wins.
  *
@@ -22,6 +24,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "High Striker")
 	int32 GetTargetPresses() const { return TargetPresses; }
 
+	/**
+	 * Server only: counts a press from a player, and finishes the minigame when they reach the target.
+	 *
+	 * @param Pawn The pawn of the player who pressed
+	 */
+	void RegisterPress(AHighStrikerPawn* Pawn);
+
 protected:
 	/** Starts the minigame on its own when the level is opened without a MinigameManager, for testing. */
 	virtual void BeginPlay() override;
@@ -29,7 +38,7 @@ protected:
 	/** Stops the standalone start timer when the level is unloaded. */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Sets up the minigame once the players are in. */
+	/** Connects each player's pawn to the minigame once the players are in. */
 	virtual void OnMinigameStarted_Implementation() override;
 
 	/** Cleans up the minigame when it is over. */
