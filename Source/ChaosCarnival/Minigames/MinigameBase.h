@@ -136,7 +136,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	FText GetMinigameName() const { return MinigameName; }
 
-	/** Gets the instructions shown to players. */
+	/** Gets the short introduction shown to players before the minigame starts. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	FText GetIntro() const { return Intro; }
+
+	/** Gets the controls shown to players, one control per line. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	FText GetControls() const { return Controls; }
+
+	/** Gets how to play: the rules and how to win. */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	FText GetInstructions() const { return Instructions; }
 
@@ -177,7 +185,15 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Minigame")
 	FText MinigameName;
 
-	/** Explains how to play, shown to players. */
+	/** A sentence or two that sets the scene, shown on the ready-up screen. */
+	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MultiLine = true))
+	FText Intro;
+
+	/** The controls, one per line, e.g. "WASD: run". Shown on the ready-up screen. */
+	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MultiLine = true))
+	FText Controls;
+
+	/** How to play: the rules and how to win. Shown on the ready-up screen. */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MultiLine = true))
 	FText Instructions;
 

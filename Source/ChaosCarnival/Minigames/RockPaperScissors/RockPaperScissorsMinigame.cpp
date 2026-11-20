@@ -29,6 +29,15 @@ namespace
 ARockPaperScissorsMinigame::ARockPaperScissorsMinigame()
 {
 	MinigameName = LOCTEXT("Name", "Rock Paper Scissors");
+	Intro = LOCTEXT(
+		"Intro",
+		"The oldest showdown at the fair: rock, paper, scissors."
+	);
+	Controls = LOCTEXT(
+		"Controls",
+		"Click Rock, Paper or Scissors\n"
+		"or press 1 (rock), 2 (paper) or 3 (scissors)"
+	);
 	Instructions = LOCTEXT(
 		"Instructions",
 		"Pick rock, paper or scissors. Rock beats scissors, scissors beats paper, paper beats rock.\n"

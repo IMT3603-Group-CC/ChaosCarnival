@@ -42,9 +42,18 @@ ARollercoasterMinigame::ARollercoasterMinigame()
 	PrimaryActorTick.bCanEverTick = true;
 
 	MinigameName = LOCTEXT("Name", "Scream Coaster");
+	Intro = LOCTEXT(
+		"Intro",
+		"All aboard the Scream Coaster! Everyone rides together."
+	);
+	Controls = LOCTEXT(
+		"Controls",
+		"Microphone: scream!\n"
+		"No buttons needed, just hold on."
+	);
 	Instructions = LOCTEXT(
 		"Instructions",
-		"Everyone rides the rollercoaster. Scream into your microphone!\n"
+		"Scream into your microphone during the ride.\n"
 		"The louder you scream, and the longer, the more points you get.\n"
 		"Whoever screamed the most when the ride ends wins."
 	);

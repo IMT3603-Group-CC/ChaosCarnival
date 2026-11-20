@@ -30,10 +30,18 @@ namespace ShrinkingCarouselPrivate
 AShrinkingCarouselMinigame::AShrinkingCarouselMinigame()
 {
 	MinigameName = LOCTEXT("Name", "Shrinking Carousel");
+	Intro = LOCTEXT(
+		"Intro",
+		"Everyone hops onto the spinning carousel, but there is only room for one."
+	);
+	Controls = LOCTEXT(
+		"Controls",
+		"WASD or left stick: run\n"
+		"Space, left mouse button or bottom gamepad button: shove"
+	);
 	Instructions = LOCTEXT(
 		"Instructions",
 		"Shove the others off the spinning carousel!\n"
-		"Run with WASD or the left stick, shove with Space, the left mouse button or the bottom button.\n"
 		"The rings fall away from the outside in. Last one standing wins."
 	);
 	// The round has its own timer (RoundLength), so it can show "Time's up!" before ending.
