@@ -6,6 +6,8 @@
 #include "UI/Panels/PathDecision/PathDecisionPanelWidget.h"
 #include "UI/Panels/Action/SlotChoicePanelWidget.h"
 #include "UI/Panels/PauseMenu/PauseMenuWidget.h"
+#include "Settings/ChaosCarnivalSettings.h"
+#include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
@@ -400,7 +402,34 @@ void AChaosCarnivalPlayerController::TogglePauseMenu()
 		return;
 	}
 
+	// Closing always works; opening only during a match, never in the main menu or lobby.
+	if (!PauseMenu->IsPanelShown() && IsInMenuLevel())
+	{
+		return;
+	}
+
 	PauseMenu->TogglePauseMenu();
+}
+
+bool AChaosCarnivalPlayerController::IsInMenuLevel() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	// In Play-In-Editor the level is renamed (UEDPIE_0_MainMenuMap), so strip that first.
+	const FString LevelPackage = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	const UChaosCarnivalSettings* Settings = GetDefault<UChaosCarnivalSettings>();
+	for (const TSoftObjectPtr<UWorld>& MenuMap : {Settings->MainMenuMap, Settings->LobbyMap})
+	{
+		if (!MenuMap.IsNull() && MenuMap.ToSoftObjectPath().GetLongPackageName() == LevelPackage)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void AChaosCarnivalPlayerController::RemoveStaleUIInputRequests()

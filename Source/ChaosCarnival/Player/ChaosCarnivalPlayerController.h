@@ -233,6 +233,9 @@ private:
 	/** @brief Server: this player's board index from their PlayerState, or INDEX_NONE. Never taken from the client. */
 	int32 GetServerBoardPlayerIndex() const;
 
+	/** @brief True in the main menu or lobby level (from the project settings), where the pause menu must not open. */
+	bool IsInMenuLevel() const;
+
 	/** @brief Drops requesters that were destroyed without removing their request. */
 	void RemoveStaleUIInputRequests();
 
