@@ -180,13 +180,6 @@ private:
 	float MaxClientLoadWait = 10.f;
 
 	/**
-	 * The longest the server waits for every player to say they are ready.
-	 * After that the minigame starts anyway, so one player who walked away can't hold up everyone else.
-	 */
-	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
-	float MaxReadyWait = 30.f;
-
-	/**
 	 * The minigames not played yet in this cycle. Each pick removes one; when it is empty it is filled
 	 * with every minigame again. Server only.
 	 */
@@ -207,7 +200,7 @@ private:
 	/** Starts the minigame once every player's machine has the level, or once MaxClientLoadWait has passed. */
 	void StartWhenClientsLoaded();
 
-	/** Opens the ready-up screen on every player's machine, and waits for every player or for MaxReadyWait. */
+	/** Opens the ready-up screen on every player's machine, and waits for every player to be ready. */
 	void BeginReadyUp();
 
 	/** Closes the ready-up screen and starts the minigame. */
@@ -270,9 +263,6 @@ private:
 	/** How many players need to be ready before the minigame starts. */
 	UPROPERTY(Replicated)
 	int32 ReadyUpPlayerCount = 0;
-
-	/** Starts the minigame when MaxReadyWait runs out. Server only. */
-	FTimerHandle ReadyUpTimer;
 
 	/** Counts the minigames loaded, so each loaded level gets its own name. Server only. */
 	int32 LoadedLevelCount = 0;

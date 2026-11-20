@@ -210,8 +210,7 @@ void AMinigameManager::StartWhenClientsLoaded()
 }
 
 /**
- * Opens the ready-up screen on every player's machine. The minigame starts once every player is ready,
- * or once MaxReadyWait has passed.
+ * Opens the ready-up screen on every player's machine. The minigame starts once every player is ready.
  */
 void AMinigameManager::BeginReadyUp()
 {
@@ -226,7 +225,14 @@ void AMinigameManager::BeginReadyUp()
 
 	ReadyPlayers.Reset();
 	ReadyUpPlayerCount = UMatchWinnerLibrary::GetPlayersInMatch(this).Num();
-	GetWorldTimerManager().SetTimer(ReadyUpTimer, this, &AMinigameManager::FinishReadyUp, MaxReadyWait, false);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Waiting for %d players to ready up for %s."),
+		ReadyUpPlayerCount,
+		*ReadyUpMinigame->GetMinigameName().ToString()
+	);
 
 	ForceNetUpdate();
 
@@ -260,8 +266,6 @@ void AMinigameManager::SetPlayerReady(AChaosCarnivalPlayerState* Player)
  */
 void AMinigameManager::FinishReadyUp()
 {
-	GetWorldTimerManager().ClearTimer(ReadyUpTimer);
-
 	ReadyUpMinigame = nullptr;
 	ReadyPlayers.Reset();
 	ForceNetUpdate();
@@ -635,9 +639,7 @@ void AMinigameManager::UnloadMinigameLevel()
 	// Stop waiting for the players' machines, in case the minigame is unloaded before it started.
 	GetWorldTimerManager().ClearTimer(ClientLoadTimer);
 
-	// Stop waiting for the players to be ready, so the minigame can't start after it is unloaded.
-	GetWorldTimerManager().ClearTimer(ReadyUpTimer);
-
+	// Close the ready-up screen, in case the minigame is unloaded before everyone was ready.
 	if (ReadyUpMinigame)
 	{
 		ReadyUpMinigame = nullptr;
