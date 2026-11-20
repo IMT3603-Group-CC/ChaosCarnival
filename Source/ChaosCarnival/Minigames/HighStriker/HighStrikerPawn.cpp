@@ -12,6 +12,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Net/UnrealNetwork.h" 
+#include "Minigames/HighStriker/HighStrikerHudWidget.h"
 
 namespace HighStrikerPawnPrivate
 {
@@ -156,7 +157,7 @@ void AHighStrikerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 }
 
 /**
- * Adds or removes the input mapping when control of this pawn changes,
+ * Adds or removes the input mapping and the HUD when control of this pawn changes,
  * for example when the player enters the minigame or goes back to the board.
  */
 void AHighStrikerPawn::NotifyControllerChanged()
@@ -164,16 +165,55 @@ void AHighStrikerPawn::NotifyControllerChanged()
 	Super::NotifyControllerChanged();
 
 	RemoveInputMapping();
+	HideHud();
+
 	AddInputMapping();
+	ShowHud();
 }
 
 /**
- * Removes the input mapping when the pawn is destroyed.
+ * Removes the input mapping and the HUD when the pawn is destroyed.
  */
 void AHighStrikerPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	RemoveInputMapping();
+	HideHud();
 	Super::EndPlay(EndPlayReason);
+}
+
+/**
+ * Shows the HUD if a local player controls this pawn.
+ */
+void AHighStrikerPawn::ShowHud()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !PlayerController->IsLocalController() || !HudClass || Hud)
+	{
+		return;
+	}
+
+	Hud = CreateWidget<UHighStrikerHudWidget>(PlayerController, HudClass);
+	if (!Hud)
+	{
+		return;
+	}
+
+	Hud->SetPawn(this);
+
+	// 150 is the team's layer for minigame screens: above the board HUD, below match results.
+	Hud->AddToViewport(150);
+}
+
+/**
+ * Removes the HUD from the screen.
+ */
+void AHighStrikerPawn::HideHud()
+{
+	if (Hud)
+	{
+		Hud->RemoveFromParent();
+		Hud = nullptr;
+	}
 }
 
 /**

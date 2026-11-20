@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "HighStrikerPawn.generated.h"
 
+class UHighStrikerHudWidget;
 class AHighStrikerMinigame;
 class APlayerController;
 class UCameraComponent;
@@ -117,6 +118,10 @@ protected:
 	/** The most presses the server accepts from one player in one second. Stops macros and auto clickers. */
 	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "1"))
 	int32 MaxPressesPerSecond = 20;
+	
+	/** The HUD shown to the player controlling this pawn. Set it to WBP_HighStrikerHud. */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UHighStrikerHudWidget> HudClass;
 
 private:
 	/** Called every time the player presses Space or left mouse. */
@@ -161,6 +166,12 @@ private:
 
 	/** Removes the input mapping from the player it was added to. */
 	void RemoveInputMapping();
+	
+	/** Shows the HUD if a local player controls this pawn. */
+	void ShowHud();
+
+	/** Removes the HUD from the screen. */
+	void HideHud();
 
 	/** How many presses the server has counted for this player. */
 	UPROPERTY(ReplicatedUsing = OnRep_PressCount)
@@ -182,4 +193,8 @@ private:
 
 	/** The player the input mapping was added to, so it gets removed from the same one. */
 	TWeakObjectPtr<APlayerController> MappedController;
+	
+	/** The HUD on screen. Only exists on the machine of the player controlling this pawn. */
+	UPROPERTY(Transient)
+	TObjectPtr<UHighStrikerHudWidget> Hud;
 };
