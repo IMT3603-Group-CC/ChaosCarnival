@@ -8,6 +8,7 @@
 class AChaosCarnivalPlayerState;
 class APawn;
 class USceneComponent;
+class UTexture2D;
 
 /**
  * Delegate fired once when a minigame finishes.
@@ -135,9 +136,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	FText GetMinigameName() const { return MinigameName; }
 
-	/** Gets the instructions shown to players. */
+	/** Gets the short introduction shown to players before the minigame starts. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	FText GetIntro() const { return Intro; }
+
+	/** Gets the controls shown to players, one control per line. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	FText GetControls() const { return Controls; }
+
+	/** Gets how to play: the rules and how to win. */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	FText GetInstructions() const { return Instructions; }
+
+	/** Gets the picture shown on the ready-up screen, or nullptr if none is set. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	UTexture2D* GetPreviewImage() const { return PreviewImage; }
 
 	/** Gets the pawn players control in this minigame, or nothing to use the GameMode's default pawn. */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
@@ -172,9 +185,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Minigame")
 	FText MinigameName;
 
-	/** Explains how to play, shown to players. */
+	/** A sentence or two that sets the scene, shown on the ready-up screen. */
+	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MultiLine = true))
+	FText Intro;
+
+	/** The controls, one per line, e.g. "WASD: run". Shown on the ready-up screen. */
+	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MultiLine = true))
+	FText Controls;
+
+	/** How to play: the rules and how to win. Shown on the ready-up screen. */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (MultiLine = true))
 	FText Instructions;
+
+	/** A picture of the minigame, shown on the ready-up screen before it starts. */
+	UPROPERTY(EditAnywhere, Category = "Minigame")
+	TObjectPtr<UTexture2D> PreviewImage;
 
 	/** The pawn players control in this minigame. Leave empty to use the GameMode's default pawn. */
 	UPROPERTY(EditAnywhere, Category = "Minigame")

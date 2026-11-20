@@ -9,9 +9,20 @@
 ADuckShootingMinigame::ADuckShootingMinigame()
 {
 	MinigameName = LOCTEXT("Name", "Duck Shooting");
+	Intro = LOCTEXT(
+		"Intro",
+		"Step right up to the shooting gallery! Clown ducks glide back and forth across the booth."
+	);
+	Controls = LOCTEXT(
+		"Controls",
+		"Mouse: aim\n"
+		"Left mouse button: shoot"
+	);
 	Instructions = LOCTEXT(
 		"Instructions",
-		"Shoot as many ducks as you can before time runs out. Golden ducks are worth more."
+		"Shoot as many ducks as you can before time runs out.\n"
+		"Everyone shoots at the same ducks, so be quick. A shot duck pops and comes back a moment later.\n"
+		"Golden ducks are worth more. The most points wins."
 	);
 
 	TimeLimit = 30.f;

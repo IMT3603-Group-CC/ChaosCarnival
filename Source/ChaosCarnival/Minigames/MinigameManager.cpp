@@ -30,6 +30,9 @@ void AMinigameManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AMinigameManager, LoadedLevel);
+	DOREPLIFETIME(AMinigameManager, ReadyUpMinigame);
+	DOREPLIFETIME(AMinigameManager, ReadyPlayers);
+	DOREPLIFETIME(AMinigameManager, ReadyUpPlayerCount);
 }
 
 /**
@@ -203,7 +206,80 @@ void AMinigameManager::StartWhenClientsLoaded()
 		);
 	}
 
+	BeginReadyUp();
+}
+
+/**
+ * Opens the ready-up screen on every player's machine. The minigame starts once every player is ready.
+ */
+void AMinigameManager::BeginReadyUp()
+{
+	ReadyUpMinigame = FindMinigameInLevel();
+
+	// StartLoadedMinigame reports a level without a minigame and sends the players back to the board.
+	if (!ReadyUpMinigame)
+	{
+		StartLoadedMinigame();
+		return;
+	}
+
+	ReadyPlayers.Reset();
+	ReadyUpPlayerCount = UMatchWinnerLibrary::GetPlayersInMatch(this).Num();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Waiting for %d players to ready up for %s."),
+		ReadyUpPlayerCount,
+		*ReadyUpMinigame->GetMinigameName().ToString()
+	);
+
+	ForceNetUpdate();
+
+	// OnRep only runs on clients, so the server (the host's screen) updates itself.
+	OnRep_ReadyUp();
+}
+
+/**
+ * Marks the player as ready, and starts the minigame once every player is.
+ * @param Player The player who is ready
+ */
+void AMinigameManager::SetPlayerReady(AChaosCarnivalPlayerState* Player)
+{
+	if (!HasAuthority() || !ReadyUpMinigame || !Player || ReadyPlayers.Contains(Player))
+	{
+		return;
+	}
+
+	ReadyPlayers.Add(Player);
+	ForceNetUpdate();
+	OnRep_ReadyUp();
+
+	if (ReadyPlayers.Num() >= ReadyUpPlayerCount)
+	{
+		FinishReadyUp();
+	}
+}
+
+/**
+ * Closes the ready-up screen and starts the minigame.
+ */
+void AMinigameManager::FinishReadyUp()
+{
+	ReadyUpMinigame = nullptr;
+	ReadyPlayers.Reset();
+	ForceNetUpdate();
+	OnRep_ReadyUp();
+
 	StartLoadedMinigame();
+}
+
+/**
+ * Tells this machine's ready-up widget to show the new state.
+ */
+void AMinigameManager::OnRep_ReadyUp()
+{
+	OnReadyUpChanged.Broadcast();
 }
 
 /**
@@ -562,6 +638,14 @@ void AMinigameManager::UnloadMinigameLevel()
 {
 	// Stop waiting for the players' machines, in case the minigame is unloaded before it started.
 	GetWorldTimerManager().ClearTimer(ClientLoadTimer);
+
+	// Close the ready-up screen, in case the minigame is unloaded before everyone was ready.
+	if (ReadyUpMinigame)
+	{
+		ReadyUpMinigame = nullptr;
+		ReadyPlayers.Reset();
+		OnRep_ReadyUp();
+	}
 
 	if (CurrentMinigame)
 	{
