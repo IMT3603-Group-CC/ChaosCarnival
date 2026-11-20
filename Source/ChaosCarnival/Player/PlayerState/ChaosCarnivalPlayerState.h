@@ -46,10 +46,35 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
 	int32 BoardPlayerIndex = INDEX_NONE;
 
+	/**
+	 * @brief Gets which character the player is shown as.
+	 * @return Index into Project Settings > Chaos Carnival > Player Characters, or INDEX_NONE before one is given.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Character")
+	int32 GetCharacterIndex() const { return CharacterIndex; }
+
+	/** @brief Gets the name of the player's character, e.g. "Jinx". Empty before a character is given. */
+	UFUNCTION(BlueprintPure, Category = "Character")
+	FText GetCharacterName() const;
+
+	/**
+	 * @brief Server: shows the player as this character, on every machine and on every pawn they control.
+	 * @param NewCharacterIndex Index into Project Settings > Chaos Carnival > Player Characters.
+	 */
+	void SetCharacterIndex(int32 NewCharacterIndex);
+
+	/**
+	 * @brief Gives a pawn the player's character model and animations. Pawns that use an Anim Blueprint are left alone.
+	 * Called whenever the player gets a pawn; the board movement component also calls it when it starts.
+	 * @param Pawn The pawn to change. Does nothing unless it is a Character.
+	 */
+	void ApplyCharacterToPawn(APawn* Pawn) const;
+
 	virtual void GetLifetimeReplicatedProps(
 		TArray<FLifetimeProperty>& OutLifetimeProps
 	) const override;
 
+	virtual void PostInitializeComponents() override;
 
 protected:
 	/**
@@ -69,4 +94,16 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UHealthComponent> HealthComponent;
+
+private:
+	UFUNCTION()
+	void OnRep_CharacterIndex();
+
+	/** @brief Shows the character on each new pawn, e.g. the minigame pawn and the board pawn again afterwards. */
+	UFUNCTION()
+	void HandlePawnSet(APlayerState* Player, APawn* NewPawn, APawn* OldPawn);
+
+	/** @brief See GetCharacterIndex. */
+	UPROPERTY(ReplicatedUsing = OnRep_CharacterIndex)
+	int32 CharacterIndex = INDEX_NONE;
 };
