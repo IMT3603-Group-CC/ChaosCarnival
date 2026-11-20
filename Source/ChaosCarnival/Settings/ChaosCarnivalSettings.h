@@ -101,7 +101,9 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
 	TSoftClassPtr<UHudPanelWidget> PauseMenuPanelClass;
-	 /* @brief Ready-up screen shown before every minigame, with its picture and tutorial text.
+
+	/**
+	 * @brief Ready-up screen shown before every minigame, with its picture and tutorial text.
 	 * Must be set: minigames only start once every player has clicked its Ready button.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")

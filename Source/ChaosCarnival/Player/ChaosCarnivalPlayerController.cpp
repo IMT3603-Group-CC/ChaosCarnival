@@ -15,6 +15,7 @@
 #include "GameFramework/Pawn.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "UObject/Package.h"
 #include "ShopTransactionComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemUseComponent.h"

@@ -66,7 +66,8 @@ void AChaosCarnivalHUD::CreatePanels(APlayerController* PC)
 
 	for (const TSoftClassPtr<UHudPanelWidget>& SoftPanelClass : PanelClasses)
 	{
-		CreatePanel(PC, SoftPanelClass, PanelZOrder);
+		CreatePanel(PC, SoftPanelClass,
+			SoftPanelClass == Settings->MinigameReadyPanelClass ? ReadyPanelZOrder : PanelZOrder);
 	}
 
 	CreatePanel(PC, Settings->PauseMenuPanelClass, PauseMenuZOrder);

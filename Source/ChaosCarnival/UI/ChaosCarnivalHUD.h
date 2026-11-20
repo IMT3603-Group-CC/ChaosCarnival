@@ -60,8 +60,14 @@ protected:
 	/** @brief Z-order of the panels on the screen, above the player cards (0). */
 	static constexpr int32 PanelZOrder = 10;
 
-	/** @brief Z-order of the pause menu, above the other panels and the shop widget (50). */
-	static constexpr int32 PauseMenuZOrder = 100;
+	/**
+	 * @brief Z-order of the minigame ready-up panel. It shows while the tent curtain is closed for the minigame
+	 * (UTentCurtainComponent::ZOrder, 100), so it goes on top of it.
+	 */
+	static constexpr int32 ReadyPanelZOrder = 110;
+
+	/** @brief Z-order of the pause menu, above everything else: the panels, the shop (50), the tent curtain (100) and the ready-up panel. */
+	static constexpr int32 PauseMenuZOrder = 120;
 
 private:
 	/** @brief Creates and adds one panel per class set in the project settings. Unset classes are skipped. */
