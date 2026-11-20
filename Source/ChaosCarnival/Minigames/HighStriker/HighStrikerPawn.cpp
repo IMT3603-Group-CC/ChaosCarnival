@@ -4,29 +4,38 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
-#include "Net/UnrealNetwork.h" 
-#include "Minigames/HighStriker/HighStrikerHudWidget.h"
+#include "Net/UnrealNetwork.h"
+
+#define LOCTEXT_NAMESPACE "HighStrikerPawn"
 
 namespace HighStrikerPawnPrivate
 {
 	// The engine's basic shapes are 100 cm across with the pivot in the middle.
 	constexpr float ShapeSize = 100.f;
 	constexpr float TowerHeight = 400.f;
+
+	// The ball counts as arrived once it is this close to its target height.
+	constexpr float BallArriveDistance = 0.1f;
+
+	// How many times per second the bell swings side to side while it wobbles.
+	constexpr float BellWobblesPerSecond = 5.f;
 }
 
 AHighStrikerPawn::AHighStrikerPawn()
 {
 	using namespace HighStrikerPawnPrivate;
 
-	// Ticks only while the ball is flying. Turned on by StartLaunchAnimation.
+	// Ticks only while the ball is moving or the bell is wobbling. Turned on when the press count changes or the bell rings.
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 
@@ -55,6 +64,20 @@ AHighStrikerPawn::AHighStrikerPawn()
 	BellMesh->SetRelativeScale3D(FVector(0.6f));
 	BellMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	// Floats above the bell. Turned to face the front of the tower (the ball's side), where the camera looks from.
+	// Text render components have no collision by default.
+	NameLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("NameLabel"));
+	NameLabel->SetupAttachment(Root);
+	NameLabel->SetRelativeLocation(FVector(0.f, 0.f, TowerHeight + 90.f));
+	NameLabel->SetRelativeRotation(FRotator(0.f, 180.f, 0.f));
+	NameLabel->SetHorizontalAlignment(EHTA_Center);
+
+	// 40 cm tall letters, so the names can be read from the 4 player camera.
+	NameLabel->SetWorldSize(40.f);
+
+	// Empty until the player is known, instead of the engine's placeholder "Text".
+	NameLabel->SetText(FText::GetEmpty());
+
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
 	Camera->SetRelativeLocation(FVector(-700.f, 0.f, 200.f));
@@ -71,7 +94,7 @@ void AHighStrikerPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHighStrikerPawn, TargetPresses);
 	DOREPLIFETIME(AHighStrikerPawn, ViewCamera);
 	DOREPLIFETIME(AHighStrikerPawn, TowerTransform);
-	DOREPLIFETIME(AHighStrikerPawn, LaunchStartTime);
+	DOREPLIFETIME(AHighStrikerPawn, BellRingTime);
 }
 
 /**
@@ -161,63 +184,59 @@ void AHighStrikerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 }
 
 /**
- * Adds or removes the input mapping and the HUD when control of this pawn changes,
+ * Adds or removes the input mapping when control of this pawn changes,
  * for example when the player enters the minigame or goes back to the board.
+ * Also updates the name label, because whether this is the local player's tower may have changed.
  */
 void AHighStrikerPawn::NotifyControllerChanged()
 {
 	Super::NotifyControllerChanged();
 
 	RemoveInputMapping();
-	HideHud();
-
 	AddInputMapping();
-	ShowHud();
+
+	UpdateNameLabel();
 }
 
 /**
- * Removes the input mapping and the HUD when the pawn is destroyed.
+ * Updates the name label when the player's PlayerState arrives or changes.
+ * On clients the PlayerState can arrive a moment after the pawn, so the name is filled in then.
+ * @param NewPlayerState The PlayerState now on this pawn, or nothing
+ * @param OldPlayerState The PlayerState that was on this pawn before, or nothing
+ */
+void AHighStrikerPawn::OnPlayerStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState)
+{
+	Super::OnPlayerStateChanged(NewPlayerState, OldPlayerState);
+
+	UpdateNameLabel();
+}
+
+/**
+ * Shows "YOU" above the tower on its own player's screen, and the player's name on everyone else's.
+ */
+void AHighStrikerPawn::UpdateNameLabel()
+{
+	// Only true on the machine of the player controlling this pawn, so "YOU" never shows on anyone else's screen.
+	if (IsLocallyControlled())
+	{
+		NameLabel->SetText(LOCTEXT("YouLabel", "YOU"));
+		NameLabel->SetTextRenderColor(OwnLabelColor);
+		return;
+	}
+
+	// Empty until the PlayerState arrives, and again once the player has left the pawn.
+	const APlayerState* State = GetPlayerState();
+	NameLabel->SetText(State ? FText::FromString(State->GetPlayerName()) : FText::GetEmpty());
+	NameLabel->SetTextRenderColor(OtherLabelColor);
+}
+
+/**
+ * Removes the input mapping when the pawn is destroyed.
  */
 void AHighStrikerPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	RemoveInputMapping();
-	HideHud();
 	Super::EndPlay(EndPlayReason);
-}
-
-/**
- * Shows the HUD if a local player controls this pawn.
- */
-void AHighStrikerPawn::ShowHud()
-{
-	APlayerController* PlayerController = Cast<APlayerController>(GetController());
-	if (!PlayerController || !PlayerController->IsLocalController() || !HudClass || Hud)
-	{
-		return;
-	}
-
-	Hud = CreateWidget<UHighStrikerHudWidget>(PlayerController, HudClass);
-	if (!Hud)
-	{
-		return;
-	}
-
-	Hud->SetPawn(this);
-
-	// 150 is the team's layer for minigame screens: above the board HUD, below match results.
-	Hud->AddToViewport(150);
-}
-
-/**
- * Removes the HUD from the screen.
- */
-void AHighStrikerPawn::HideHud()
-{
-	if (Hud)
-	{
-		Hud->RemoveFromParent();
-		Hud = nullptr;
-	}
 }
 
 /**
@@ -286,75 +305,114 @@ void AHighStrikerPawn::SetMinigame(AHighStrikerMinigame* InMinigame, int32 InTar
 	TargetPresses = InTargetPresses;
 	PressCount = 0;
 	RecentPressTimes.Reset();
-	LaunchStartTime = -1.0;
+	BellRingTime = -1.0;
 }
 
 /**
- * Remembers where the ball starts, so the launch can move it from there.
+ * Remembers where the ball starts and how the bell rests, so Tick can move them from there.
  */
 void AHighStrikerPawn::BeginPlay()
 {
 	Super::BeginPlay();
 
 	BallStartZ = BallMesh->GetRelativeLocation().Z;
+	BellRestRotation = BellMesh->GetRelativeRotation();
 }
 
 /**
- * Launches the ball up the tower, as high as the player's progress, on every machine.
+ * Makes the bell wobble on every machine. Called for the player who reached the target.
  */
-void AHighStrikerPawn::Launch()
+void AHighStrikerPawn::RingBell()
 {
-	LaunchStartTime = GetServerTime();
+	// Every machine plays the wobble from this moment on the server's clock, so they all show the same swing.
+	BellRingTime = GetServerTime();
 
-	// OnRep only runs on clients, so the server starts its own animation here.
-	StartLaunchAnimation();
+	// OnRep only runs on clients, so the server starts its own wobble here.
+	SetActorTickEnabled(true);
 }
 
 /**
- * Called on clients when the launch time arrives from the server.
+ * Called on clients when the time the bell rang arrives from the server. Starts the wobble.
  */
-void AHighStrikerPawn::OnRep_LaunchStartTime()
+void AHighStrikerPawn::OnRep_BellRingTime()
 {
-	StartLaunchAnimation();
-}
-
-/**
- * Starts moving the ball on this machine.
- */
-void AHighStrikerPawn::StartLaunchAnimation()
-{
-	if (LaunchStartTime >= 0.0)
+	if (BellRingTime >= 0.0)
 	{
 		SetActorTickEnabled(true);
 	}
 }
 
 /**
- * Moves the ball during the launch. Only ticks while the ball is flying.
+ * Moves the ball toward the player's progress and wobbles the bell.
+ * Turns itself off once the ball has arrived and the bell is still. The next change turns it back on.
+ * @param DeltaSeconds Seconds since the last frame
  */
 void AHighStrikerPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	// How far through the launch we are, from 0 to 1. Uses the server's clock, so every machine shows the same moment.
-	const double Elapsed = GetServerTime() - LaunchStartTime;
-	const float Alpha = FMath::Clamp(static_cast<float>(Elapsed / LaunchDuration), 0.f, 1.f);
+	// Both run every frame, so the winner's ball can still be rising while the bell starts to wobble.
+	const bool bBallMoving = MoveBall(DeltaSeconds);
+	const bool bBellWobbling = WobbleBell();
 
-	// Fast at first and slowing down near the top, like a real high striker.
-	const float Eased = FMath::InterpEaseOut(0.f, 1.f, Alpha, 3.f);
+	if (!bBallMoving && !bBellWobbling)
+	{
+		SetActorTickEnabled(false);
+	}
+}
 
-	// The winner's ball stops just under the bell. Everyone else's stops at their share of the way up.
+/**
+ * Moves the ball a step toward the height that matches the player's progress.
+ * @param DeltaSeconds Seconds since the last frame
+ * @return True while the ball is still moving
+ */
+bool AHighStrikerPawn::MoveBall(float DeltaSeconds)
+{
+	using namespace HighStrikerPawnPrivate;
+
+	// No presses keeps the ball at the bottom. Reaching the target puts it just under the bell.
 	const float TopZ = BellMesh->GetRelativeLocation().Z - BellGap;
 	const float TargetZ = FMath::Lerp(BallStartZ, TopZ, GetProgress());
 
 	FVector BallLocation = BallMesh->GetRelativeLocation();
-	BallLocation.Z = FMath::Lerp(BallStartZ, TargetZ, Eased);
+
+	// Covers part of the remaining distance each frame: quick when far behind, slowing down as it arrives.
+	const float NewZ = FMath::FInterpTo(static_cast<float>(BallLocation.Z), TargetZ, DeltaSeconds, BallFollowSpeed);
+
+	// Close enough counts as arrived. Otherwise the last tiny steps would keep Tick running for a long time.
+	const bool bArrived = FMath::IsNearlyEqual(NewZ, TargetZ, BallArriveDistance);
+
+	BallLocation.Z = bArrived ? TargetZ : NewZ;
 	BallMesh->SetRelativeLocation(BallLocation);
 
-	if (Alpha >= 1.f)
+	return !bArrived;
+}
+
+/**
+ * Tips the bell to the angle for this moment of the wobble. Uses the server's clock, so every machine matches.
+ * @return True while the bell is still wobbling
+ */
+bool AHighStrikerPawn::WobbleBell()
+{
+	using namespace HighStrikerPawnPrivate;
+
+	// The bell hasn't rung.
+	if (BellRingTime < 0.0)
 	{
-		SetActorTickEnabled(false);
+		return false;
 	}
+
+	// Seconds since the bell rang. A client's clock can be a moment behind, so it waits at 0 until it catches up.
+	const float Elapsed = FMath::Clamp(static_cast<float>(GetServerTime() - BellRingTime), 0.f, BellWobbleDuration);
+
+	// Swings side to side, and every swing is smaller than the last, so the bell is still at the end.
+	const float Fade = 1.f - Elapsed / BellWobbleDuration;
+	const float Angle = BellWobbleAngle * Fade * FMath::Sin(Elapsed * BellWobblesPerSecond * UE_TWO_PI);
+
+	// Roll tips the bell left and right as seen from the front of the tower.
+	BellMesh->SetRelativeRotation(BellRestRotation + FRotator(0.f, 0.f, Angle));
+
+	return Elapsed < BellWobbleDuration;
 }
 
 /**
@@ -377,9 +435,12 @@ double AHighStrikerPawn::GetServerTime() const
  * Sets how many presses this player has made.
  * @param NewPressCount The new number of presses
  */
-void AHighStrikerPawn::SetPressCount(int32 NewPressCount)   
+void AHighStrikerPawn::SetPressCount(int32 NewPressCount)
 {
 	PressCount = NewPressCount;
+
+	// OnRep only runs on clients, so the server starts moving its own copy of the ball here.
+	SetActorTickEnabled(true);
 }
 
 /**
@@ -396,18 +457,12 @@ float AHighStrikerPawn::GetProgress() const
 }
 
 /**
- * Called on clients when a new press count arrives from the server.
+ * Called on clients when a new press count arrives from the server. Starts moving the ball toward the new height.
+ * No log here: it would print a line for every press of every player.
  */
-void AHighStrikerPawn::OnRep_PressCount()   
+void AHighStrikerPawn::OnRep_PressCount()
 {
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("High Striker: Client sees %s at %d/%d."),
-		*GetName(),
-		PressCount,
-		TargetPresses
-	);
+	SetActorTickEnabled(true);
 }
 
 /**
@@ -452,3 +507,5 @@ void AHighStrikerPawn::RemoveInputMapping()
 		InputSubsystem->RemoveMappingContext(InputMapping);
 	}
 }
+
+#undef LOCTEXT_NAMESPACE

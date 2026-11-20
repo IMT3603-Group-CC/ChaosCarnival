@@ -10,8 +10,9 @@ class ACameraActor;
 /**
  * High Striker: players mash a button to send a ball up their tower, and the first to reach the target wins.
  *
- * Every player gets their own tower. Each press moves the ball one step up. When someone reaches
- * TargetPresses, every ball launches to its player's progress and the minigame finishes.
+ * Every player gets their own tower, and everyone sees every ball climb as its player presses.
+ * When someone reaches TargetPresses, the presses lock and that player's bell rings. If MashTime runs out first,
+ * the presses lock without a bell. Either way the balls stay where they are and the minigame finishes after FinishDelay.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AHighStrikerMinigame : public AMinigameBase
@@ -26,7 +27,7 @@ public:
 	int32 GetTargetPresses() const { return TargetPresses; }
 
 	/**
-	 * Server only: counts a press from a player, and finishes the minigame when they reach the target.
+	 * Server only: counts a press from a player. When they reach the target, rings their bell and ends the mashing.
 	 *
 	 * @param Pawn The pawn of the player who pressed
 	 */
@@ -60,11 +61,14 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category = "High Striker")
 	TArray<TObjectPtr<ACameraActor>> Cameras;
 	
-	/** How long players can mash before the balls launch anyway. 0 means only reaching the target ends it. */
+	/** How long players can mash before the presses lock without a bell. 0 means only reaching the target ends it. */
 	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
 	float MashTime = 30.f;
 
-	/** How long to wait after the launch before the minigame finishes, so everyone sees the balls fly. */
+	/**
+	 * How long to wait after the presses lock before the minigame finishes,
+	 * so everyone sees how high every ball got and the bell wobble.
+	 */
 	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
 	float FinishDelay = 3.f;
 
@@ -92,11 +96,11 @@ private:
 	 */
 	ACameraActor* GetCameraForPlayerCount(int32 Count) const;
 	
-	/** Stops the presses, launches every ball and finishes the minigame after FinishDelay. */
-	void LaunchBalls();
+	/** Server only: locks the presses, logs how far everyone got and finishes the minigame after FinishDelay. */
+	void EndMash();
 
-	/** True once the balls have launched. Presses no longer count after that. */
-	bool bLaunched = false;
+	/** True once the mashing is over. Presses no longer count after that. */
+	bool bMashOver = false;
 
 	FTimerHandle MashTimer;
 	FTimerHandle FinishTimer;

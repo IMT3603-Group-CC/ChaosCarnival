@@ -78,13 +78,14 @@ void AHighStrikerMinigame::StartWithEveryone()
 }
 
 /**
- * Counts a press from a player, and finishes the minigame when they reach the target.
+ * Counts a press from a player. When they reach the target, rings their bell and ends the mashing.
+ * No log per press, because that would print a line for every press. EndMash logs everyone's total once.
  * @param Pawn The pawn of the player who pressed
  */
 void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 {
 	AChaosCarnivalPlayerState* Player = Pawn ? Pawn->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
-	if (!IsRunning() || bLaunched || !Player || !GetPlayers().Contains(Player))
+	if (!IsRunning() || bMashOver || !Player || !GetPlayers().Contains(Player))
 	{
 		return;
 	}
@@ -92,15 +93,6 @@ void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 	const int32 Presses = Pawn->GetPressCount() + 1;
 	Pawn->SetPressCount(Presses);
 	SetScore(Player, static_cast<float>(Presses));
-
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("High Striker: %s has %d/%d presses."),
-		*Player->GetPlayerName(),
-		Presses,
-		TargetPresses
-	);
 
 	if (Presses >= TargetPresses)
 	{
@@ -111,7 +103,8 @@ void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 			*Player->GetPlayerName()
 		);
 
-		LaunchBalls();
+		Pawn->RingBell();
+		EndMash();
 	}
 }
 
@@ -152,11 +145,12 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 		Pawn->SetViewCamera(ViewCamera);
 	}
 
-	bLaunched = false;
+	bMashOver = false;
 
+	// When the time runs out, EndMash locks the presses without ringing a bell.
 	if (MashTime > 0.f)
 	{
-		GetWorldTimerManager().SetTimer(MashTimer, this, &AHighStrikerMinigame::LaunchBalls, MashTime, false);
+		GetWorldTimerManager().SetTimer(MashTimer, this, &AHighStrikerMinigame::EndMash, MashTime, false);
 	}
 	UE_LOG(
 		LogTemp,
@@ -168,31 +162,40 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 }
 
 /**
- * Stops the presses, launches every ball and finishes the minigame after FinishDelay.
+ * Locks the presses, logs how far everyone got and finishes the minigame after FinishDelay.
  * Called when someone reaches the target, or when MashTime runs out.
+ * The balls are not touched, so everyone sees how close they came.
  */
-void AHighStrikerMinigame::LaunchBalls()
+void AHighStrikerMinigame::EndMash()
 {
-	if (bLaunched || !IsRunning())
+	if (bMashOver || !IsRunning())
 	{
 		return;
 	}
 
-	bLaunched = true;
+	bMashOver = true;
 	GetWorldTimerManager().ClearTimer(MashTimer);
 
+	// One line per player instead of one per press. Only in the server's log, never on screen.
 	for (AChaosCarnivalPlayerState* Player : GetPlayers())
 	{
-		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
+		if (const AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
 		{
-			Pawn->Launch();
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("High Striker: %s ended at %d/%d presses."),
+				*Player->GetPlayerName(),
+				Pawn->GetPressCount(),
+				TargetPresses
+			);
 		}
 	}
 
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("High Striker: Launching the balls. Finishing in %.1f seconds."),
+		TEXT("High Striker: Mashing is over. Finishing in %.1f seconds."),
 		FinishDelay
 	);
 

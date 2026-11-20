@@ -4,20 +4,22 @@
 #include "GameFramework/Pawn.h"
 #include "HighStrikerPawn.generated.h"
 
-class UHighStrikerHudWidget;
 class AHighStrikerMinigame;
 class APlayerController;
+class APlayerState;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class USceneComponent;
 class UStaticMeshComponent;
+class UTextRenderComponent;
 
 /**
  * The tower a player mashes in High Striker.
  *
- * Every player gets one. It holds the tower, the ball that climbs it and the bell at the top,
- * and turns the player's Space or left mouse presses into presses for the minigame.
+ * Every player gets one. It holds the tower, the ball that climbs it, the bell at the top and a name label
+ * above the bell, and turns the player's Space or left mouse presses into presses for the minigame.
+ * The ball follows the player's progress on every machine, so everyone sees how far everyone is.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AHighStrikerPawn : public APawn
@@ -62,10 +64,10 @@ public:
 	*/
 	void SetTowerTransform(const FTransform& InTowerTransform);
 	
-	/** Server only: launches the ball up the tower, as high as the player's progress, on every machine. */
-	void Launch();
+	/** Server only: makes the bell wobble on every machine. Called for the player who reached the target. */
+	void RingBell();
 
-	/** Moves the ball during the launch. Only ticks while the ball is flying. */
+	/** Moves the ball toward the player's progress and wobbles the bell. Only ticks while one of them is moving. */
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** Points the player's view at the shared camera again, because starting to control a pawn resets the view. */
@@ -84,10 +86,18 @@ public:
 	float GetProgress() const;
 
 protected:
-	/** Adds or removes the input mapping when control of this pawn changes. */
+	/** Adds or removes the input mapping and updates the name label when control of this pawn changes. */
 	virtual void NotifyControllerChanged() override;
-	
-	/** Remembers where the ball starts, so the launch can move it from there. */
+
+	/**
+	 * Updates the name label when the player's PlayerState arrives or changes.
+	 *
+	 * @param NewPlayerState The PlayerState now on this pawn, or nothing
+	 * @param OldPlayerState The PlayerState that was on this pawn before, or nothing
+	 */
+	virtual void OnPlayerStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState) override;
+
+	/** Remembers where the ball starts and how the bell rests, so Tick can move them from there. */
 	virtual void BeginPlay() override;
 
 	/** Removes the input mapping when the pawn is destroyed. */
@@ -107,6 +117,10 @@ protected:
 	/** Rings when the ball reaches the top. */
 	UPROPERTY(VisibleAnywhere, Category = "High Striker")
 	TObjectPtr<UStaticMeshComponent> BellMesh;
+
+	/** Shows whose tower this is, above the bell: "YOU" on the player's own screen, their name for everyone else. */
+	UPROPERTY(VisibleAnywhere, Category = "High Striker")
+	TObjectPtr<UTextRenderComponent> NameLabel;
 
 	/** Temporary view for testing. Replaced by the shared camera in milestone 4. */
 	UPROPERTY(VisibleAnywhere, Category = "High Striker")
@@ -128,17 +142,29 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "1"))
 	int32 MaxPressesPerSecond = 20;
 	
-	/** The HUD shown to the player controlling this pawn. Set it to WBP_HighStrikerHud. */
-	UPROPERTY(EditDefaultsOnly, Category = "UI")
-	TSubclassOf<UHighStrikerHudWidget> HudClass;
-	
-	/** How long the ball takes to fly up. Keep it shorter than the minigame's Finish Delay. */
-	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "0.1", Units = "s"))
-	float LaunchDuration = 1.5f;
+	/** How quickly the ball catches up with the player's progress. Higher is snappier, 0 makes it jump straight there. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "0"))
+	float BallFollowSpeed = 8.f;
 
 	/** Space left between the ball and the bell when the ball reaches the top. */
 	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (Units = "cm"))
 	float BellGap = 40.f;
+
+	/** How long the bell wobbles after it rings. Keep it shorter than the minigame's Finish Delay. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "0.1", Units = "s"))
+	float BellWobbleDuration = 0.8f;
+
+	/** How far the bell tips to each side at the start of the wobble. The wobble gets smaller until it stops. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker", meta = (ClampMin = "0", Units = "deg"))
+	float BellWobbleAngle = 15.f;
+
+	/** The color of the player's own label, which says "YOU". */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker")
+	FColor OwnLabelColor = FColor::Yellow;
+
+	/** The color of the other players' labels, which show their names. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker")
+	FColor OtherLabelColor = FColor::White;
 
 private:
 	/** Called every time the player presses Space or left mouse. */
@@ -148,7 +174,7 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerPress();
 
-	/** Called on clients when a new press count arrives from the server. */
+	/** Called on clients when a new press count arrives from the server. Starts moving the ball. */
 	UFUNCTION()
 	void OnRep_PressCount();
 
@@ -160,18 +186,33 @@ private:
 	UFUNCTION()
 	void OnRep_TowerTransform();
 	
-	/** Called on clients when the launch time arrives from the server. */
+	/** Called on clients when the time the bell rang arrives from the server. Starts the wobble. */
 	UFUNCTION()
-	void OnRep_LaunchStartTime();
+	void OnRep_BellRingTime();
 
-	/** Starts moving the ball on this machine. */
-	void StartLaunchAnimation();
+	/**
+	 * Moves the ball a step toward the height that matches the player's progress.
+	 *
+	 * @param DeltaSeconds Seconds since the last frame
+	 * @return True while the ball is still moving
+	 */
+	bool MoveBall(float DeltaSeconds);
+
+	/**
+	 * Tips the bell to the angle for this moment of the wobble. Uses the server's clock, so every machine matches.
+	 *
+	 * @return True while the bell is still wobbling
+	 */
+	bool WobbleBell();
 
 	/** Gets the server's clock, which is the same on every machine. */
 	double GetServerTime() const;
 
 	/** Makes the local player look through ViewCamera, if this is their pawn. */
 	void ApplyViewCamera();
+
+	/** Shows "YOU" above the tower on its own player's screen, and the player's name on everyone else's. */
+	void UpdateNameLabel();
 	
 	/**
 	 * Where the tower stands. Sent separately from normal movement, because a player's
@@ -180,12 +221,15 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_TowerTransform)
 	FTransform TowerTransform;
 	
-	/** When the ball was launched, in server time. Negative until then. */
-	UPROPERTY(ReplicatedUsing = OnRep_LaunchStartTime)
-	double LaunchStartTime = -1.0;
+	/** When the bell rang, in server time. Negative until then. */
+	UPROPERTY(ReplicatedUsing = OnRep_BellRingTime)
+	double BellRingTime = -1.0;
 
-	/** The ball's height on the tower before the launch. */
+	/** The ball's height on the tower with no presses. */
 	float BallStartZ = 0.f;
+
+	/** The bell's rotation when it is not wobbling. */
+	FRotator BellRestRotation = FRotator::ZeroRotator;
 	
 	/**
 	 * Server only: remembers the press unless the player has already pressed MaxPressesPerSecond times
@@ -200,12 +244,6 @@ private:
 
 	/** Removes the input mapping from the player it was added to. */
 	void RemoveInputMapping();
-	
-	/** Shows the HUD if a local player controls this pawn. */
-	void ShowHud();
-
-	/** Removes the HUD from the screen. */
-	void HideHud();
 
 	/** How many presses the server has counted for this player. */
 	UPROPERTY(ReplicatedUsing = OnRep_PressCount)
@@ -227,8 +265,4 @@ private:
 
 	/** The player the input mapping was added to, so it gets removed from the same one. */
 	TWeakObjectPtr<APlayerController> MappedController;
-	
-	/** The HUD on screen. Only exists on the machine of the player controlling this pawn. */
-	UPROPERTY(Transient)
-	TObjectPtr<UHighStrikerHudWidget> Hud;
 };
