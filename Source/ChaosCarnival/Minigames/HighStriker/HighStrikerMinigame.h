@@ -5,6 +5,7 @@
 #include "HighStrikerMinigame.generated.h"
 
 class AHighStrikerPawn;
+class ACameraActor;
 
 /**
  * High Striker: players mash a button to send a ball up their tower, and the first to reach the target wins.
@@ -47,6 +48,17 @@ protected:
 	/** How many presses it takes to win. */
 	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "1"))
 	int32 TargetPresses = 100;
+	
+	/** Space between the towers. The towers stand in a row, centered on this actor. */
+	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "cm"))
+	float TowerSpacing = 300.f;
+
+	/**
+	 * The camera every player looks through, one per player count:
+	 * the first entry frames 1 tower, the second 2 towers, and so on.
+	 */
+	UPROPERTY(EditInstanceOnly, Category = "High Striker")
+	TArray<TObjectPtr<ACameraActor>> Cameras;
 
 	/** Seconds to wait before starting when the level is opened on its own, so the players have time to join. */
 	UPROPERTY(EditAnywhere, Category = "High Striker|Testing", meta = (ClampMin = "0", Units = "s"))
@@ -55,6 +67,22 @@ protected:
 private:
 	/** Starts the minigame with every player in the match. Only used when testing the level on its own. */
 	void StartWithEveryone();
+	
+	/**
+	 * Gets where a tower stands in the row.
+	 *
+	 * @param Index The tower's position in the row, from 0
+	 * @param Count How many towers there are
+	 */
+	FTransform GetTowerTransform(int32 Index, int32 Count) const;
+
+	/**
+	 * Gets the camera for this many players.
+	 *
+	 * @param Count How many players there are
+	 * @return The camera, or nothing if none is set for that many players
+	 */
+	ACameraActor* GetCameraForPlayerCount(int32 Count) const;
 
 	FTimerHandle StandaloneStartTimer;
 };

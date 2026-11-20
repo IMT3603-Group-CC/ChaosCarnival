@@ -5,6 +5,7 @@
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Results/MatchWinnerLibrary.h"
 #include "EngineUtils.h"
+#include "Camera/CameraActor.h"
 #include "TimerManager.h"
 
 #define LOCTEXT_NAMESPACE "HighStrikerMinigame"
@@ -112,28 +113,81 @@ void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 	}
 }
 
+
 /**
- * Connects each player's pawn to the minigame. The MinigameManager has already given every player their pawn.
+ * Lines the players' towers up, points everyone at the same camera and connects each pawn to the minigame.
+ * The MinigameManager has already given every player their pawn.
  */
 void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 {
 	Super::OnMinigameStarted_Implementation();
 
-	for (AChaosCarnivalPlayerState* Player : GetPlayers())
+	const TArray<AChaosCarnivalPlayerState*> MinigamePlayers = GetPlayers();
+	ACameraActor* ViewCamera = GetCameraForPlayerCount(MinigamePlayers.Num());
+
+	if (!ViewCamera)
 	{
-		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("High Striker: No camera set for %d players. Players look through their own tower's camera."),
+			MinigamePlayers.Num()
+		);
+	}
+
+	for (int32 Index = 0; Index < MinigamePlayers.Num(); Index++)
+	{
+		AChaosCarnivalPlayerState* Player = MinigamePlayers[Index];
+		AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr;
+		if (!Pawn)
 		{
-			Pawn->SetMinigame(this, TargetPresses);
+			continue;
 		}
+
+		Pawn->SetActorTransform(
+			GetTowerTransform(Index, MinigamePlayers.Num()),
+			false,
+			nullptr,
+			ETeleportType::TeleportPhysics
+		);
+
+		Pawn->SetMinigame(this, TargetPresses);
+		Pawn->SetViewCamera(ViewCamera);
 	}
 
 	UE_LOG(
 		LogTemp,
 		Warning,
 		TEXT("High Striker: Started with %d players, target %d presses."),
-		GetPlayers().Num(),
+		MinigamePlayers.Num(),
 		TargetPresses
 	);
+}
+
+/**
+ * Gets where a tower stands in the row.
+ * @param Index The tower's position in the row, from 0
+ * @param Count How many towers there are
+ */
+FTransform AHighStrikerMinigame::GetTowerTransform(int32 Index, int32 Count) const
+{
+	// Centered on this actor: with 3 towers the offsets are -1, 0 and 1 times the spacing.
+	const float Offset = (Index - (Count - 1) * 0.5f) * TowerSpacing;
+
+	FTransform Transform = GetActorTransform();
+	Transform.AddToTranslation(GetActorRightVector() * Offset);
+	return Transform;
+}
+
+/**
+ * Gets the camera for this many players.
+ * @param Count How many players there are
+ * @return The camera, or nothing if none is set for that many players
+ */
+ACameraActor* AHighStrikerMinigame::GetCameraForPlayerCount(int32 Count) const
+{
+	const int32 Index = Count - 1;
+	return Cameras.IsValidIndex(Index) ? Cameras[Index].Get() : nullptr;
 }
 
 /**

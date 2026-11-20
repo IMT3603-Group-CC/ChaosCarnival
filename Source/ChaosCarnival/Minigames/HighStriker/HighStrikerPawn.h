@@ -46,6 +46,16 @@ public:
 	 * @param NewPressCount The new number of presses
 	 */
 	void SetPressCount(int32 NewPressCount);
+	
+	/**
+	 * Server only: sets the camera this player looks through.
+	 *
+	 * @param InViewCamera The camera, or nothing to look through the pawn's own camera
+	 */
+	void SetViewCamera(AActor* InViewCamera);
+
+	/** Points the player's view at the shared camera again, because starting to control a pawn resets the view. */
+	virtual void PawnClientRestart() override;
 
 	/** Gets how many presses this player has made. */
 	UFUNCTION(BlueprintPure, Category = "High Striker")
@@ -113,6 +123,13 @@ private:
 	UFUNCTION()
 	void OnRep_PressCount();
 
+	/** Called on clients when the camera to look through arrives from the server. */
+	UFUNCTION()
+	void OnRep_ViewCamera();
+
+	/** Makes the local player look through ViewCamera, if this is their pawn. */
+	void ApplyViewCamera();
+	
 	/**
 	 * Server only: remembers the press unless the player has already pressed MaxPressesPerSecond times
 	 * in the last second.
@@ -134,6 +151,10 @@ private:
 	/** How many presses it takes to win. Copied from the minigame, because the minigame isn't sent to clients. */
 	UPROPERTY(Replicated)
 	int32 TargetPresses = 0;
+	
+	/** The camera this player looks through. A camera placed in the minigame level. */
+	UPROPERTY(ReplicatedUsing = OnRep_ViewCamera)
+	TObjectPtr<AActor> ViewCamera;
 
 	/** Server only: the minigame that counts this pawn's presses. */
 	TWeakObjectPtr<AHighStrikerMinigame> Minigame;

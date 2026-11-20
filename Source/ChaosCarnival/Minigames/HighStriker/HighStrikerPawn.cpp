@@ -65,6 +65,50 @@ void AHighStrikerPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 	DOREPLIFETIME(AHighStrikerPawn, PressCount);
 	DOREPLIFETIME(AHighStrikerPawn, TargetPresses);
+	DOREPLIFETIME(AHighStrikerPawn, ViewCamera);
+}
+
+/**
+ * Sets the camera this player looks through.
+ * @param InViewCamera The camera, or nothing to look through the pawn's own camera
+ */
+void AHighStrikerPawn::SetViewCamera(AActor* InViewCamera)
+{
+	ViewCamera = InViewCamera;
+
+	// OnRep only runs on clients, so the host's own player is handled here.
+	ApplyViewCamera();
+}
+
+/**
+ * Points the player's view at the shared camera again, because starting to control a pawn resets the view.
+ */
+void AHighStrikerPawn::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+	ApplyViewCamera();
+}
+
+/**
+ * Called on clients when the camera to look through arrives from the server.
+ */
+void AHighStrikerPawn::OnRep_ViewCamera()
+{
+	ApplyViewCamera();
+}
+
+/**
+ * Makes the local player look through ViewCamera, if this is their pawn.
+ */
+void AHighStrikerPawn::ApplyViewCamera()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!ViewCamera || !PlayerController || !PlayerController->IsLocalController())
+	{
+		return;
+	}
+
+	PlayerController->SetViewTargetWithBlend(ViewCamera, 0.f);
 }
 
 /**
