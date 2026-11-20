@@ -213,6 +213,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Slot Machine|Jackpot", meta=(ClampMin="0"))
 	int32 JackpotJokerCards = 2;
 
+	/** Seconds the "JACKPOT!" banner stays on screen after three of a kind. 0 turns it off. */
+	UPROPERTY(EditAnywhere, Category="Slot Machine|Jackpot", meta=(ClampMin="0"))
+	float JackpotBannerDuration = 2.5f;
+
 private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USceneComponent>> Reels;
@@ -237,10 +241,17 @@ private:
 	FTimerHandle ChoicePromptTimer;
 	bool bPrevShowMouseCursor = false;
 
+	TSharedPtr<SWidget> JackpotBanner;
+	FTimerHandle JackpotBannerTimer;
+
 	const FSlotReelStrip* GetStrip(int32 ReelIndex) const;
 	void StartReelAnimation();
 	void ApplyReelScroll(int32 Index);
 	void FinishSpin();
 	void ShowChoicePrompt();
 	void HideChoicePrompt();
+
+	/** Shows "JACKPOT!" on this machine's screen for JackpotBannerDuration seconds. */
+	void ShowJackpotBanner();
+	void HideJackpotBanner();
 };

@@ -193,6 +193,7 @@ void USlotMachineMechanic::BeginPlay()
 void USlotMachineMechanic::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	HideChoicePrompt();
+	HideJackpotBanner();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -499,6 +500,12 @@ void USlotMachineMechanic::FinishSpin()
 		OnJackpot.Broadcast(Jackpot);
 	}
 
+	// Runs on every machine, so every player sees the banner, not only the one who spun.
+	if (Jackpot == ESlotJackpot::ThreeOfAKind)
+	{
+		ShowJackpotBanner();
+	}
+
 	// On a player's machine the reels are only for show. The server offers the choice.
 	if (GetOwner() && !GetOwner()->HasAuthority())
 	{
@@ -603,7 +610,7 @@ void USlotMachineMechanic::ShowChoicePrompt()
 				SNew(STextBlock)
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
 				.Text(bFreeChoice
-					? LOCTEXT("JackpotChoiceTitle", "Three of a kind! Choose how many tiles to move")
+					? LOCTEXT("JackpotChoiceTitle", "JACKPOT! Choose how many tiles to move")
 					: LOCTEXT("ChoiceTitle", "Choose how many tiles to move"))
 			]
 			+ SVerticalBox::Slot()
@@ -652,6 +659,55 @@ void USlotMachineMechanic::HideChoicePrompt()
 		PC->SetInputMode(FInputModeGameOnly());
 	}
 	ChoicePrompt.Reset();
+}
+
+void USlotMachineMechanic::ShowJackpotBanner()
+{
+	UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport || JackpotBannerDuration <= 0.f)
+	{
+		return; // e.g. a dedicated server or a test world without a screen
+	}
+	HideJackpotBanner();
+
+	// Near the top of the screen, so it doesn't cover the choice buttons. Clicks go through it.
+	JackpotBanner = SNew(SBox)
+	.HAlign(HAlign_Center)
+	.VAlign(VAlign_Top)
+	.Padding(FMargin(0.f, 120.f, 0.f, 0.f))
+	.Visibility(EVisibility::HitTestInvisible)
+	[
+		SNew(STextBlock)
+		.Font(FCoreStyle::GetDefaultFontStyle("Bold", 72))
+		.ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.1f))
+		.ShadowOffset(FVector2D(4.f, 4.f))
+		.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.85f))
+		.Text(LOCTEXT("JackpotBanner", "JACKPOT!"))
+	];
+
+	Viewport->AddViewportWidgetContent(JackpotBanner.ToSharedRef(), 101);
+	World->GetTimerManager().SetTimer(JackpotBannerTimer, this, &USlotMachineMechanic::HideJackpotBanner, JackpotBannerDuration, false);
+}
+
+void USlotMachineMechanic::HideJackpotBanner()
+{
+	UWorld* World = GetWorld();
+	if (World)
+	{
+		World->GetTimerManager().ClearTimer(JackpotBannerTimer);
+	}
+
+	if (!JackpotBanner.IsValid())
+	{
+		return;
+	}
+
+	if (UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr)
+	{
+		Viewport->RemoveViewportWidgetContent(JackpotBanner.ToSharedRef());
+	}
+	JackpotBanner.Reset();
 }
 
 #undef LOCTEXT_NAMESPACE
