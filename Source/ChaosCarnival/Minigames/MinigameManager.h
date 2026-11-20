@@ -9,6 +9,7 @@ class AMinigameBase;
 class APawn;
 class APlayerController;
 class ULevelStreamingDynamic;
+class UTentCurtainComponent;
 class UWorld;
 
 /**
@@ -116,11 +117,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	AMinigameBase* GetCurrentMinigame() const { return CurrentMinigame; }
 
-	/** Fired when the players have been moved into a minigame and it has started. */
+	/** Gets the circus tent curtain that hides the jump between the board and a minigame. */
+	UFUNCTION(BlueprintPure, Category = "Minigame")
+	UTentCurtainComponent* GetCurtain() const { return Curtain; }
+
+	/** Fired when the curtain has opened on the minigame and it has started. */
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameStarted OnMinigameStarted;
 
-	/** Fired when the minigame is over and the players are back on the board. The TurnManager listens for this. */
+	/**
+	 * Fired when the minigame is over, the players are back on the board and the curtain has opened again.
+	 * The TurnManager listens for this.
+	 */
 	UPROPERTY(BlueprintAssignable, Category = "Minigame")
 	FMinigameEnded OnMinigameEnded;
 
@@ -163,6 +171,7 @@ public:
 
 private:
 	friend class FMinigamePickListTest;
+	friend class FMinigameCurtainTest;
 
 	/** The minigames to pick from. Each level needs one minigame actor (a subclass of MinigameBase). */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
@@ -178,6 +187,21 @@ private:
 	 */
 	UPROPERTY(EditAnywhere, Category = "Minigame", meta = (ClampMin = "0", Units = "s"))
 	float MaxClientLoadWait = 10.f;
+
+	/** How long the minigame's name stays on the closed curtain, with the players already in the minigame behind it. */
+	UPROPERTY(EditAnywhere, Category = "Minigame|Curtain", meta = (ClampMin = "0", Units = "s"))
+	float NameHoldTime = 1.5f;
+
+	/** How long the end of a minigame stays on screen before the curtain closes to go back to the board. */
+	UPROPERTY(EditAnywhere, Category = "Minigame|Curtain", meta = (ClampMin = "0", Units = "s"))
+	float FinishHoldTime = 1.0f;
+
+	/**
+	 * The curtain that closes on every player's screen while a minigame loads and while players move between the
+	 * board and the minigame. Its open and close times are set on it.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "Minigame|Curtain")
+	TObjectPtr<UTentCurtainComponent> Curtain;
 
 	/**
 	 * The minigames not played yet in this cycle. Each pick removes one; when it is empty it is filled
@@ -206,8 +230,31 @@ private:
 	/** Closes the ready-up screen and starts the minigame. */
 	void FinishReadyUp();
 
-	/** Moves the players into the loaded minigame and starts it. */
+	/** Finds the minigame in the loaded level and starts it behind the curtain. */
 	void StartLoadedMinigame();
+
+	/**
+	 * Shows CurrentMinigame's name on the curtain and, once it is closed, moves the players in behind it.
+	 * The curtain then opens and the minigame starts.
+	 *
+	 * @param Players The players to move into the minigame
+	 */
+	void StartMinigameBehindCurtain(const TArray<AChaosCarnivalPlayerState*>& Players);
+
+	/** Behind the closed curtain: moves StartingPlayers into the minigame, then lets them read its name. */
+	void MovePlayersInBehindCurtain();
+
+	/** Opens the curtain on the minigame. The minigame starts once it is open. */
+	void OpenCurtainOnMinigame();
+
+	/** Starts the minigame, now the curtain is open, so none of its time is spent behind the curtain. */
+	void BeginMinigame();
+
+	/** Closes the curtain and returns the players to the board behind it. */
+	void CloseCurtainForBoard();
+
+	/** Tells the listeners the minigame is over, now the curtain is open on the board again. */
+	void FinishReturnToBoard();
 
 	/** True once every other player's machine has the minigame level loaded and visible. */
 	bool HaveClientsLoadedMinigame() const;
@@ -222,7 +269,10 @@ private:
 	/** Gives each player the reward for their placement in the minigame. */
 	void GiveRewards(const AMinigameBase& Minigame);
 
-	/** Puts every player back in control of their board pawn where they left it, and unloads the minigame. */
+	/**
+	 * Puts every player back in control of their board pawn where they left it, unloads the minigame and opens the
+	 * curtain on the board.
+	 */
 	void ReturnPlayersToBoard();
 
 	/** Saves the player's board state and parks their board pawn while they play the minigame. */
@@ -279,6 +329,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AMinigameBase> CurrentMinigame;
+
+	/** The players being moved into the minigame, or waiting for it to start. Server only. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AChaosCarnivalPlayerState>> StartingPlayers;
+
+	/** Waits while the minigame's name or the end of the minigame is shown. Server only. */
+	FTimerHandle CurtainTimer;
 
 	/** The pawns players control in the minigame. */
 	UPROPERTY(Transient)

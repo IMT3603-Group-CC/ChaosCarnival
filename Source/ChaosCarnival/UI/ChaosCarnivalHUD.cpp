@@ -86,7 +86,7 @@ void AChaosCarnivalHUD::CreatePanels(APlayerController* PC)
 			continue;
 		}
 
-		Panel->AddToViewport(PanelZOrder);
+		Panel->AddToViewport(SoftPanelClass == Settings->MinigameReadyPanelClass ? ReadyPanelZOrder : PanelZOrder);
 		Panels.Add(Panel);
 	}
 }

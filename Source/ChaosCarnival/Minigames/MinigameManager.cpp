@@ -6,6 +6,7 @@
 #include "Player/PlayerResources/JokerCardComponent.h"
 #include "Player/Health/HealthComponent.h"
 #include "Results/MatchWinnerLibrary.h"
+#include "UI/TentCurtain/TentCurtainComponent.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/NetConnection.h"
@@ -16,6 +17,22 @@
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
+namespace
+{
+	TArray<AChaosCarnivalPlayerState*> ToPlayerList(const TArray<TObjectPtr<AChaosCarnivalPlayerState>>& Players)
+	{
+		TArray<AChaosCarnivalPlayerState*> List;
+		for (AChaosCarnivalPlayerState* Player : Players)
+		{
+			if (Player)
+			{
+				List.Add(Player);
+			}
+		}
+		return List;
+	}
+}
+
 AMinigameManager::AMinigameManager()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -23,6 +40,8 @@ AMinigameManager::AMinigameManager()
 	// Tells every player's machine which minigame level to load.
 	bReplicates = true;
 	bAlwaysRelevant = true;
+
+	Curtain = CreateDefaultSubobject<UTentCurtainComponent>(TEXT("Curtain"));
 }
 
 void AMinigameManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -119,6 +138,9 @@ bool AMinigameManager::StartRandomMinigame()
 	LoadedLevel = LevelToLoad;
 	ForceNetUpdate();
 
+	// The curtain closes while the level loads. The minigame's name goes on it once the level is in.
+	Curtain->Close(FText::GetEmpty());
+
 	UE_LOG(
 		LogTemp,
 		Warning,
@@ -206,7 +228,9 @@ void AMinigameManager::StartWhenClientsLoaded()
 		);
 	}
 
-	BeginReadyUp();
+	// The ready-up screen goes on top of the closed curtain. A level that loads faster than the curtain closes
+	// would otherwise flash it up over the board.
+	Curtain->WhenClosed(FSimpleDelegate::CreateUObject(this, &AMinigameManager::BeginReadyUp));
 }
 
 /**
@@ -214,6 +238,12 @@ void AMinigameManager::StartWhenClientsLoaded()
  */
 void AMinigameManager::BeginReadyUp()
 {
+	// The minigame was unloaded while the curtain closed.
+	if (!MinigameLevel)
+	{
+		return;
+	}
+
 	ReadyUpMinigame = FindMinigameInLevel();
 
 	// StartLoadedMinigame reports a level without a minigame and sends the players back to the board.
@@ -317,7 +347,7 @@ bool AMinigameManager::HaveClientsLoadedMinigame() const
 }
 
 /**
- * Moves the players into the loaded minigame and starts it.
+ * Finds the minigame in the loaded level and starts it behind the curtain.
  */
 void AMinigameManager::StartLoadedMinigame()
 {
@@ -334,10 +364,34 @@ void AMinigameManager::StartLoadedMinigame()
 		return;
 	}
 
-	const TArray<AChaosCarnivalPlayerState*> Players = MovePlayersIntoMinigame(
-		UMatchWinnerLibrary::GetPlayersInMatch(this)
-	);
+	StartMinigameBehindCurtain(UMatchWinnerLibrary::GetPlayersInMatch(this));
+}
 
+/**
+ * Puts the minigame's name on the curtain, and moves the players in once the curtain is closed.
+ * @param Players The players to move into the minigame
+ */
+void AMinigameManager::StartMinigameBehindCurtain(const TArray<AChaosCarnivalPlayerState*>& Players)
+{
+	StartingPlayers.Reset();
+	StartingPlayers.Append(Players);
+
+	Curtain->Close(CurrentMinigame->GetMinigameName());
+	Curtain->WhenClosed(FSimpleDelegate::CreateUObject(this, &AMinigameManager::MovePlayersInBehindCurtain));
+}
+
+/**
+ * Moves the players into the minigame while nobody can see the jump, then leaves its name up for a moment.
+ */
+void AMinigameManager::MovePlayersInBehindCurtain()
+{
+	// The minigame was unloaded while the curtain closed.
+	if (!CurrentMinigame)
+	{
+		return;
+	}
+
+	const TArray<AChaosCarnivalPlayerState*> Players = MovePlayersIntoMinigame(ToPlayerList(StartingPlayers));
 	if (Players.IsEmpty())
 	{
 		UE_LOG(
@@ -350,6 +404,37 @@ void AMinigameManager::StartLoadedMinigame()
 		ReturnPlayersToBoard();
 		return;
 	}
+
+	StartingPlayers.Reset();
+	StartingPlayers.Append(Players);
+
+	if (NameHoldTime > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(CurtainTimer, this, &AMinigameManager::OpenCurtainOnMinigame, NameHoldTime, false);
+	}
+	else
+	{
+		OpenCurtainOnMinigame();
+	}
+}
+
+void AMinigameManager::OpenCurtainOnMinigame()
+{
+	Curtain->Open(FSimpleDelegate::CreateUObject(this, &AMinigameManager::BeginMinigame));
+}
+
+/**
+ * Starts the minigame and its clock, now the players can see it.
+ */
+void AMinigameManager::BeginMinigame()
+{
+	if (!CurrentMinigame)
+	{
+		return;
+	}
+
+	const TArray<AChaosCarnivalPlayerState*> Players = ToPlayerList(StartingPlayers);
+	StartingPlayers.Reset();
 
 	CurrentMinigame->OnFinished.AddDynamic(this, &AMinigameManager::HandleMinigameFinished);
 	CurrentMinigame->StartMinigame(Players);
@@ -371,8 +456,22 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 
 	GiveRewards(*Minigame);
 
-	// Return on the next frame, so the minigame has finished its own finish logic first.
-	GetWorldTimerManager().SetTimerForNextTick(this, &AMinigameManager::ReturnPlayersToBoard);
+	// Leave the end of the minigame on screen for a moment, then close the curtain and go back behind it.
+	// Never sooner than the next frame, so the minigame has finished its own finish logic first.
+	if (FinishHoldTime > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(CurtainTimer, this, &AMinigameManager::CloseCurtainForBoard, FinishHoldTime, false);
+	}
+	else
+	{
+		GetWorldTimerManager().SetTimerForNextTick(this, &AMinigameManager::CloseCurtainForBoard);
+	}
+}
+
+void AMinigameManager::CloseCurtainForBoard()
+{
+	Curtain->Close(FText::GetEmpty());
+	Curtain->WhenClosed(FSimpleDelegate::CreateUObject(this, &AMinigameManager::ReturnPlayersToBoard));
 }
 
 /**
@@ -465,7 +564,7 @@ TArray<AChaosCarnivalPlayerState*> AMinigameManager::MovePlayersIntoMinigame(con
 
 		// Spawn the pawn in the minigame level, so it belongs to the minigame.
 		FActorSpawnParameters SpawnParams;
-		SpawnParams.OverrideLevel = MinigameLevel->GetLoadedLevel();
+		SpawnParams.OverrideLevel = MinigameLevel ? MinigameLevel->GetLoadedLevel() : nullptr;
 		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 		APawn* Pawn = World->SpawnActor<APawn>(
@@ -494,7 +593,7 @@ TArray<AChaosCarnivalPlayerState*> AMinigameManager::MovePlayersIntoMinigame(con
 
 /**
  * Puts every player back in control of their board pawn where they left it, then unloads the minigame
- * and tells the listeners that the minigame is over.
+ * and opens the curtain on the board. The listeners hear the minigame is over once it is open.
  */
 void AMinigameManager::ReturnPlayersToBoard()
 {
@@ -539,6 +638,11 @@ void AMinigameManager::ReturnPlayersToBoard()
 
 	UnloadMinigameLevel();
 
+	Curtain->Open(FSimpleDelegate::CreateUObject(this, &AMinigameManager::FinishReturnToBoard));
+}
+
+void AMinigameManager::FinishReturnToBoard()
+{
 	UE_LOG(
 		LogTemp,
 		Warning,
@@ -638,6 +742,8 @@ void AMinigameManager::UnloadMinigameLevel()
 {
 	// Stop waiting for the players' machines, in case the minigame is unloaded before it started.
 	GetWorldTimerManager().ClearTimer(ClientLoadTimer);
+	GetWorldTimerManager().ClearTimer(CurtainTimer);
+	StartingPlayers.Reset();
 
 	// Close the ready-up screen, in case the minigame is unloaded before everyone was ready.
 	if (ReadyUpMinigame)
