@@ -8,6 +8,7 @@
 
 class AChaosCarnivalGameState;
 class ATurnManager;
+class UItemDefinition;
 enum class ETurnPhase : uint8;
 
 /**
@@ -101,6 +102,21 @@ public:
 	/** @brief UI: skip using an item this turn. The server checks that it is this player's turn. */
 	UFUNCTION(BlueprintCallable, Category="Turn Actions")
 	void RequestSkipItem();
+
+	/**
+	 * @brief Asks the server to use one of this player's items (ItemChoice -> ReadyForSlot).
+	 * The TurnManager rejects it if it is not their turn or phase, or the item or target is invalid.
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestUseItem(UItemDefinition* Item, AActor* Target);
+
+	/**
+	 * @brief UI: use an item this turn. The server checks that it is this player's turn.
+	 * @param Item An item in this player's inventory.
+	 * @param Target For weapons: the rival's PlayerState. Traps go on this player's tile and utilities on this player.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Turn Actions")
+	void RequestUseItem(UItemDefinition* Item, AActor* Target);
 
 	/** @brief UI: spin the slot machine. The server checks that it is this player's turn. */
 	UFUNCTION(BlueprintCallable, Category="Turn Actions")

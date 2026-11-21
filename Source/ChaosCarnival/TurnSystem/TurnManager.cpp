@@ -17,6 +17,8 @@
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Settings/ChaosCarnivalSettings.h"
+#include "Items/ItemDefinition.h"
+#include "Items/ItemUseComponent.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -495,6 +497,87 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 		PlayerIndex + 1
 	);
 
+	return true;
+}
+
+/**
+ * Uses one of the active player's items on a target the server checks, then moves on to the slot machine.
+ */
+bool ATurnManager::UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AActor* Target)
+{
+	if (GetNetMode() == NM_Client) return false;
+	if (!IsActivePlayer(PlayerIndex) || CurrentPhase != ETurnPhase::ItemChoice || !IsValid(Item))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Item use rejected: Player %d is not active, it is not the item-choice phase, or there is no item."),
+			PlayerIndex + 1
+		);
+
+		return false;
+	}
+
+	APlayerController* PC = RegisteredPlayers.IsValidIndex(PlayerIndex) ? RegisteredPlayers[PlayerIndex].Get() : nullptr;
+	UItemUseComponent* ItemUse = IsValid(PC) ? PC->FindComponentByClass<UItemUseComponent>() : nullptr;
+	if (!ItemUse)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Item use rejected: Player %d's controller has no ItemUseComponent."), PlayerIndex + 1);
+		return false;
+	}
+
+	// The server picks the target, so a client can't put a trap somewhere else or attack itself.
+	AActor* ItemTarget = nullptr;
+	if (Item->Type == EItemType::Weapon)
+	{
+		int32 TargetIndex = INDEX_NONE;
+		for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
+		{
+			if (IsValid(Target) && GetBoardPlayerState(Index) == Target)
+			{
+				TargetIndex = Index;
+				break;
+			}
+		}
+		if (TargetIndex == INDEX_NONE || TargetIndex == PlayerIndex || IsPlayerEliminated(TargetIndex))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: a weapon needs a rival who is still in the match."));
+			return false;
+		}
+		ItemTarget = Target;
+	}
+	else if (Item->Type == EItemType::Trap)
+	{
+		// Traps go on the tile the user is standing on.
+		const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(PlayerIndex);
+		ItemTarget = PS ? PS->CurrentTile.Get() : nullptr;
+		if (!IsValid(ItemTarget))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: Player %d is not on a tile to put the trap on."), PlayerIndex + 1);
+			return false;
+		}
+	}
+
+	// Removes the item and fires OnItemUsed. Rejects items the player doesn't have.
+	if (!ItemUse->UseItem(Item, ItemTarget))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Item use rejected: Player %d can't use %s."), PlayerIndex + 1, *Item->Name.ToString());
+		return false;
+	}
+
+	SetPhase(ETurnPhase::UsingItem);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d used %s on %s."),
+		PlayerIndex + 1,
+		*Item->Name.ToString(),
+		ItemTarget ? *ItemTarget->GetName() : TEXT("themselves")
+	);
+
+	// The effect is applied by OnItemUsed listeners while UseItem runs, so the item is already done.
+	OnItemUseFinished();
 	return true;
 }
 

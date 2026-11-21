@@ -10,6 +10,7 @@ class AChaosCarnivalPlayerController;
 class AChaosCarnivalPlayerState;
 class APlayerController;
 class AMinigameManager;
+class UItemDefinition;
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -137,6 +138,20 @@ public:
 	//TODO: Add which item is used and which player it targets as parameters.
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool UseItem(int32 PlayerIndex);
+
+	/**
+	 * Uses one of the player's items, then moves on to the slot machine (ItemChoice -> UsingItem -> ReadyForSlot).
+	 * The server decides the target: weapons hit Target, which must be a rival's PlayerState that is still in the match;
+	 * traps go on the user's current tile and utilities on the user, whatever Target is.
+	 * The item's effect is applied by whoever listens to the player's ItemUseComponent OnItemUsed.
+	 *
+	 * @param PlayerIndex The player asking (must be the active player)
+	 * @param Item The item to use (must be in the player's inventory)
+	 * @param Target For weapons: the rival's PlayerState. Ignored for other items.
+	 * @return true if the item was used; false if it is not this player's item choice, or the item or target is invalid
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	bool UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AActor* Target);
 
 	/** Called when the item is done being used (UsingItem -> ReadyForSlot). */
 	UFUNCTION(BlueprintCallable, Category = "Turn")
@@ -336,6 +351,7 @@ private:
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
+	friend class FItemUseTest;
 	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
 
