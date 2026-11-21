@@ -1,5 +1,7 @@
 #include "UI/Panels/Action/ActionPanelWidget.h"
 #include "Player/ChaosCarnivalPlayerController.h"
+#include "UI/ItemUse/ItemUseWidget.h"
+#include "Inventory/InventoryComponent.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
@@ -31,6 +33,7 @@ void UActionPanelWidget::NativeOnInitialized()
 
 void UActionPanelWidget::NativeDestruct()
 {
+	CloseItemUseScreen();
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(RequestTimeoutTimer);
@@ -46,8 +49,9 @@ void UActionPanelWidget::NativeOnTurnStateChanged(ETurnPhase Phase, int32 Active
 
 bool UActionPanelWidget::CanUseItem_Implementation() const
 {
-	// No inventory yet.
-	return false;
+	const APlayerController* PlayerController = GetOwningPlayer();
+	const UInventoryComponent* Inventory = PlayerController ? PlayerController->FindComponentByClass<UInventoryComponent>() : nullptr;
+	return Inventory && !Inventory->GetItems().IsEmpty();
 }
 
 void UActionPanelWidget::RefreshActions(ETurnPhase Phase)
@@ -61,6 +65,13 @@ void UActionPanelWidget::RefreshActions(ETurnPhase Phase)
 	const bool bItemChoice = Phase == ETurnPhase::ItemChoice;
 	const bool bReadyForSlot = Phase == ETurnPhase::ReadyForSlot;
 	const bool bResolvingTile = Phase == ETurnPhase::ResolvingTile;
+
+	// Items can only be picked during item choice, e.g. the turn may have ended while the screen was open.
+	if (!bItemChoice || !IsLocalPlayersTurn())
+	{
+		CloseItemUseScreen();
+	}
+
 	if (!IsLocalPlayersTurn() || !(bItemChoice || bReadyForSlot || bResolvingTile))
 	{
 		HidePanel();
@@ -95,9 +106,41 @@ void UActionPanelWidget::HandleSkipItemClicked()
 
 void UActionPanelWidget::HandleUseItemClicked()
 {
-	LockButtons();
-	UE_LOG(LogTemp, Log, TEXT("ActionPanelWidget: Use item clicked; there is no use-item request to the server yet."));
+	if (ItemUseScreen)
+	{
+		return;
+	}
+
+	ItemUseScreen = CreateWidget<UItemUseWidget>(GetOwningPlayer(), UItemUseWidget::StaticClass());
+	if (!ItemUseScreen)
+	{
+		return;
+	}
+
+	// Above the HUD panels (10), below the tent curtain (100).
+	ItemUseScreen->AddToViewport(50);
+	ItemUseScreen->SetKeyboardFocus();
+	ItemUseScreen->OnClosed.AddUObject(this, &UActionPanelWidget::HandleItemUseScreenClosed);
 	OnUseItemRequested();
+}
+
+void UActionPanelWidget::HandleItemUseScreenClosed(bool bItemRequested)
+{
+	ItemUseScreen = nullptr;
+	if (bItemRequested)
+	{
+		// Wait for the server to move the turn on, as with the other buttons.
+		LockButtons();
+	}
+}
+
+void UActionPanelWidget::CloseItemUseScreen()
+{
+	if (ItemUseScreen)
+	{
+		// Clears ItemUseScreen through HandleItemUseScreenClosed.
+		ItemUseScreen->Cancel();
+	}
 }
 
 void UActionPanelWidget::HandleSpinClicked()

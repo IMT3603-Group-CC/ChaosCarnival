@@ -18,6 +18,13 @@
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Settings/ChaosCarnivalSettings.h"
+#include "Items/ItemDefinition.h"
+#include "Items/ItemUseComponent.h"
+#include "Items/WeaponItemDefinition.h"
+#include "Items/TrapItemDefinition.h"
+#include "Items/UtilityItemDefinition.h"
+#include "Player/Health/DamageInfo.h"
+#include "Kismet/GameplayStatics.h"
 #include "ShopTransactionComponent.h"
 
 /**
@@ -432,6 +439,10 @@ void ATurnManager::UpdatePlayerStatuses()
  */
 void ATurnManager::StartTurn() 
 {
+	// Rocket Skates and Rigged Reel only last for the turn they were used in.
+	TurnBonusSteps = 0;
+	TurnExtraSpins = 0;
+
 	// Set the current phase to item choice
 	SetPhase(ETurnPhase::ItemChoice);
 	UpdatePlayerStatuses();
@@ -497,6 +508,97 @@ bool ATurnManager::UseItem(int32 PlayerIndex)
 		PlayerIndex + 1
 	);
 
+	return true;
+}
+
+/**
+ * Uses one of the active player's items on a target the server checks, then moves on to the slot machine.
+ */
+bool ATurnManager::UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AActor* Target)
+{
+	if (GetNetMode() == NM_Client) return false;
+	if (!IsActivePlayer(PlayerIndex) || CurrentPhase != ETurnPhase::ItemChoice || !IsValid(Item))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Item use rejected: Player %d is not active, it is not the item-choice phase, or there is no item."),
+			PlayerIndex + 1
+		);
+
+		return false;
+	}
+
+	APlayerController* PC = RegisteredPlayers.IsValidIndex(PlayerIndex) ? RegisteredPlayers[PlayerIndex].Get() : nullptr;
+	UItemUseComponent* ItemUse = IsValid(PC) ? PC->FindComponentByClass<UItemUseComponent>() : nullptr;
+	if (!ItemUse)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Item use rejected: Player %d's controller has no ItemUseComponent."), PlayerIndex + 1);
+		return false;
+	}
+
+	// The server picks the target, so a client can't put a trap somewhere else or attack itself.
+	AActor* ItemTarget = nullptr;
+	if (Item->Type == EItemType::Weapon)
+	{
+		int32 TargetIndex = INDEX_NONE;
+		for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
+		{
+			if (IsValid(Target) && GetBoardPlayerState(Index) == Target)
+			{
+				TargetIndex = Index;
+				break;
+			}
+		}
+		if (TargetIndex == INDEX_NONE || TargetIndex == PlayerIndex || IsPlayerEliminated(TargetIndex))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: a weapon needs a rival who is still in the match."));
+			return false;
+		}
+		ItemTarget = Target;
+	}
+	else if (Item->Type == EItemType::Trap)
+	{
+		// Traps go on the tile the user is standing on.
+		const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(PlayerIndex);
+		ItemTarget = PS ? PS->CurrentTile.Get() : nullptr;
+		if (!IsValid(ItemTarget))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: Player %d is not on a tile to put the trap on."), PlayerIndex + 1);
+			return false;
+		}
+		if (HasTrap(ItemTarget))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: there is already a trap on %s."), *ItemTarget->GetName());
+			return false;
+		}
+	}
+
+	// Removes the item and fires OnItemUsed. Rejects items the player doesn't have.
+	if (!ItemUse->UseItem(Item, ItemTarget))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Item use rejected: Player %d can't use %s."), PlayerIndex + 1, *Item->Name.ToString());
+		return false;
+	}
+
+	SetPhase(ETurnPhase::UsingItem);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d used %s on %s."),
+		PlayerIndex + 1,
+		*Item->Name.ToString(),
+		ItemTarget ? *ItemTarget->GetName() : TEXT("themselves")
+	);
+
+	ApplyItemEffect(PlayerIndex, Item, ItemTarget);
+
+	// A hit can knock out the last rival and end the match, so only move on if the turn is still here.
+	if (CurrentPhase == ETurnPhase::UsingItem)
+	{
+		OnItemUseFinished();
+	}
 	return true;
 }
 
@@ -663,6 +765,14 @@ void ATurnManager::OnSlotResult(int32 Steps)
 		return;
 	}
 
+	// Rocket Skates add their steps to whatever was rolled.
+	if (TurnBonusSteps > 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Player %d gets %d extra steps."), ActivePlayerIndex + 1, TurnBonusSteps);
+		Steps += TurnBonusSteps;
+		TurnBonusSteps = 0;
+	}
+
 	PendingMovementSteps = Steps;
 	
 	// Update the current phase to moving
@@ -761,9 +871,14 @@ void ATurnManager::HandleSpinFinished(const TArray<int32>& Values)
 	}
 
 	// Three of a kind: the player picks any move in the jackpot range instead of a reel's value.
-	const TArray<FSlotChoiceOption> Options = SlotMachine->GetJackpot() == ESlotJackpot::ThreeOfAKind
+	TArray<FSlotChoiceOption> Options = SlotMachine->GetJackpot() == ESlotJackpot::ThreeOfAKind
 		? FSlotChoiceOptions::MakeJackpotOptions(SlotMachine->GetMoveOptions())
 		: FSlotChoiceOptions::MakeOptions(SlotMachine->GetRolledSymbols(), Values);
+	// A Rigged Reel lets the player throw these values away and spin again.
+	if (TurnExtraSpins > 0)
+	{
+		Options.Add(FSlotChoiceOptions::MakeSpinAgainOption());
+	}
 	bSlotChoicePending = true;
 	SlotChoicePlayer = BoardPC;
 	BoardPC->ClientOfferSlotChoices(Options, ++SlotChoiceRequestId);
@@ -799,9 +914,9 @@ bool ATurnManager::ChooseSlotValue(APlayerController* RequestingPlayer, int32 Re
 	{
 		RejectReason = TEXT("the slot machine is not waiting for a choice");
 	}
-	else if (!SlotMachine->GetMoveOptions().IsValidIndex(ReelIndex))
+	else if (ReelIndex == FSlotChoiceOptions::SpinAgainIndex ? TurnExtraSpins <= 0 : !SlotMachine->GetMoveOptions().IsValidIndex(ReelIndex))
 	{
-		RejectReason = TEXT("no such option");
+		RejectReason = ReelIndex == FSlotChoiceOptions::SpinAgainIndex ? TEXT("no extra spin left") : TEXT("no such option");
 	}
 
 	if (RejectReason)
@@ -813,7 +928,42 @@ bool ATurnManager::ChooseSlotValue(APlayerController* RequestingPlayer, int32 Re
 
 	// Close the player's panel, then move: ChooseMove fires OnMoveChosen -> HandleMoveChosen -> OnSlotResult.
 	ClearSlotChoiceOffer();
+	if (ReelIndex == FSlotChoiceOptions::SpinAgainIndex)
+	{
+		return SpinSlotAgain();
+	}
 	return SlotMachine->ChooseMove(ReelIndex);
+}
+
+/**
+ * Uses one of this turn's extra spins: drops the values the player was offered and spins the reels again.
+ * The player then picks from the new values (or spins again if they still have an extra spin).
+ */
+bool ATurnManager::SpinSlotAgain()
+{
+	if (!SlotMachine || TurnExtraSpins <= 0)
+	{
+		return false;
+	}
+	--TurnExtraSpins;
+
+	// Free the machine without moving, as when a turn ends while it waits for a choice.
+	if (SlotMachine->IsAwaitingChoice())
+	{
+		TGuardValue<bool> DiscardGuard(bDiscardingSlotChoice, true);
+		SlotMachine->ChooseMove(0);
+	}
+
+	if (!SlotMachine->Spin())
+	{
+		// Let the player spin normally instead of waiting for a result that never comes.
+		UE_LOG(LogTemp, Error, TEXT("Player %d's extra spin failed; back to the spin button."), ActivePlayerIndex + 1);
+		SetPhase(ETurnPhase::ReadyForSlot);
+		return false;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d spins again (%d extra spin(s) left)."), ActivePlayerIndex + 1, TurnExtraSpins);
+	return true;
 }
 
 void ATurnManager::ClearSlotChoiceOffer()
@@ -886,6 +1036,13 @@ void ATurnManager::OnMovementFinished()
 	// A minigame tile starts a minigame for every player. The turn ends when they are back on the board.
 	const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(ActivePlayerIndex);
 	const AActor* LandingTile = PS ? PS->CurrentTile.Get() : nullptr;
+
+	// A rival's trap goes off first. It can knock the player out, which ends their turn.
+	TriggerTrap(ActivePlayerIndex, PS ? PS->CurrentTile.Get() : nullptr);
+	if (CurrentPhase != ETurnPhase::ResolvingTile)
+	{
+		return;
+	}
 	if (IsValid(LandingTile) && LandingTile->ActorHasTag(MinigameTileTag))
 	{
 		if (MinigameManager && MinigameManager->StartRandomMinigame())
@@ -1017,12 +1174,13 @@ void ATurnManager::EndTurn()
 	CancelBoardMovement();
 	CancelSlotChoice();
 
-	// Move on to the next player who is still in the match.
+	// Move on to the next player who is still in the match and doesn't have to skip this turn.
 	do
 	{
 		ActivePlayerIndex++;
 	}
-	while (ActivePlayerIndex < PlayerCount && IsPlayerEliminated(ActivePlayerIndex));
+	while (ActivePlayerIndex < PlayerCount
+		&& (IsPlayerEliminated(ActivePlayerIndex) || ConsumeSkippedTurn(ActivePlayerIndex)));
 
 	// Every player has had their turn this round.
 	if (ActivePlayerIndex >= PlayerCount)
@@ -1075,10 +1233,18 @@ void ATurnManager::StartNextRound()
 	RoundNumber++;
 	ActivePlayerIndex = 0;
 
-	// At least one player is left, otherwise the game would already be over.
-	while (IsPlayerEliminated(ActivePlayerIndex))
+	// The first player who is still in the match and doesn't have to skip this turn.
+	while (ActivePlayerIndex < PlayerCount
+		&& (IsPlayerEliminated(ActivePlayerIndex) || ConsumeSkippedTurn(ActivePlayerIndex)))
 	{
 		ActivePlayerIndex++;
+	}
+
+	// Everyone left had to skip, so the whole round is skipped.
+	if (ActivePlayerIndex >= PlayerCount)
+	{
+		EndRound();
+		return;
 	}
 
 	PendingMovementSteps = 0;
@@ -1216,6 +1382,299 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 	}
 }
 
+
+/**
+ * Applies the effect of an item that was just used. Weapons hit their target, traps are left on their tile and
+ * utility items help the user.
+ */
+void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target)
+{
+	if (const UWeaponItemDefinition* Weapon = Cast<UWeaponItemDefinition>(Item))
+	{
+		ApplyWeaponEffect(UserIndex, *Weapon, Cast<AChaosCarnivalPlayerState>(Target));
+	}
+	else if (UTrapItemDefinition* Trap = Cast<UTrapItemDefinition>(Item))
+	{
+		PlaceTrap(UserIndex, *Trap, Target);
+	}
+	else if (const UUtilityItemDefinition* Utility = Cast<UUtilityItemDefinition>(Item))
+	{
+		ApplyUtilityEffect(UserIndex, *Utility);
+	}
+}
+
+/**
+ * Gives the user extra steps on this turn's move, a shield against the next hits, or extra spins this turn.
+ */
+void ATurnManager::ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinition& Utility)
+{
+	switch (Utility.Effect)
+	{
+	case EUtilityEffect::ExtraSteps:
+		TurnBonusSteps += Utility.Magnitude;
+		break;
+	case EUtilityEffect::Shield:
+		Shields.FindOrAdd(UserIndex) += Utility.Magnitude;
+		break;
+	case EUtilityEffect::Reroll:
+		TurnExtraSpins += Utility.Magnitude;
+		break;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("Player %d used %s."), UserIndex + 1, *Utility.Name.ToString());
+}
+
+bool ATurnManager::BlockHitWithShield(int32 PlayerIndex)
+{
+	int32* Remaining = Shields.Find(PlayerIndex);
+	if (!Remaining || *Remaining <= 0)
+	{
+		return false;
+	}
+
+	if (--*Remaining == 0)
+	{
+		Shields.Remove(PlayerIndex);
+	}
+	UE_LOG(LogTemp, Warning, TEXT("Player %d's shield blocked the hit."), PlayerIndex + 1);
+	return true;
+}
+
+/**
+ * Leaves a trap on a tile until a rival lands there. Shows the trap's TrapActor on the tile if it has one.
+ */
+void ATurnManager::PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor* Tile)
+{
+	if (!IsValid(Tile))
+	{
+		return;
+	}
+
+	FPlacedTrap& Placed = PlacedTraps.Add(Tile);
+	Placed.Trap = &Trap;
+	Placed.OwnerIndex = OwnerIndex;
+	if (UClass* MarkerClass = Trap.TrapActor.LoadSynchronous())
+	{
+		FActorSpawnParameters Spawn;
+		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Placed.Marker = GetWorld()->SpawnActor<AActor>(MarkerClass, Tile->GetActorTransform(), Spawn);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d left a %s on %s."), OwnerIndex + 1, *Trap.Name.ToString(), *Tile->GetName());
+}
+
+/**
+ * Sets off the trap on a tile when a rival lands there: damage, tickets stolen for the trap's owner, or skipped turns.
+ * The trap is used up. A player's own trap doesn't hit them and stays where it is.
+ */
+void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
+{
+	const FPlacedTrap* Found = IsValid(Tile) ? PlacedTraps.Find(Tile) : nullptr;
+	if (!Found || Found->OwnerIndex == PlayerIndex)
+	{
+		return;
+	}
+
+	// Remove it first: the hit can knock the player out and end the turn.
+	const FPlacedTrap Placed = *Found;
+	PlacedTraps.Remove(Tile);
+	if (IsValid(Placed.Marker))
+	{
+		Placed.Marker->Destroy();
+	}
+
+	AChaosCarnivalPlayerState* Victim = GetBoardPlayerState(PlayerIndex);
+	AChaosCarnivalPlayerState* Owner = GetBoardPlayerState(Placed.OwnerIndex);
+	if (!IsValid(Placed.Trap) || !IsValid(Victim))
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d set off player %d's %s on %s."),
+		PlayerIndex + 1, Placed.OwnerIndex + 1, *Placed.Trap->Name.ToString(), *Tile->GetName());
+
+	// A shield blocks the trap, which is still used up.
+	if (BlockHitWithShield(PlayerIndex))
+	{
+		return;
+	}
+
+	switch (Placed.Trap->Effect)
+	{
+	case ETrapEffect::Damage:
+		if (UHealthComponent* Health = Victim->GetHealthComponent())
+		{
+			FDamageInfo Hit;
+			Hit.Amount = Placed.Trap->Magnitude;
+			Hit.SourceType = EDamageSourceType::Trap;
+			Hit.DamageCauser = Placed.Marker;
+			Hit.InstigatorPlayer = Owner;
+			// A knockout is handled by HandlePlayerDied.
+			Health->ApplyDamage(Hit);
+		}
+		break;
+
+	case ETrapEffect::StealTickets:
+	{
+		UTicketComponent* From = Victim->GetTicketComponent();
+		UTicketComponent* To = Owner ? Owner->GetTicketComponent() : nullptr;
+		const int32 Stolen = From && To ? FMath::Min(Placed.Trap->Magnitude, From->GetTickets()) : 0;
+		if (Stolen > 0 && From->SpendTickets(Stolen))
+		{
+			To->AddTickets(Stolen);
+		}
+		break;
+	}
+
+	case ETrapEffect::SkipTurn:
+		AddSkippedTurns(PlayerIndex, Placed.Trap->Magnitude);
+		break;
+	}
+}
+
+/**
+ * Makes a player skip their next turns. The turn order passes over them until they are used up.
+ */
+void ATurnManager::AddSkippedTurns(int32 PlayerIndex, int32 Turns)
+{
+	if (!HasAuthority() || Turns <= 0 || PlayerIndex < 0 || PlayerIndex >= PlayerCount)
+	{
+		return;
+	}
+
+	SkippedTurns.FindOrAdd(PlayerIndex) += Turns;
+	UE_LOG(LogTemp, Warning, TEXT("Player %d will skip their next %d turn(s)."), PlayerIndex + 1, SkippedTurns[PlayerIndex]);
+}
+
+bool ATurnManager::ConsumeSkippedTurn(int32 PlayerIndex)
+{
+	int32* Turns = SkippedTurns.Find(PlayerIndex);
+	if (!Turns || *Turns <= 0)
+	{
+		return false;
+	}
+
+	if (--*Turns == 0)
+	{
+		SkippedTurns.Remove(PlayerIndex);
+	}
+	UE_LOG(LogTemp, Warning, TEXT("Player %d skips this turn."), PlayerIndex + 1);
+	return true;
+}
+
+/**
+ * Hits a rival with a weapon: damage, tickets stolen for the user, or pushed back along the board.
+ */
+void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim)
+{
+	AChaosCarnivalPlayerState* User = GetBoardPlayerState(UserIndex);
+	if (!IsValid(Victim) || !IsValid(User) || BlockHitWithShield(Victim->BoardPlayerIndex))
+	{
+		return;
+	}
+
+	switch (Weapon.Effect)
+	{
+	case EWeaponEffect::Damage:
+		if (UHealthComponent* Health = Victim->GetHealthComponent())
+		{
+			FDamageInfo Hit;
+			Hit.Amount = Weapon.Magnitude;
+			Hit.SourceType = EDamageSourceType::Weapon;
+			Hit.InstigatorPlayer = User;
+			// A knockout is handled by HandlePlayerDied.
+			const int32 Dealt = Health->ApplyDamage(Hit);
+			UE_LOG(LogTemp, Warning, TEXT("Player %d took %d damage."), Victim->BoardPlayerIndex + 1, Dealt);
+		}
+		break;
+
+	case EWeaponEffect::StealTickets:
+	{
+		UTicketComponent* From = Victim->GetTicketComponent();
+		UTicketComponent* To = User->GetTicketComponent();
+		// Take what the rival has, up to the weapon's amount.
+		const int32 Stolen = From && To ? FMath::Min(Weapon.Magnitude, From->GetTickets()) : 0;
+		if (Stolen > 0 && From->SpendTickets(Stolen))
+		{
+			To->AddTickets(Stolen);
+		}
+		UE_LOG(LogTemp, Warning, TEXT("Player %d stole %d tickets from player %d."),
+			UserIndex + 1, Stolen, Victim->BoardPlayerIndex + 1);
+		break;
+	}
+
+	case EWeaponEffect::PushBack:
+		PushPlayerBack(Victim->BoardPlayerIndex, Weapon.Magnitude);
+		break;
+	}
+}
+
+/**
+ * Moves a player Steps tiles back along the board, stopping at the start. Where paths merge, one of the
+ * paths leading in is picked at random.
+ */
+void ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
+{
+	AChaosCarnivalPlayerState* PS = GetBoardPlayerState(PlayerIndex);
+	AActor* const StartingTile = PS ? PS->CurrentTile.Get() : nullptr;
+	if (!IsValid(StartingTile))
+	{
+		return;
+	}
+
+	// Tiles only link forward, so look for the tiles that lead to the current one.
+	TArray<AActor*> AllTiles;
+	UGameplayStatics::GetAllActorsOfClass(this, StartingTile->GetClass(), AllTiles);
+	AActor* Tile = StartingTile;
+	int32 Moved = 0;
+	for (; Moved < Steps && Tile != StartTile; ++Moved)
+	{
+		TArray<AActor*> Previous;
+		for (AActor* Candidate : AllTiles)
+		{
+			if (FBoardTileLinks::GetNextTiles(Candidate).Contains(Tile))
+			{
+				Previous.Add(Candidate);
+			}
+		}
+		if (Previous.IsEmpty())
+		{
+			break;
+		}
+		Tile = Previous[FMath::RandHelper(Previous.Num())];
+	}
+
+	if (Tile == StartingTile)
+	{
+		return;
+	}
+
+	PS->CurrentTile = Tile;
+	PS->ForceNetUpdate();
+
+	// Same spot on the tile as in normal movement. Moved through the board component so every machine sees it.
+	APawn* Pawn = RegisteredPlayers.IsValidIndex(PlayerIndex) && IsValid(RegisteredPlayers[PlayerIndex])
+		? RegisteredPlayers[PlayerIndex]->GetPawn()
+		: nullptr;
+	if (IsValid(Pawn))
+	{
+		const FVector Location = Tile->GetActorLocation() + FVector(
+			(PlayerIndex % 2 == 0 ? -50.0f : 50.0f),
+			(PlayerIndex < 2 ? -50.0f : 50.0f),
+			PawnHeightOffset
+		);
+		if (UBoardPawnMovementComponent* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>())
+		{
+			Movement->StartTravel(Location, 0.05f);
+			Movement->StopTravel(true);
+		}
+		else
+		{
+			Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d was pushed back %d tiles to %s."), PlayerIndex + 1, Moved, *Tile->GetName());
+}
 
 bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
 {

@@ -247,6 +247,23 @@ void AChaosCarnivalPlayerController::ServerRequestSkipItem_Implementation()
 	}
 }
 
+void AChaosCarnivalPlayerController::RequestUseItem(UItemDefinition* Item, AActor* Target)
+{
+	ServerRequestUseItem(Item, Target);
+}
+
+void AChaosCarnivalPlayerController::ServerRequestUseItem_Implementation(UItemDefinition* Item, AActor* Target)
+{
+	ATurnManager* Manager = FindTurnManager();
+	const int32 PlayerIndex = GetServerBoardPlayerIndex();
+	// UseInventoryItem checks the turn, the phase, the item and the target.
+	if (!Manager || PlayerIndex == INDEX_NONE || !Manager->UseInventoryItem(PlayerIndex, Item, Target))
+	{
+		UE_LOG(LogTemp, Verbose, TEXT("%s: use item request rejected (board player %d, TurnManager %s)."),
+			*GetName(), PlayerIndex + 1, Manager ? TEXT("found") : TEXT("missing"));
+	}
+}
+
 void AChaosCarnivalPlayerController::ServerRequestSpin_Implementation()
 {
 	ATurnManager* Manager = FindTurnManager();

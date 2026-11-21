@@ -10,6 +10,10 @@ class AChaosCarnivalPlayerController;
 class AChaosCarnivalPlayerState;
 class APlayerController;
 class AMinigameManager;
+class UItemDefinition;
+struct FItemTestBoard;
+class UTrapItemDefinition;
+class UUtilityItemDefinition;
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -111,6 +115,24 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
  * Runs the turn order:
  * whose turn it is, which phase the turn is in, and when the game ends.
  */
+/** A trap waiting on a board tile for a rival to land there. */
+USTRUCT()
+struct FPlacedTrap
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UTrapItemDefinition> Trap = nullptr;
+
+	/** Turn index of the player who placed it. Their own trap doesn't hit them. */
+	UPROPERTY()
+	int32 OwnerIndex = INDEX_NONE;
+
+	/** The trap's TrapActor shown on the tile, if it has one. */
+	UPROPERTY()
+	TObjectPtr<AActor> Marker = nullptr;
+};
+
 UCLASS()
 class CHAOSCARNIVAL_API ATurnManager : public AActor
 {
@@ -137,6 +159,20 @@ public:
 	//TODO: Add which item is used and which player it targets as parameters.
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	bool UseItem(int32 PlayerIndex);
+
+	/**
+	 * Uses one of the player's items, then moves on to the slot machine (ItemChoice -> UsingItem -> ReadyForSlot).
+	 * The server decides the target: weapons hit Target, which must be a rival's PlayerState that is still in the match;
+	 * traps go on the user's current tile and utilities on the user, whatever Target is.
+	 * The item's effect is applied by whoever listens to the player's ItemUseComponent OnItemUsed.
+	 *
+	 * @param PlayerIndex The player asking (must be the active player)
+	 * @param Item The item to use (must be in the player's inventory)
+	 * @param Target For weapons: the rival's PlayerState. Ignored for other items.
+	 * @return true if the item was used; false if it is not this player's item choice, or the item or target is invalid
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	bool UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AActor* Target);
 
 	/** Called when the item is done being used (UsingItem -> ReadyForSlot). */
 	UFUNCTION(BlueprintCallable, Category = "Turn")
@@ -246,6 +282,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool IsPlayerEliminated(int32 PlayerIndex) const { return EliminatedPlayers.Contains(PlayerIndex); }
 
+	/** True if a trap is waiting on Tile. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool HasTrap(const AActor* Tile) const { return PlacedTraps.Contains(const_cast<AActor*>(Tile)); }
+
+	/** How many of their next turns the player will skip, e.g. after a Glue Geyser. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetSkippedTurns(int32 PlayerIndex) const { return SkippedTurns.FindRef(PlayerIndex); }
+
+	/** How many weapon or trap hits the player's shield will still block, e.g. after a Bubble of Trouble. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetShields(int32 PlayerIndex) const { return Shields.FindRef(PlayerIndex); }
+
+	/** Makes a player skip their next Turns turns (server only). */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	void AddSkippedTurns(int32 PlayerIndex, int32 Turns);
+
 	/**
 	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
 	 *
@@ -297,6 +349,33 @@ protected:
 private:
 	void StartTurn();
 	void SetPhase(ETurnPhase NewPhase);
+
+	/** Applies the effect of an item the player at UserIndex just used on Target (server only). */
+	void ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target);
+
+	/** Hits Victim with Weapon: damage, tickets stolen for the user, or pushed back along the board. */
+	void ApplyWeaponEffect(int32 UserIndex, const class UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim);
+
+	/** Moves a player Steps tiles back along the board, stopping at the start tile. */
+	void PushPlayerBack(int32 PlayerIndex, int32 Steps);
+
+	/** Leaves Trap on Tile until a rival lands there, showing its TrapActor if it has one. */
+	void PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor* Tile);
+
+	/** Sets off the trap on Tile if there is one and PlayerIndex didn't place it, then removes it. */
+	void TriggerTrap(int32 PlayerIndex, AActor* Tile);
+
+	/** If the player has a turn to skip, uses it up and returns true. */
+	bool ConsumeSkippedTurn(int32 PlayerIndex);
+
+	/** Gives the user extra steps this turn, a shield, or extra spins this turn. */
+	void ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinition& Utility);
+
+	/** If the player has a shield, uses it up to block a hit and returns true. */
+	bool BlockHitWithShield(int32 PlayerIndex);
+
+	/** Uses one of this turn's extra spins: drops the offered values and spins the reels again. */
+	bool SpinSlotAgain();
 	void EndTurn();
 	void EndRound();
 	void StartNextRound();
@@ -336,6 +415,12 @@ private:
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
+	friend class FItemUseTest;
+	friend class FWeaponEffectsTest;
+	friend class FWeaponKnockoutTest;
+	friend struct FItemTestBoard;
+	friend class FTrapEffectsTest;
+	friend class FUtilityEffectsTest;
 	friend class FShopTileTest;
 	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
@@ -448,6 +533,22 @@ private:
 	/** Players who are out of the match. Their turns are skipped. */
 	UPROPERTY(VisibleAnywhere, Category = "Turn")
 	TSet<int32> EliminatedPlayers;
+
+	/** Traps waiting on the board, by tile (server only). */
+	UPROPERTY()
+	TMap<TObjectPtr<AActor>, FPlacedTrap> PlacedTraps;
+
+	/** How many of their next turns each player skips, by turn index (server only). */
+	TMap<int32, int32> SkippedTurns;
+
+	/** How many weapon or trap hits each player's shield still blocks, by turn index (server only). */
+	TMap<int32, int32> Shields;
+
+	/** Extra steps added to the active player's move this turn (server only). */
+	int32 TurnBonusSteps = 0;
+
+	/** Extra spins the active player may still take this turn (server only). */
+	int32 TurnExtraSpins = 0;
 
 	int32 ActivePlayerIndex = 0;
 	int32 RoundNumber = 1;
