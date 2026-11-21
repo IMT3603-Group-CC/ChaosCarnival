@@ -20,6 +20,7 @@
 #include "Items/ItemDefinition.h"
 #include "Items/ItemUseComponent.h"
 #include "Items/WeaponItemDefinition.h"
+#include "Items/TrapItemDefinition.h"
 #include "Player/Health/DamageInfo.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -559,6 +560,11 @@ bool ATurnManager::UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AA
 			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: Player %d is not on a tile to put the trap on."), PlayerIndex + 1);
 			return false;
 		}
+		if (HasTrap(ItemTarget))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: there is already a trap on %s."), *ItemTarget->GetName());
+			return false;
+		}
 	}
 
 	// Removes the item and fires OnItemUsed. Rejects items the player doesn't have.
@@ -975,6 +981,13 @@ void ATurnManager::OnMovementFinished()
 	// A minigame tile starts a minigame for every player. The turn ends when they are back on the board.
 	const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(ActivePlayerIndex);
 	const AActor* LandingTile = PS ? PS->CurrentTile.Get() : nullptr;
+
+	// A rival's trap goes off first. It can knock the player out, which ends their turn.
+	TriggerTrap(ActivePlayerIndex, PS ? PS->CurrentTile.Get() : nullptr);
+	if (CurrentPhase != ETurnPhase::ResolvingTile)
+	{
+		return;
+	}
 	if (IsValid(LandingTile) && LandingTile->ActorHasTag(MinigameTileTag))
 	{
 		if (MinigameManager && MinigameManager->StartRandomMinigame())
@@ -1077,12 +1090,13 @@ void ATurnManager::EndTurn()
 	CancelBoardMovement();
 	CancelSlotChoice();
 
-	// Move on to the next player who is still in the match.
+	// Move on to the next player who is still in the match and doesn't have to skip this turn.
 	do
 	{
 		ActivePlayerIndex++;
 	}
-	while (ActivePlayerIndex < PlayerCount && IsPlayerEliminated(ActivePlayerIndex));
+	while (ActivePlayerIndex < PlayerCount
+		&& (IsPlayerEliminated(ActivePlayerIndex) || ConsumeSkippedTurn(ActivePlayerIndex)));
 
 	// Every player has had their turn this round.
 	if (ActivePlayerIndex >= PlayerCount)
@@ -1135,10 +1149,18 @@ void ATurnManager::StartNextRound()
 	RoundNumber++;
 	ActivePlayerIndex = 0;
 
-	// At least one player is left, otherwise the game would already be over.
-	while (IsPlayerEliminated(ActivePlayerIndex))
+	// The first player who is still in the match and doesn't have to skip this turn.
+	while (ActivePlayerIndex < PlayerCount
+		&& (IsPlayerEliminated(ActivePlayerIndex) || ConsumeSkippedTurn(ActivePlayerIndex)))
 	{
 		ActivePlayerIndex++;
+	}
+
+	// Everyone left had to skip, so the whole round is skipped.
+	if (ActivePlayerIndex >= PlayerCount)
+	{
+		EndRound();
+		return;
 	}
 
 	PendingMovementSteps = 0;
@@ -1325,8 +1347,8 @@ static TArray<AActor*> GetNextBoardTiles(AActor* Tile)
 }
 
 /**
- * Applies the effect of an item that was just used. Weapons hit their target here.
- * Traps and utility items have no effect yet.
+ * Applies the effect of an item that was just used. Weapons hit their target and traps are left on their tile.
+ * Utility items have no effect yet.
  */
 void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target)
 {
@@ -1334,6 +1356,126 @@ void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActo
 	{
 		ApplyWeaponEffect(UserIndex, *Weapon, Cast<AChaosCarnivalPlayerState>(Target));
 	}
+	else if (UTrapItemDefinition* Trap = Cast<UTrapItemDefinition>(Item))
+	{
+		PlaceTrap(UserIndex, *Trap, Target);
+	}
+}
+
+/**
+ * Leaves a trap on a tile until a rival lands there. Shows the trap's TrapActor on the tile if it has one.
+ */
+void ATurnManager::PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor* Tile)
+{
+	if (!IsValid(Tile))
+	{
+		return;
+	}
+
+	FPlacedTrap& Placed = PlacedTraps.Add(Tile);
+	Placed.Trap = &Trap;
+	Placed.OwnerIndex = OwnerIndex;
+	if (UClass* MarkerClass = Trap.TrapActor.LoadSynchronous())
+	{
+		FActorSpawnParameters Spawn;
+		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Placed.Marker = GetWorld()->SpawnActor<AActor>(MarkerClass, Tile->GetActorTransform(), Spawn);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d left a %s on %s."), OwnerIndex + 1, *Trap.Name.ToString(), *Tile->GetName());
+}
+
+/**
+ * Sets off the trap on a tile when a rival lands there: damage, tickets stolen for the trap's owner, or skipped turns.
+ * The trap is used up. A player's own trap doesn't hit them and stays where it is.
+ */
+void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
+{
+	const FPlacedTrap* Found = IsValid(Tile) ? PlacedTraps.Find(Tile) : nullptr;
+	if (!Found || Found->OwnerIndex == PlayerIndex)
+	{
+		return;
+	}
+
+	// Remove it first: the hit can knock the player out and end the turn.
+	const FPlacedTrap Placed = *Found;
+	PlacedTraps.Remove(Tile);
+	if (IsValid(Placed.Marker))
+	{
+		Placed.Marker->Destroy();
+	}
+
+	AChaosCarnivalPlayerState* Victim = GetBoardPlayerState(PlayerIndex);
+	AChaosCarnivalPlayerState* Owner = GetBoardPlayerState(Placed.OwnerIndex);
+	if (!IsValid(Placed.Trap) || !IsValid(Victim))
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d set off player %d's %s on %s."),
+		PlayerIndex + 1, Placed.OwnerIndex + 1, *Placed.Trap->Name.ToString(), *Tile->GetName());
+
+	switch (Placed.Trap->Effect)
+	{
+	case ETrapEffect::Damage:
+		if (UHealthComponent* Health = Victim->GetHealthComponent())
+		{
+			FDamageInfo Hit;
+			Hit.Amount = Placed.Trap->Magnitude;
+			Hit.SourceType = EDamageSourceType::Trap;
+			Hit.DamageCauser = Placed.Marker;
+			Hit.InstigatorPlayer = Owner;
+			// A knockout is handled by HandlePlayerDied.
+			Health->ApplyDamage(Hit);
+		}
+		break;
+
+	case ETrapEffect::StealTickets:
+	{
+		UTicketComponent* From = Victim->GetTicketComponent();
+		UTicketComponent* To = Owner ? Owner->GetTicketComponent() : nullptr;
+		const int32 Stolen = From && To ? FMath::Min(Placed.Trap->Magnitude, From->GetTickets()) : 0;
+		if (Stolen > 0 && From->SpendTickets(Stolen))
+		{
+			To->AddTickets(Stolen);
+		}
+		break;
+	}
+
+	case ETrapEffect::SkipTurn:
+		AddSkippedTurns(PlayerIndex, Placed.Trap->Magnitude);
+		break;
+	}
+}
+
+/**
+ * Makes a player skip their next turns. The turn order passes over them until they are used up.
+ */
+void ATurnManager::AddSkippedTurns(int32 PlayerIndex, int32 Turns)
+{
+	if (!HasAuthority() || Turns <= 0 || PlayerIndex < 0 || PlayerIndex >= PlayerCount)
+	{
+		return;
+	}
+
+	SkippedTurns.FindOrAdd(PlayerIndex) += Turns;
+	UE_LOG(LogTemp, Warning, TEXT("Player %d will skip their next %d turn(s)."), PlayerIndex + 1, SkippedTurns[PlayerIndex]);
+}
+
+bool ATurnManager::ConsumeSkippedTurn(int32 PlayerIndex)
+{
+	int32* Turns = SkippedTurns.Find(PlayerIndex);
+	if (!Turns || *Turns <= 0)
+	{
+		return false;
+	}
+
+	if (--*Turns == 0)
+	{
+		SkippedTurns.Remove(PlayerIndex);
+	}
+	UE_LOG(LogTemp, Warning, TEXT("Player %d skips this turn."), PlayerIndex + 1);
+	return true;
 }
 
 /**

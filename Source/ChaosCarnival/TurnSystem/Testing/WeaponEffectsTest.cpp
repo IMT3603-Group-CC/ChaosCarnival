@@ -1,6 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
-#include "Misc/AutomationTest.h"
+#include "TurnSystem/Testing/ItemTestBoard.h"
 #include "TurnSystem/TurnManager.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -16,50 +16,15 @@
 
 namespace WeaponEffectsTest
 {
-	/** A board of TileCount tiles in a straight line, a TurnManager and PlayerCount players with the three weapons. */
-	struct FBoard
+	/** The item test board, plus the three catalog weapons every player holds. */
+	struct FBoard : FItemTestBoard
 	{
-		UWorld* World = nullptr;
-		ATurnManager* Manager = nullptr;
-		TArray<AActor*> Tiles;
-		TArray<AChaosCarnivalPlayerController*> Players;
-		TArray<AChaosCarnivalPlayerState*> States;
 		UWeaponItemDefinition* Confetti = nullptr;
 		UWeaponItemDefinition* SpringBox = nullptr;
 		UWeaponItemDefinition* Tornado = nullptr;
 
 		bool Build(FAutomationTestBase& Test, int32 TileCount, int32 PlayerCount)
 		{
-			UClass* TileClass = LoadClass<AActor>(nullptr, TEXT("/Game/ChaosCarnavial/Blueprints/BP_Tile.BP_Tile_C"));
-			FArrayProperty* LinksProperty = TileClass ? FindFProperty<FArrayProperty>(TileClass, TEXT("AdjacentSpaces")) : nullptr;
-			FObjectPropertyBase* LinkProperty = LinksProperty ? CastField<FObjectPropertyBase>(LinksProperty->Inner) : nullptr;
-			if (!Test.TestNotNull(TEXT("BP_Tile actor link array"), LinkProperty)) return false;
-
-			World = UWorld::CreateWorld(EWorldType::Game, false);
-			if (!Test.TestNotNull(TEXT("Isolated test world"), World)) return false;
-			FActorSpawnParameters Spawn;
-			Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-			for (int32 Index = 0; Index < TileCount; ++Index)
-			{
-				Tiles.Add(World->SpawnActor<AActor>(TileClass, FVector(Index * 300.f, 0, 0), FRotator::ZeroRotator, Spawn));
-			}
-			for (int32 Index = 0; Index < TileCount; ++Index)
-			{
-				FScriptArrayHelper Links(LinksProperty, LinksProperty->ContainerPtrToValuePtr<void>(Tiles[Index]));
-				const bool bHasNext = Index + 1 < TileCount;
-				Links.EmptyAndAddValues(bHasNext ? 1 : 0);
-				if (bHasNext)
-				{
-					LinkProperty->SetObjectPropertyValue(Links.GetRawPtr(0), Tiles[Index + 1]);
-				}
-			}
-
-			Manager = World->SpawnActor<ATurnManager>();
-			Manager->StartTile = Tiles[0];
-			Manager->PlayerCount = PlayerCount;
-			Manager->DispatchBeginPlay();
-
 			const TArray<UItemDefinition*> Items = UChaosShopCatalog::GetChaosItems();
 			Confetti = Cast<UWeaponItemDefinition>(Items[0]);
 			SpringBox = Cast<UWeaponItemDefinition>(Items[1]);
@@ -70,43 +35,7 @@ namespace WeaponEffectsTest
 			{
 				return false;
 			}
-
-			for (int32 Index = 0; Index < PlayerCount; ++Index)
-			{
-				auto* PC = World->SpawnActor<AChaosCarnivalPlayerController>();
-				PC->PlayerState = World->SpawnActor<AChaosCarnivalPlayerState>();
-				PC->Possess(World->SpawnActor<ACharacter>(ACharacter::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Spawn));
-				Manager->RegisterPlayer(PC);
-				PC->Inventory->AddItem(Confetti, 1);
-				PC->Inventory->AddItem(SpringBox, 1);
-				PC->Inventory->AddItem(Tornado, 1);
-				Players.Add(PC);
-				States.Add(PC->GetPlayerState<AChaosCarnivalPlayerState>());
-
-				// This world never initializes its actors, so give health its starting value like a real match does.
-				UActorComponent* Health = States.Last()->GetHealthComponent();
-				if (Health && !Health->HasBeenInitialized())
-				{
-					Health->InitializeComponent();
-				}
-			}
-			return Test.TestEqual(TEXT("Player 1 starts with item choice"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
-		}
-
-		/** Spins 1 and ends the turn, so the next player gets item choice. */
-		void FinishTurn(int32 PlayerIndex)
-		{
-			Manager->ActivateSlot(PlayerIndex);
-			Manager->OnSlotResult(1);
-			Manager->StartNextTile();
-			if (Manager->MovementDestination) Manager->CompleteTileStep();
-			Manager->OnTileResolved();
-		}
-
-		void Destroy()
-		{
-			if (Manager) Manager->Destroy();
-			if (World) World->DestroyWorld(false);
+			return FItemTestBoard::Build(Test, TileCount, PlayerCount, {Confetti, SpringBox, Tornado});
 		}
 	};
 }
