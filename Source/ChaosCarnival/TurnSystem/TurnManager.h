@@ -336,6 +336,7 @@ private:
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
+	friend class FShopTileTest;
 	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
 
@@ -429,6 +430,10 @@ private:
 	/** Landing on a tile with this actor tag takes TileTicketAmount tickets, or all the player has if they have fewer. */
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	FName RedTileTag = TEXT("RedTile");
+
+	/** Landing on a tile with this actor tag opens the shop for the player who landed there. */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	FName ShopTileTag = TEXT("ShopTile");
 
 	/** How many tickets a blue tile gives and a red tile takes. */
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "0"))
