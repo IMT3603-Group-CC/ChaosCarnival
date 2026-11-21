@@ -94,10 +94,11 @@ To give the Windows build an icon, set **Project Settings → Platforms → Wind
 
 ## Chaos shop
 
-Press **B** in a game using `ChaosCarnivalPlayerController` to open the native
-shop; press **Esc** or the back button to close it. This shortcut currently
-allows shopping anywhere. Players start with zero tickets; earn tickets or
-add them through `TicketComponent` when testing.
+Landing on a brown shop tile (a `BP_Tile` with the `ShopTile` tag) opens the
+native shop for that player. Press **Esc** or the back button to close it, then
+**End turn**. In non-shipping builds **B** opens the shop anywhere for testing.
+Players start with zero tickets; earn tickets or add them through
+`TicketComponent` when testing.
 
 | Item | Tickets | Effect definition |
 | --- | ---: | --- |
@@ -113,10 +114,11 @@ add them through `TicketComponent` when testing.
 The catalog uses native item class defaults with stable object identities for
 inventory replication, so no extra data assets are required. `ShopTile` exposes
 the same eight entries through `AvailableItems`, including existing Blueprint
-row field names. Existing `OpenShopInterface` Blueprint overrides still run;
-call the parent implementation (single local player) or the owning player's
-`Shop.OpenShop` to show the new menu. Multiplayer UI should be opened on the
-buyer's client. Existing widget assets are not modified by this change.
+row field names. `OpenShopInterface` opens the shop for the local player and
+`OpenShopFor` for a given player, on their own machine. `PurchaseItem` buys on
+the server, or asks the server when called on the buyer's client. The old
+`BP_ShopTile`, `WBP_ShopMenu` and `WBP_ShopItem` assets are kept but are not
+used on the board.
 
 Purchases run through the replicated controller shop component. The server
 accepts catalog items only, ignores client-supplied prices, checks capacity
