@@ -2,7 +2,7 @@
 #include "Shop/ChaosShopCatalog.h"
 #include "ShopTransactionComponent.h"
 #include "GameFramework/PlayerController.h"
-#include "Kismet/GameplayStatics.h"
+#include "Engine/Engine.h"
 
 AShopTile::AShopTile()
 {
@@ -31,20 +31,37 @@ void AShopTile::PostInitializeComponents()
 
 void AShopTile::OpenShopInterface_Implementation()
 {
-    if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+    // Player 0 is the host on a listen server, so look for this machine's own player instead.
+    OpenShopFor(GEngine ? GEngine->GetFirstLocalPlayerController(GetWorld()) : nullptr);
+}
+
+void AShopTile::OpenShopFor(APlayerController* Player)
+{
+    UShopTransactionComponent* Shop = Player ? Player->FindComponentByClass<UShopTransactionComponent>() : nullptr;
+    if (!Shop) return;
+    if (Player->IsLocalController())
     {
-        if (UShopTransactionComponent* Shop = PC->FindComponentByClass<UShopTransactionComponent>()) Shop->OpenShop();
+        Shop->OpenShop();
+    }
+    else if (Player->HasAuthority())
+    {
+        // A remote player's controller on the server: open it on their machine.
+        Shop->ClientOpenShop();
     }
 }
 
 bool AShopTile::PurchaseItem(APlayerController* Buyer, FString ItemName, int32 ItemPrice)
 {
-    if (!HasAuthority() || !Buyer) return false;
-    UShopTransactionComponent* Shop = Buyer->FindComponentByClass<UShopTransactionComponent>();
+    UShopTransactionComponent* Shop = Buyer ? Buyer->FindComponentByClass<UShopTransactionComponent>() : nullptr;
     if (!Shop) return false;
     for (UItemDefinition* Item : UChaosShopCatalog::GetChaosItems())
     {
-        if (Item->Name.ToString() == ItemName) return Shop->TryPurchase(Item);
+        if (Item->Name.ToString() != ItemName) continue;
+        if (Buyer->HasAuthority()) return Shop->TryPurchase(Item);
+        // Only the buyer's own client may ask the server; it checks everything again.
+        if (!Buyer->IsLocalController()) return false;
+        Shop->Server_AttemptPurchase(Item, Item->Price);
+        return true;
     }
     return false;
 }

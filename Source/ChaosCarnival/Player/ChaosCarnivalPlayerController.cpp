@@ -40,7 +40,10 @@ namespace
 void AChaosCarnivalPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+#if !UE_BUILD_SHIPPING
+	// Test shortcut that opens the shop anywhere. In the real game the shop only opens on a shop tile.
 	InputComponent->BindKey(EKeys::B, IE_Pressed, Shop.Get(), &UShopTransactionComponent::OpenShop);
+#endif
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ThisClass::ToggleMapView);
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
