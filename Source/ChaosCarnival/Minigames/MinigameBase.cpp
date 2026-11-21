@@ -24,6 +24,9 @@ AMinigameBase::AMinigameBase()
 	{
 		PlacementRewards.AddDefaulted_GetRef().Tickets = Tickets;
 	}
+
+	// The winner of every minigame also gets a Joker Card (team decision). Players tied for 1st place all get one.
+	PlacementRewards[0].JokerCards = 1;
 }
 
 /**
