@@ -14,6 +14,7 @@
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerStatus/PlayerStatusComponent.h"
 #include "TurnSystem/SlotChoiceTypes.h"
+#include "TurnSystem/BoardPathTypes.h"
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Settings/ChaosCarnivalSettings.h"
@@ -1186,54 +1187,6 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 }
 
 
-static TArray<AActor*> GetNextBoardTiles(AActor* Tile)
-{
-	TArray<AActor*> Choices;
-	if (!IsValid(Tile))
-	{
-		return Choices;
-	}
-
-	const FObjectPropertyBase* Property =
-		FindFProperty<FObjectPropertyBase>(
-			Tile->GetClass(),
-			TEXT("NextTile")
-		);
-
-	if (Property)
-	{
-		if (AActor* Next = Cast<AActor>(Property->GetObjectPropertyValue_InContainer(Tile)); IsValid(Next))
-		{
-			Choices.Add(Next);
-		}
-		return Choices;
-	}
-
-	const FArrayProperty* AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("NextTile"));
-	if (!AdjacentSpaces)
-	{
-		AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("AdjacentSpaces"));
-	}
-	const FObjectPropertyBase* TileProperty = AdjacentSpaces ? CastField<FObjectPropertyBase>(AdjacentSpaces->Inner) : nullptr;
-	if (TileProperty)
-	{
-		FScriptArrayHelper Links(AdjacentSpaces, AdjacentSpaces->ContainerPtrToValuePtr<void>(Tile));
-		for (int32 Index = 0; Index < Links.Num(); ++Index)
-		{
-			AActor* Next = Cast<AActor>(TileProperty->GetObjectPropertyValue(Links.GetRawPtr(Index)));
-			if (IsValid(Next))
-			{
-				Choices.AddUnique(Next);
-			}
-		}
-		return Choices;
-	}
-
-	UE_LOG(LogTemp, Warning, TEXT("Tile %s needs NextTile or an AdjacentSpaces actor array."), *Tile->GetName());
-	return Choices;
-}
-
-
 bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
 {
 	if (GetNetMode() == NM_Client || !HasAuthority() ||
@@ -1283,7 +1236,7 @@ void ATurnManager::StartNextTile()
 	APlayerController* PC = RegisteredPlayers.IsValidIndex(Index) ? RegisteredPlayers[Index].Get() : nullptr;
 	APawn* Pawn = IsValid(PC) ? PC->GetPawn() : nullptr;
 	AChaosCarnivalPlayerState* PS = IsValid(PC) ? PC->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
-	const TArray<AActor*> Choices = IsValid(PS) ? GetNextBoardTiles(PS->CurrentTile) : TArray<AActor*>();
+	const TArray<AActor*> Choices = IsValid(PS) ? FBoardTileLinks::GetNextTiles(PS->CurrentTile) : TArray<AActor*>();
 	AActor* Destination = SelectedNextTile;
 	SelectedNextTile = nullptr;
 	if (!IsValid(Destination) && Choices.Num() > 1 && IsValid(Pawn))
