@@ -14,6 +14,7 @@
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerStatus/PlayerStatusComponent.h"
 #include "TurnSystem/SlotChoiceTypes.h"
+#include "TurnSystem/BoardPathTypes.h"
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Settings/ChaosCarnivalSettings.h"
@@ -24,6 +25,7 @@
 #include "Items/UtilityItemDefinition.h"
 #include "Player/Health/DamageInfo.h"
 #include "Kismet/GameplayStatics.h"
+#include "ShopTransactionComponent.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -1102,6 +1104,35 @@ void ATurnManager::OnMovementFinished()
 		}
 	}
 
+	// Shop tiles open the shop on the player's own machine. The turn waits here until they press End turn.
+	if (IsValid(LandingTile) && LandingTile->ActorHasTag(ShopTileTag))
+	{
+		APlayerController* PC = RegisteredPlayers.IsValidIndex(ActivePlayerIndex) ? RegisteredPlayers[ActivePlayerIndex].Get() : nullptr;
+		UShopTransactionComponent* Shop = IsValid(PC) ? PC->FindComponentByClass<UShopTransactionComponent>() : nullptr;
+		if (Shop)
+		{
+			Shop->ClientOpenShop();
+
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d landed on shop tile %s. Opening the shop."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName()
+			);
+		}
+		else
+		{
+			UE_LOG(
+				LogTemp,
+				Error,
+				TEXT("Player %d landed on shop tile %s, but their controller has no ShopTransactionComponent."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName()
+			);
+		}
+	}
+
 	//TODO: Notify the tile system to resolve other landing tile effects. It should call OnTileResolved() when done.
 }
 
@@ -1352,53 +1383,6 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 }
 
 
-static TArray<AActor*> GetNextBoardTiles(AActor* Tile)
-{
-	TArray<AActor*> Choices;
-	if (!IsValid(Tile))
-	{
-		return Choices;
-	}
-
-	const FObjectPropertyBase* Property =
-		FindFProperty<FObjectPropertyBase>(
-			Tile->GetClass(),
-			TEXT("NextTile")
-		);
-
-	if (Property)
-	{
-		if (AActor* Next = Cast<AActor>(Property->GetObjectPropertyValue_InContainer(Tile)); IsValid(Next))
-		{
-			Choices.Add(Next);
-		}
-		return Choices;
-	}
-
-	const FArrayProperty* AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("NextTile"));
-	if (!AdjacentSpaces)
-	{
-		AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("AdjacentSpaces"));
-	}
-	const FObjectPropertyBase* TileProperty = AdjacentSpaces ? CastField<FObjectPropertyBase>(AdjacentSpaces->Inner) : nullptr;
-	if (TileProperty)
-	{
-		FScriptArrayHelper Links(AdjacentSpaces, AdjacentSpaces->ContainerPtrToValuePtr<void>(Tile));
-		for (int32 Index = 0; Index < Links.Num(); ++Index)
-		{
-			AActor* Next = Cast<AActor>(TileProperty->GetObjectPropertyValue(Links.GetRawPtr(Index)));
-			if (IsValid(Next))
-			{
-				Choices.AddUnique(Next);
-			}
-		}
-		return Choices;
-	}
-
-	UE_LOG(LogTemp, Warning, TEXT("Tile %s needs NextTile or an AdjacentSpaces actor array."), *Tile->GetName());
-	return Choices;
-}
-
 /**
  * Applies the effect of an item that was just used. Weapons hit their target, traps are left on their tile and
  * utility items help the user.
@@ -1647,7 +1631,7 @@ void ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 		TArray<AActor*> Previous;
 		for (AActor* Candidate : AllTiles)
 		{
-			if (GetNextBoardTiles(Candidate).Contains(Tile))
+			if (FBoardTileLinks::GetNextTiles(Candidate).Contains(Tile))
 			{
 				Previous.Add(Candidate);
 			}
@@ -1691,7 +1675,6 @@ void ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 
 	UE_LOG(LogTemp, Warning, TEXT("Player %d was pushed back %d tiles to %s."), PlayerIndex + 1, Moved, *Tile->GetName());
 }
-
 
 bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
 {
@@ -1742,7 +1725,7 @@ void ATurnManager::StartNextTile()
 	APlayerController* PC = RegisteredPlayers.IsValidIndex(Index) ? RegisteredPlayers[Index].Get() : nullptr;
 	APawn* Pawn = IsValid(PC) ? PC->GetPawn() : nullptr;
 	AChaosCarnivalPlayerState* PS = IsValid(PC) ? PC->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
-	const TArray<AActor*> Choices = IsValid(PS) ? GetNextBoardTiles(PS->CurrentTile) : TArray<AActor*>();
+	const TArray<AActor*> Choices = IsValid(PS) ? FBoardTileLinks::GetNextTiles(PS->CurrentTile) : TArray<AActor*>();
 	AActor* Destination = SelectedNextTile;
 	SelectedNextTile = nullptr;
 	if (!IsValid(Destination) && Choices.Num() > 1 && IsValid(Pawn))
