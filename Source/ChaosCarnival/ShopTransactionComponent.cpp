@@ -87,6 +87,11 @@ void UShopTransactionComponent::OpenShop()
     PC->SetInputMode(InputMode);
 }
 
+void UShopTransactionComponent::ClientOpenShop_Implementation()
+{
+    OpenShop();
+}
+
 void UShopTransactionComponent::CloseShop()
 {
     if (!ShopWidget) return;
