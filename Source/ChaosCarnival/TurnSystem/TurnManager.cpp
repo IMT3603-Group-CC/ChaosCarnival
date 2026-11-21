@@ -18,6 +18,7 @@
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Settings/ChaosCarnivalSettings.h"
+#include "ShopTransactionComponent.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -942,6 +943,35 @@ void ATurnManager::OnMovementFinished()
 				ActivePlayerIndex + 1,
 				*LandingTile->GetName(),
 				Taken
+			);
+		}
+	}
+
+	// Shop tiles open the shop on the player's own machine. The turn waits here until they press End turn.
+	if (IsValid(LandingTile) && LandingTile->ActorHasTag(ShopTileTag))
+	{
+		APlayerController* PC = RegisteredPlayers.IsValidIndex(ActivePlayerIndex) ? RegisteredPlayers[ActivePlayerIndex].Get() : nullptr;
+		UShopTransactionComponent* Shop = IsValid(PC) ? PC->FindComponentByClass<UShopTransactionComponent>() : nullptr;
+		if (Shop)
+		{
+			Shop->ClientOpenShop();
+
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d landed on shop tile %s. Opening the shop."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName()
+			);
+		}
+		else
+		{
+			UE_LOG(
+				LogTemp,
+				Error,
+				TEXT("Player %d landed on shop tile %s, but their controller has no ShopTransactionComponent."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName()
 			);
 		}
 	}

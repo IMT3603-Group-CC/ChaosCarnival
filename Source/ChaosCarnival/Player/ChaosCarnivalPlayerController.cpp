@@ -40,7 +40,10 @@ namespace
 void AChaosCarnivalPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+#if !UE_BUILD_SHIPPING
+	// Test shortcut that opens the shop anywhere. In the real game the shop only opens on a shop tile.
 	InputComponent->BindKey(EKeys::B, IE_Pressed, Shop.Get(), &UShopTransactionComponent::OpenShop);
+#endif
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ThisClass::ToggleMapView);
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
@@ -407,10 +410,28 @@ bool AChaosCarnivalPlayerController::HasUIInputRequests() const
 	return false;
 }
 
+void AChaosCarnivalPlayerController::RefreshUIInputMode()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	RemoveStaleUIInputRequests();
+	ApplyUIInputMode(HasUIInputRequests());
+}
+
 void AChaosCarnivalPlayerController::TogglePauseMenu()
 {
 	if (!IsLocalController())
 	{
+		return;
+	}
+
+	// Esc closes the shop first. It normally handles Esc itself, but a HUD panel opening on top of it takes away its focus.
+	if (Shop->IsShopOpen())
+	{
+		Shop->CloseShop();
 		return;
 	}
 
