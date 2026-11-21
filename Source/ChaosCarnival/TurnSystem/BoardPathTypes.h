@@ -93,3 +93,19 @@ struct CHAOSCARNIVAL_API FBoardPathDirections
 	static TArray<FBoardPathOption> MakeOptions(
 		const FVector& From, const FVector& ViewRight, const TArray<AActor*>& Tiles);
 };
+
+/**
+ * @brief Reads which tiles a board tile leads to. Tiles are Blueprints, so the links are found by property name.
+ */
+struct CHAOSCARNIVAL_API FBoardTileLinks
+{
+	/**
+	 * @brief The tiles a player can move to next from this tile.
+	 * Reads a "NextTile" actor property, or else a "NextTile" or "AdjacentSpaces" actor array.
+	 * Logs a warning if the tile has none of them.
+	 * @param Tile The tile to read.
+	 * @return The next tiles in the order they are set on the tile, without duplicates or empty entries.
+	 * Empty if Tile is null or is the end of a path.
+	 */
+	static TArray<AActor*> GetNextTiles(AActor* Tile);
+};
