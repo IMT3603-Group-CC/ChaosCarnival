@@ -1,5 +1,6 @@
 #include "TurnSystem/BoardPathTypes.h"
 #include "GameFramework/Actor.h"
+#include "UObject/UnrealType.h"
 
 #define LOCTEXT_NAMESPACE "BoardPath"
 
@@ -95,6 +96,53 @@ TArray<FBoardPathOption> FBoardPathDirections::MakeOptions(
 		Option.Tile = IsValid(Tile) ? Tile : nullptr;
 	}
 	return Options;
+}
+
+TArray<AActor*> FBoardTileLinks::GetNextTiles(AActor* Tile)
+{
+	TArray<AActor*> Choices;
+	if (!IsValid(Tile))
+	{
+		return Choices;
+	}
+
+	const FObjectPropertyBase* Property =
+		FindFProperty<FObjectPropertyBase>(
+			Tile->GetClass(),
+			TEXT("NextTile")
+		);
+
+	if (Property)
+	{
+		if (AActor* Next = Cast<AActor>(Property->GetObjectPropertyValue_InContainer(Tile)); IsValid(Next))
+		{
+			Choices.Add(Next);
+		}
+		return Choices;
+	}
+
+	const FArrayProperty* AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("NextTile"));
+	if (!AdjacentSpaces)
+	{
+		AdjacentSpaces = FindFProperty<FArrayProperty>(Tile->GetClass(), TEXT("AdjacentSpaces"));
+	}
+	const FObjectPropertyBase* TileProperty = AdjacentSpaces ? CastField<FObjectPropertyBase>(AdjacentSpaces->Inner) : nullptr;
+	if (TileProperty)
+	{
+		FScriptArrayHelper Links(AdjacentSpaces, AdjacentSpaces->ContainerPtrToValuePtr<void>(Tile));
+		for (int32 Index = 0; Index < Links.Num(); ++Index)
+		{
+			AActor* Next = Cast<AActor>(TileProperty->GetObjectPropertyValue(Links.GetRawPtr(Index)));
+			if (IsValid(Next))
+			{
+				Choices.AddUnique(Next);
+			}
+		}
+		return Choices;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Tile %s needs NextTile or an AdjacentSpaces actor array."), *Tile->GetName());
+	return Choices;
 }
 
 #undef LOCTEXT_NAMESPACE
