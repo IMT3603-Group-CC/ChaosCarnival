@@ -11,6 +11,7 @@ class AChaosCarnivalPlayerState;
 class APlayerController;
 class AMinigameManager;
 class UItemDefinition;
+namespace WeaponEffectsTest { struct FBoard; }
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -312,6 +313,15 @@ protected:
 private:
 	void StartTurn();
 	void SetPhase(ETurnPhase NewPhase);
+
+	/** Applies the effect of an item the player at UserIndex just used on Target (server only). */
+	void ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target);
+
+	/** Hits Victim with Weapon: damage, tickets stolen for the user, or pushed back along the board. */
+	void ApplyWeaponEffect(int32 UserIndex, const class UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim);
+
+	/** Moves a player Steps tiles back along the board, stopping at the start tile. */
+	void PushPlayerBack(int32 PlayerIndex, int32 Steps);
 	void EndTurn();
 	void EndRound();
 	void StartNextRound();
@@ -352,6 +362,9 @@ private:
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
 	friend class FItemUseTest;
+	friend class FWeaponEffectsTest;
+	friend class FWeaponKnockoutTest;
+	friend struct WeaponEffectsTest::FBoard;
 	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
 

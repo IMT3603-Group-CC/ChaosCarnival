@@ -19,6 +19,9 @@
 #include "Settings/ChaosCarnivalSettings.h"
 #include "Items/ItemDefinition.h"
 #include "Items/ItemUseComponent.h"
+#include "Items/WeaponItemDefinition.h"
+#include "Player/Health/DamageInfo.h"
+#include "Kismet/GameplayStatics.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -576,8 +579,13 @@ bool ATurnManager::UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AA
 		ItemTarget ? *ItemTarget->GetName() : TEXT("themselves")
 	);
 
-	// The effect is applied by OnItemUsed listeners while UseItem runs, so the item is already done.
-	OnItemUseFinished();
+	ApplyItemEffect(PlayerIndex, Item, ItemTarget);
+
+	// A hit can knock out the last rival and end the match, so only move on if the turn is still here.
+	if (CurrentPhase == ETurnPhase::UsingItem)
+	{
+		OnItemUseFinished();
+	}
 	return true;
 }
 
@@ -1314,6 +1322,133 @@ static TArray<AActor*> GetNextBoardTiles(AActor* Tile)
 
 	UE_LOG(LogTemp, Warning, TEXT("Tile %s needs NextTile or an AdjacentSpaces actor array."), *Tile->GetName());
 	return Choices;
+}
+
+/**
+ * Applies the effect of an item that was just used. Weapons hit their target here.
+ * Traps and utility items have no effect yet.
+ */
+void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target)
+{
+	if (const UWeaponItemDefinition* Weapon = Cast<UWeaponItemDefinition>(Item))
+	{
+		ApplyWeaponEffect(UserIndex, *Weapon, Cast<AChaosCarnivalPlayerState>(Target));
+	}
+}
+
+/**
+ * Hits a rival with a weapon: damage, tickets stolen for the user, or pushed back along the board.
+ */
+void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim)
+{
+	AChaosCarnivalPlayerState* User = GetBoardPlayerState(UserIndex);
+	if (!IsValid(Victim) || !IsValid(User))
+	{
+		return;
+	}
+
+	switch (Weapon.Effect)
+	{
+	case EWeaponEffect::Damage:
+		if (UHealthComponent* Health = Victim->GetHealthComponent())
+		{
+			FDamageInfo Hit;
+			Hit.Amount = Weapon.Magnitude;
+			Hit.SourceType = EDamageSourceType::Weapon;
+			Hit.InstigatorPlayer = User;
+			// A knockout is handled by HandlePlayerDied.
+			const int32 Dealt = Health->ApplyDamage(Hit);
+			UE_LOG(LogTemp, Warning, TEXT("Player %d took %d damage."), Victim->BoardPlayerIndex + 1, Dealt);
+		}
+		break;
+
+	case EWeaponEffect::StealTickets:
+	{
+		UTicketComponent* From = Victim->GetTicketComponent();
+		UTicketComponent* To = User->GetTicketComponent();
+		// Take what the rival has, up to the weapon's amount.
+		const int32 Stolen = From && To ? FMath::Min(Weapon.Magnitude, From->GetTickets()) : 0;
+		if (Stolen > 0 && From->SpendTickets(Stolen))
+		{
+			To->AddTickets(Stolen);
+		}
+		UE_LOG(LogTemp, Warning, TEXT("Player %d stole %d tickets from player %d."),
+			UserIndex + 1, Stolen, Victim->BoardPlayerIndex + 1);
+		break;
+	}
+
+	case EWeaponEffect::PushBack:
+		PushPlayerBack(Victim->BoardPlayerIndex, Weapon.Magnitude);
+		break;
+	}
+}
+
+/**
+ * Moves a player Steps tiles back along the board, stopping at the start. Where paths merge, one of the
+ * paths leading in is picked at random.
+ */
+void ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
+{
+	AChaosCarnivalPlayerState* PS = GetBoardPlayerState(PlayerIndex);
+	AActor* const StartingTile = PS ? PS->CurrentTile.Get() : nullptr;
+	if (!IsValid(StartingTile))
+	{
+		return;
+	}
+
+	// Tiles only link forward, so look for the tiles that lead to the current one.
+	TArray<AActor*> AllTiles;
+	UGameplayStatics::GetAllActorsOfClass(this, StartingTile->GetClass(), AllTiles);
+	AActor* Tile = StartingTile;
+	int32 Moved = 0;
+	for (; Moved < Steps && Tile != StartTile; ++Moved)
+	{
+		TArray<AActor*> Previous;
+		for (AActor* Candidate : AllTiles)
+		{
+			if (GetNextBoardTiles(Candidate).Contains(Tile))
+			{
+				Previous.Add(Candidate);
+			}
+		}
+		if (Previous.IsEmpty())
+		{
+			break;
+		}
+		Tile = Previous[FMath::RandHelper(Previous.Num())];
+	}
+
+	if (Tile == StartingTile)
+	{
+		return;
+	}
+
+	PS->CurrentTile = Tile;
+	PS->ForceNetUpdate();
+
+	// Same spot on the tile as in normal movement. Moved through the board component so every machine sees it.
+	APawn* Pawn = RegisteredPlayers.IsValidIndex(PlayerIndex) && IsValid(RegisteredPlayers[PlayerIndex])
+		? RegisteredPlayers[PlayerIndex]->GetPawn()
+		: nullptr;
+	if (IsValid(Pawn))
+	{
+		const FVector Location = Tile->GetActorLocation() + FVector(
+			(PlayerIndex % 2 == 0 ? -50.0f : 50.0f),
+			(PlayerIndex < 2 ? -50.0f : 50.0f),
+			PawnHeightOffset
+		);
+		if (UBoardPawnMovementComponent* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>())
+		{
+			Movement->StartTravel(Location, 0.05f);
+			Movement->StopTravel(true);
+		}
+		else
+		{
+			Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d was pushed back %d tiles to %s."), PlayerIndex + 1, Moved, *Tile->GetName());
 }
 
 
