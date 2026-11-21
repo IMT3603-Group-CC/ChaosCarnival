@@ -13,6 +13,7 @@ class AMinigameManager;
 class UItemDefinition;
 struct FItemTestBoard;
 class UTrapItemDefinition;
+class UUtilityItemDefinition;
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -289,6 +290,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetSkippedTurns(int32 PlayerIndex) const { return SkippedTurns.FindRef(PlayerIndex); }
 
+	/** How many weapon or trap hits the player's shield will still block, e.g. after a Bubble of Trouble. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetShields(int32 PlayerIndex) const { return Shields.FindRef(PlayerIndex); }
+
 	/** Makes a player skip their next Turns turns (server only). */
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void AddSkippedTurns(int32 PlayerIndex, int32 Turns);
@@ -362,6 +367,15 @@ private:
 
 	/** If the player has a turn to skip, uses it up and returns true. */
 	bool ConsumeSkippedTurn(int32 PlayerIndex);
+
+	/** Gives the user extra steps this turn, a shield, or extra spins this turn. */
+	void ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinition& Utility);
+
+	/** If the player has a shield, uses it up to block a hit and returns true. */
+	bool BlockHitWithShield(int32 PlayerIndex);
+
+	/** Uses one of this turn's extra spins: drops the offered values and spins the reels again. */
+	bool SpinSlotAgain();
 	void EndTurn();
 	void EndRound();
 	void StartNextRound();
@@ -406,6 +420,7 @@ private:
 	friend class FWeaponKnockoutTest;
 	friend struct FItemTestBoard;
 	friend class FTrapEffectsTest;
+	friend class FUtilityEffectsTest;
 	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
 
@@ -520,6 +535,15 @@ private:
 
 	/** How many of their next turns each player skips, by turn index (server only). */
 	TMap<int32, int32> SkippedTurns;
+
+	/** How many weapon or trap hits each player's shield still blocks, by turn index (server only). */
+	TMap<int32, int32> Shields;
+
+	/** Extra steps added to the active player's move this turn (server only). */
+	int32 TurnBonusSteps = 0;
+
+	/** Extra spins the active player may still take this turn (server only). */
+	int32 TurnExtraSpins = 0;
 
 	int32 ActivePlayerIndex = 0;
 	int32 RoundNumber = 1;

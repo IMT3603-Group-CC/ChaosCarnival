@@ -87,8 +87,12 @@ bool FItemUseTest::RunTest(const FString& Parameters)
 	{
 		Manager->ActivateSlot(PlayerIndex);
 		Manager->OnSlotResult(1);
-		Manager->StartNextTile();
-		if (Manager->MovementDestination) Manager->CompleteTileStep();
+		// Walk until the move is done; Rocket Skates make it longer than the roll.
+		for (int32 Step = 0; Step < 10 && Manager->CurrentPhase == ETurnPhase::Moving; ++Step)
+		{
+			Manager->StartNextTile();
+			if (Manager->MovementDestination) Manager->CompleteTileStep();
+		}
 		Manager->OnTileResolved();
 	};
 

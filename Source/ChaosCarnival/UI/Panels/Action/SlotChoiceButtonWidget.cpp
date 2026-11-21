@@ -18,7 +18,10 @@ void USlotChoiceButtonWidget::SetOption(const FSlotChoiceOption& NewOption)
 
 	if (ValueText)
 	{
-		ValueText->SetText(FText::AsNumber(CurrentOption.Value));
+		// "Spin again" has no value to move.
+		ValueText->SetText(CurrentOption.bSpinAgain
+			? NSLOCTEXT("SlotChoice", "SpinAgainValue", "Spin")
+			: FText::AsNumber(CurrentOption.Value));
 	}
 	if (SymbolText)
 	{

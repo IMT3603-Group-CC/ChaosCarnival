@@ -10,6 +10,7 @@
 #include "Player/Health/HealthComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemDefinition.h"
+#include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "UObject/UnrealType.h"
@@ -26,7 +27,12 @@ struct FItemTestBoard
 	TArray<AChaosCarnivalPlayerController*> Players;
 	TArray<AChaosCarnivalPlayerState*> States;
 
-	bool Build(FAutomationTestBase& Test, int32 TileCount, int32 PlayerCount, const TArray<UItemDefinition*>& Items)
+	/**
+	 * @param bWithSlotMachine Also connects the real slot machine Blueprint. Its script needs an
+	 *        FEditorScriptExecutionGuard around the whole test, as this world has no GameMode.
+	 */
+	bool Build(FAutomationTestBase& Test, int32 TileCount, int32 PlayerCount, const TArray<UItemDefinition*>& Items,
+		bool bWithSlotMachine = false)
 	{
 		UClass* TileClass = LoadClass<AActor>(nullptr, TEXT("/Game/ChaosCarnavial/Blueprints/BP_Tile.BP_Tile_C"));
 		FArrayProperty* LinksProperty = TileClass ? FindFProperty<FArrayProperty>(TileClass, TEXT("AdjacentSpaces")) : nullptr;
@@ -56,7 +62,19 @@ struct FItemTestBoard
 		Manager = World->SpawnActor<ATurnManager>();
 		Manager->StartTile = Tiles[0];
 		Manager->PlayerCount = PlayerCount;
+		if (bWithSlotMachine)
+		{
+			UClass* SlotClass = LoadClass<AActor>(nullptr, TEXT("/Game/Casino_Free/Actors/SlotMachine_logic.SlotMachine_logic_C"));
+			if (!Test.TestNotNull(TEXT("Existing slot machine Blueprint"), SlotClass)) return false;
+			AActor* SlotActor = World->SpawnActor<AActor>(SlotClass, FVector(0, 3000, 0), FRotator::ZeroRotator, Spawn);
+			SlotActor->DispatchBeginPlay();
+			Manager->SlotMachineActor = SlotActor;
+		}
 		Manager->DispatchBeginPlay();
+		if (bWithSlotMachine && !Test.TestTrue(TEXT("Slot machine connects to the TurnManager"), Manager->HasSlotMachine()))
+		{
+			return false;
+		}
 
 		for (int32 Index = 0; Index < PlayerCount; ++Index)
 		{
@@ -84,16 +102,37 @@ struct FItemTestBoard
 	ETurnPhase Phase() const { return Manager->CurrentPhase; }
 	int32 ActivePlayer() const { return Manager->ActivePlayerIndex; }
 
-	/** Moves the active player Steps tiles along the board, ending in ResolvingTile. */
-	void Move(int32 PlayerIndex, int32 Steps)
+	/** The test world does not tick, so tick the slot machine until its reels stop. */
+	void TickUntilReelsStop()
 	{
-		Manager->ActivateSlot(PlayerIndex);
-		Manager->OnSlotResult(Steps);
-		for (int32 Step = 0; Step < Steps; ++Step)
+		for (int32 Tick = 0; Tick < 60 && Manager->SlotMachine && Manager->SlotMachine->IsSpinning(); ++Tick)
+		{
+			Manager->SlotMachine->TickComponent(0.5f, LEVELTICK_All, nullptr);
+		}
+	}
+
+	/** Walks the active player until the move is done. */
+	void FinishMoving()
+	{
+		for (int32 Step = 0; Step < 50 && Manager->CurrentPhase == ETurnPhase::Moving; ++Step)
 		{
 			Manager->StartNextTile();
 			if (Manager->MovementDestination) Manager->CompleteTileStep();
 		}
+	}
+
+	/** Moves the active player Steps tiles along the board, ending in ResolvingTile. */
+	void Move(int32 PlayerIndex, int32 Steps)
+	{
+		Manager->ActivateSlot(PlayerIndex);
+		if (Manager->SlotMachine)
+		{
+			// Let the reels stop and drop the values, so the move is exactly Steps (plus any bonus).
+			TickUntilReelsStop();
+			Manager->CancelSlotChoice();
+		}
+		Manager->OnSlotResult(Steps);
+		FinishMoving();
 	}
 
 	/** Spins 1 and ends the turn, so the next player gets item choice. Skips the item first if still in item choice. */

@@ -29,6 +29,15 @@ TArray<FSlotChoiceOption> FSlotChoiceOptions::MakeJackpotOptions(const TArray<in
 	return Options;
 }
 
+FSlotChoiceOption FSlotChoiceOptions::MakeSpinAgainOption()
+{
+	FSlotChoiceOption Option;
+	Option.ReelIndex = SpinAgainIndex;
+	Option.SymbolName = NSLOCTEXT("SlotChoice", "SpinAgain", "again");
+	Option.bSpinAgain = true;
+	return Option;
+}
+
 FText FSlotChoiceOptions::GetSymbolName(ESlotSymbol Symbol)
 {
 	return UEnum::GetDisplayValueAsText(Symbol);
