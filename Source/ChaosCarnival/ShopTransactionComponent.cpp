@@ -5,6 +5,7 @@
 #include "Shop/ChaosShopWidget.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Player/ChaosCarnivalPlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Pawn.h"
 
@@ -81,7 +82,12 @@ void UShopTransactionComponent::OpenShop()
     ShopWidget->SetShop(this);
     ShopWidget->AddToViewport(50);
     bPreviousMouseCursor = PC->bShowMouseCursor;
+    if (AChaosCarnivalPlayerController* ChaosPC = Cast<AChaosCarnivalPlayerController>(PC))
+    {
+        ChaosPC->AddUIInputRequest(this);
+    }
     PC->bShowMouseCursor = true;
+    // UI only with focus on the shop, so Esc closes the shop instead of opening the pause menu.
     FInputModeUIOnly InputMode;
     InputMode.SetWidgetToFocus(ShopWidget->TakeWidget());
     PC->SetInputMode(InputMode);
@@ -92,12 +98,23 @@ void UShopTransactionComponent::ClientOpenShop_Implementation()
     OpenShop();
 }
 
+bool UShopTransactionComponent::IsShopOpen() const
+{
+    return ShopWidget && ShopWidget->IsInViewport();
+}
+
 void UShopTransactionComponent::CloseShop()
 {
     if (!ShopWidget) return;
     ShopWidget->RemoveFromParent();
     ShopWidget = nullptr;
-    if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
+    if (AChaosCarnivalPlayerController* ChaosPC = Cast<AChaosCarnivalPlayerController>(GetOwner()))
+    {
+        // Back to whatever the open HUD panels need, e.g. the cursor for the End turn button.
+        ChaosPC->RemoveUIInputRequest(this);
+        ChaosPC->RefreshUIInputMode();
+    }
+    else if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
     {
         PC->bShowMouseCursor = bPreviousMouseCursor;
         PC->SetInputMode(FInputModeGameOnly());

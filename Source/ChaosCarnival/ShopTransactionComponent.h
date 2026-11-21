@@ -26,6 +26,9 @@ public:
     void ClientOpenShop();
     UFUNCTION(BlueprintCallable, Category = "Shop")
     void CloseShop();
+    /** True while the shop menu is on this player's screen. */
+    UFUNCTION(BlueprintPure, Category = "Shop")
+    bool IsShopOpen() const;
     UPROPERTY(BlueprintAssignable, Category = "Shop")
     FShopPurchaseResult OnPurchaseResult;
     UInventoryComponent* GetInventory() const;

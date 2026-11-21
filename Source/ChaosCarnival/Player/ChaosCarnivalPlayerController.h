@@ -199,6 +199,13 @@ public:
 	bool HasUIInputRequests() const;
 
 	/**
+	 * @brief Sets the input mode again from the open requests: Game and UI with the cursor while there are any,
+	 * Game Only without. Call after a widget changed the input mode itself, e.g. the shop when it closes.
+	 */
+	UFUNCTION(BlueprintCallable, Category="UI Input")
+	void RefreshUIInputMode();
+
+	/**
 	 * @brief Opens or closes the pause menu (Esc). Closes the settings screen first if it is open.
 	 * Does nothing without a Pause Menu Panel Class in the project settings. Local player only.
 	 */
