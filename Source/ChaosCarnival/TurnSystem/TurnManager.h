@@ -11,7 +11,8 @@ class AChaosCarnivalPlayerState;
 class APlayerController;
 class AMinigameManager;
 class UItemDefinition;
-namespace WeaponEffectsTest { struct FBoard; }
+struct FItemTestBoard;
+class UTrapItemDefinition;
 
 // Phases a player can be in during their turn. 
 // This is used to determine what actions are allowed.
@@ -113,6 +114,24 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
  * Runs the turn order:
  * whose turn it is, which phase the turn is in, and when the game ends.
  */
+/** A trap waiting on a board tile for a rival to land there. */
+USTRUCT()
+struct FPlacedTrap
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UTrapItemDefinition> Trap = nullptr;
+
+	/** Turn index of the player who placed it. Their own trap doesn't hit them. */
+	UPROPERTY()
+	int32 OwnerIndex = INDEX_NONE;
+
+	/** The trap's TrapActor shown on the tile, if it has one. */
+	UPROPERTY()
+	TObjectPtr<AActor> Marker = nullptr;
+};
+
 UCLASS()
 class CHAOSCARNIVAL_API ATurnManager : public AActor
 {
@@ -262,6 +281,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool IsPlayerEliminated(int32 PlayerIndex) const { return EliminatedPlayers.Contains(PlayerIndex); }
 
+	/** True if a trap is waiting on Tile. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool HasTrap(const AActor* Tile) const { return PlacedTraps.Contains(const_cast<AActor*>(Tile)); }
+
+	/** How many of their next turns the player will skip, e.g. after a Glue Geyser. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	int32 GetSkippedTurns(int32 PlayerIndex) const { return SkippedTurns.FindRef(PlayerIndex); }
+
+	/** Makes a player skip their next Turns turns (server only). */
+	UFUNCTION(BlueprintCallable, Category = "Turn")
+	void AddSkippedTurns(int32 PlayerIndex, int32 Turns);
+
 	/**
 	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
 	 *
@@ -322,6 +353,15 @@ private:
 
 	/** Moves a player Steps tiles back along the board, stopping at the start tile. */
 	void PushPlayerBack(int32 PlayerIndex, int32 Steps);
+
+	/** Leaves Trap on Tile until a rival lands there, showing its TrapActor if it has one. */
+	void PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor* Tile);
+
+	/** Sets off the trap on Tile if there is one and PlayerIndex didn't place it, then removes it. */
+	void TriggerTrap(int32 PlayerIndex, AActor* Tile);
+
+	/** If the player has a turn to skip, uses it up and returns true. */
+	bool ConsumeSkippedTurn(int32 PlayerIndex);
 	void EndTurn();
 	void EndRound();
 	void StartNextRound();
@@ -364,7 +404,8 @@ private:
 	friend class FItemUseTest;
 	friend class FWeaponEffectsTest;
 	friend class FWeaponKnockoutTest;
-	friend struct WeaponEffectsTest::FBoard;
+	friend struct FItemTestBoard;
+	friend class FTrapEffectsTest;
 	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
 
@@ -472,6 +513,13 @@ private:
 	/** Players who are out of the match. Their turns are skipped. */
 	UPROPERTY(VisibleAnywhere, Category = "Turn")
 	TSet<int32> EliminatedPlayers;
+
+	/** Traps waiting on the board, by tile (server only). */
+	UPROPERTY()
+	TMap<TObjectPtr<AActor>, FPlacedTrap> PlacedTraps;
+
+	/** How many of their next turns each player skips, by turn index (server only). */
+	TMap<int32, int32> SkippedTurns;
 
 	int32 ActivePlayerIndex = 0;
 	int32 RoundNumber = 1;
