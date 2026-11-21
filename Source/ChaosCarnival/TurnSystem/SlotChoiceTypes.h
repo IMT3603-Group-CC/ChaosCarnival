@@ -35,6 +35,13 @@ struct CHAOSCARNIVAL_API FSlotChoiceOption
 	/** @brief True for a value offered by a three-of-a-kind jackpot (pick any move). Symbol is None and SymbolName is empty. */
 	UPROPERTY(BlueprintReadOnly, Category="Slot Choice")
 	bool bJackpot = false;
+
+	/**
+	 * @brief True for the "Spin again" option a Rigged Reel adds after the values. Picking it spins the reels again
+	 * instead of moving. Its ReelIndex is FSlotChoiceOptions::SpinAgainIndex and Value is 0.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category="Slot Choice")
+	bool bSpinAgain = false;
 };
 
 /**
@@ -56,6 +63,12 @@ struct CHAOSCARNIVAL_API FSlotChoiceOptions
 	 * @param Moves The move amounts in order (USlotMachineMechanic::GetMoveOptions).
 	 */
 	static TArray<FSlotChoiceOption> MakeJackpotOptions(const TArray<int32>& Moves);
+
+	/** @brief ReelIndex of the "Spin again" option. Never a real reel. */
+	static constexpr int32 SpinAgainIndex = -2;
+
+	/** @brief The "Spin again" option offered after the values while the player has an extra spin. */
+	static FSlotChoiceOption MakeSpinAgainOption();
 
 	/** @brief The symbol's display name, the same text the slot machine's own prompt shows. */
 	static FText GetSymbolName(ESlotSymbol Symbol);

@@ -21,6 +21,7 @@
 #include "Items/ItemUseComponent.h"
 #include "Items/WeaponItemDefinition.h"
 #include "Items/TrapItemDefinition.h"
+#include "Items/UtilityItemDefinition.h"
 #include "Player/Health/DamageInfo.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -436,6 +437,10 @@ void ATurnManager::UpdatePlayerStatuses()
  */
 void ATurnManager::StartTurn() 
 {
+	// Rocket Skates and Rigged Reel only last for the turn they were used in.
+	TurnBonusSteps = 0;
+	TurnExtraSpins = 0;
+
 	// Set the current phase to item choice
 	SetPhase(ETurnPhase::ItemChoice);
 	UpdatePlayerStatuses();
@@ -758,6 +763,14 @@ void ATurnManager::OnSlotResult(int32 Steps)
 		return;
 	}
 
+	// Rocket Skates add their steps to whatever was rolled.
+	if (TurnBonusSteps > 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Player %d gets %d extra steps."), ActivePlayerIndex + 1, TurnBonusSteps);
+		Steps += TurnBonusSteps;
+		TurnBonusSteps = 0;
+	}
+
 	PendingMovementSteps = Steps;
 	
 	// Update the current phase to moving
@@ -856,9 +869,14 @@ void ATurnManager::HandleSpinFinished(const TArray<int32>& Values)
 	}
 
 	// Three of a kind: the player picks any move in the jackpot range instead of a reel's value.
-	const TArray<FSlotChoiceOption> Options = SlotMachine->GetJackpot() == ESlotJackpot::ThreeOfAKind
+	TArray<FSlotChoiceOption> Options = SlotMachine->GetJackpot() == ESlotJackpot::ThreeOfAKind
 		? FSlotChoiceOptions::MakeJackpotOptions(SlotMachine->GetMoveOptions())
 		: FSlotChoiceOptions::MakeOptions(SlotMachine->GetRolledSymbols(), Values);
+	// A Rigged Reel lets the player throw these values away and spin again.
+	if (TurnExtraSpins > 0)
+	{
+		Options.Add(FSlotChoiceOptions::MakeSpinAgainOption());
+	}
 	bSlotChoicePending = true;
 	SlotChoicePlayer = BoardPC;
 	BoardPC->ClientOfferSlotChoices(Options, ++SlotChoiceRequestId);
@@ -894,9 +912,9 @@ bool ATurnManager::ChooseSlotValue(APlayerController* RequestingPlayer, int32 Re
 	{
 		RejectReason = TEXT("the slot machine is not waiting for a choice");
 	}
-	else if (!SlotMachine->GetMoveOptions().IsValidIndex(ReelIndex))
+	else if (ReelIndex == FSlotChoiceOptions::SpinAgainIndex ? TurnExtraSpins <= 0 : !SlotMachine->GetMoveOptions().IsValidIndex(ReelIndex))
 	{
-		RejectReason = TEXT("no such option");
+		RejectReason = ReelIndex == FSlotChoiceOptions::SpinAgainIndex ? TEXT("no extra spin left") : TEXT("no such option");
 	}
 
 	if (RejectReason)
@@ -908,7 +926,42 @@ bool ATurnManager::ChooseSlotValue(APlayerController* RequestingPlayer, int32 Re
 
 	// Close the player's panel, then move: ChooseMove fires OnMoveChosen -> HandleMoveChosen -> OnSlotResult.
 	ClearSlotChoiceOffer();
+	if (ReelIndex == FSlotChoiceOptions::SpinAgainIndex)
+	{
+		return SpinSlotAgain();
+	}
 	return SlotMachine->ChooseMove(ReelIndex);
+}
+
+/**
+ * Uses one of this turn's extra spins: drops the values the player was offered and spins the reels again.
+ * The player then picks from the new values (or spins again if they still have an extra spin).
+ */
+bool ATurnManager::SpinSlotAgain()
+{
+	if (!SlotMachine || TurnExtraSpins <= 0)
+	{
+		return false;
+	}
+	--TurnExtraSpins;
+
+	// Free the machine without moving, as when a turn ends while it waits for a choice.
+	if (SlotMachine->IsAwaitingChoice())
+	{
+		TGuardValue<bool> DiscardGuard(bDiscardingSlotChoice, true);
+		SlotMachine->ChooseMove(0);
+	}
+
+	if (!SlotMachine->Spin())
+	{
+		// Let the player spin normally instead of waiting for a result that never comes.
+		UE_LOG(LogTemp, Error, TEXT("Player %d's extra spin failed; back to the spin button."), ActivePlayerIndex + 1);
+		SetPhase(ETurnPhase::ReadyForSlot);
+		return false;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d spins again (%d extra spin(s) left)."), ActivePlayerIndex + 1, TurnExtraSpins);
+	return true;
 }
 
 void ATurnManager::ClearSlotChoiceOffer()
@@ -1347,8 +1400,8 @@ static TArray<AActor*> GetNextBoardTiles(AActor* Tile)
 }
 
 /**
- * Applies the effect of an item that was just used. Weapons hit their target and traps are left on their tile.
- * Utility items have no effect yet.
+ * Applies the effect of an item that was just used. Weapons hit their target, traps are left on their tile and
+ * utility items help the user.
  */
 void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target)
 {
@@ -1360,6 +1413,46 @@ void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActo
 	{
 		PlaceTrap(UserIndex, *Trap, Target);
 	}
+	else if (const UUtilityItemDefinition* Utility = Cast<UUtilityItemDefinition>(Item))
+	{
+		ApplyUtilityEffect(UserIndex, *Utility);
+	}
+}
+
+/**
+ * Gives the user extra steps on this turn's move, a shield against the next hits, or extra spins this turn.
+ */
+void ATurnManager::ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinition& Utility)
+{
+	switch (Utility.Effect)
+	{
+	case EUtilityEffect::ExtraSteps:
+		TurnBonusSteps += Utility.Magnitude;
+		break;
+	case EUtilityEffect::Shield:
+		Shields.FindOrAdd(UserIndex) += Utility.Magnitude;
+		break;
+	case EUtilityEffect::Reroll:
+		TurnExtraSpins += Utility.Magnitude;
+		break;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("Player %d used %s."), UserIndex + 1, *Utility.Name.ToString());
+}
+
+bool ATurnManager::BlockHitWithShield(int32 PlayerIndex)
+{
+	int32* Remaining = Shields.Find(PlayerIndex);
+	if (!Remaining || *Remaining <= 0)
+	{
+		return false;
+	}
+
+	if (--*Remaining == 0)
+	{
+		Shields.Remove(PlayerIndex);
+	}
+	UE_LOG(LogTemp, Warning, TEXT("Player %d's shield blocked the hit."), PlayerIndex + 1);
+	return true;
 }
 
 /**
@@ -1414,6 +1507,12 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 
 	UE_LOG(LogTemp, Warning, TEXT("Player %d set off player %d's %s on %s."),
 		PlayerIndex + 1, Placed.OwnerIndex + 1, *Placed.Trap->Name.ToString(), *Tile->GetName());
+
+	// A shield blocks the trap, which is still used up.
+	if (BlockHitWithShield(PlayerIndex))
+	{
+		return;
+	}
 
 	switch (Placed.Trap->Effect)
 	{
@@ -1484,7 +1583,7 @@ bool ATurnManager::ConsumeSkippedTurn(int32 PlayerIndex)
 void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim)
 {
 	AChaosCarnivalPlayerState* User = GetBoardPlayerState(UserIndex);
-	if (!IsValid(Victim) || !IsValid(User))
+	if (!IsValid(Victim) || !IsValid(User) || BlockHitWithShield(Victim->BoardPlayerIndex))
 	{
 		return;
 	}
