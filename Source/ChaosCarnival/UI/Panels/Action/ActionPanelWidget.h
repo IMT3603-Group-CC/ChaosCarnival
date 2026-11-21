@@ -6,6 +6,7 @@
 
 class UButton;
 class UTextBlock;
+class UItemUseWidget;
 
 /**
  * @brief The local player's turn buttons: Skip item, Use item, Spin and End turn.
@@ -33,10 +34,7 @@ protected:
 	/** @brief Shows the panel on this player's ItemChoice, ReadyForSlot or ResolvingTile and enables the buttons for that phase. */
 	virtual void NativeOnTurnStateChanged(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber) override;
 
-	/**
-	 * @brief True if the Use item button may be enabled in ItemChoice. False for now (there is no inventory yet);
-	 * override in Blueprint or C++ once items exist.
-	 */
+	/** @brief True if the Use item button may be enabled in ItemChoice: this player has at least one item. */
 	UFUNCTION(BlueprintNativeEvent, Category="Action Panel")
 	bool CanUseItem() const;
 
@@ -47,10 +45,7 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Action Panel")
 	void OnActionStateChanged(ETurnPhase Phase);
 
-	/**
-	 * @brief Called when Use item is clicked. There is no use-item request to the server yet;
-	 * the inventory work hooks in here.
-	 */
+	/** @brief Called when Use item is clicked, as the item use screen opens. */
 	UFUNCTION(BlueprintImplementableEvent, Category="Action Panel")
 	void OnUseItemRequested();
 
@@ -97,6 +92,12 @@ private:
 	/** @brief Shows or hides the panel and enables the buttons for the current turn state. */
 	void RefreshActions(ETurnPhase Phase);
 
+	/** @brief The item use screen closed: locks the buttons if an item was sent to the server. */
+	void HandleItemUseScreenClosed(bool bItemRequested);
+
+	/** @brief Closes the item use screen if it is open. */
+	void CloseItemUseScreen();
+
 	/** @brief Disables all buttons until the next turn state change (or RequestTimeout). */
 	void LockButtons();
 
@@ -106,4 +107,8 @@ private:
 	void SetButtonEnabled(UButton* Button, bool bEnabled);
 
 	FTimerHandle RequestTimeoutTimer;
+
+	/** @brief The open item use screen, or null. */
+	UPROPERTY(Transient)
+	TObjectPtr<UItemUseWidget> ItemUseScreen;
 };
