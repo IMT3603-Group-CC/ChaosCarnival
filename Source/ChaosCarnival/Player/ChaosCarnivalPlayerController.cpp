@@ -407,10 +407,28 @@ bool AChaosCarnivalPlayerController::HasUIInputRequests() const
 	return false;
 }
 
+void AChaosCarnivalPlayerController::RefreshUIInputMode()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	RemoveStaleUIInputRequests();
+	ApplyUIInputMode(HasUIInputRequests());
+}
+
 void AChaosCarnivalPlayerController::TogglePauseMenu()
 {
 	if (!IsLocalController())
 	{
+		return;
+	}
+
+	// Esc closes the shop first. It normally handles Esc itself, but a HUD panel opening on top of it takes away its focus.
+	if (Shop->IsShopOpen())
+	{
+		Shop->CloseShop();
 		return;
 	}
 
