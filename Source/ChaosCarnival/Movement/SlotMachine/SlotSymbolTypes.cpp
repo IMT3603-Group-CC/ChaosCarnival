@@ -38,3 +38,22 @@ float USlotSymbolLibrary::GetWeight(ESlotSymbol Symbol)
     }
     return 0.f;
 }
+
+ESlotJackpot USlotSymbolLibrary::GetJackpot(const TArray<ESlotSymbol>& Symbols)
+{
+    TMap<ESlotSymbol, int32> Counts;
+    int32 MostEqual = 0;
+    for (ESlotSymbol Symbol : Symbols)
+    {
+        if (Symbol != ESlotSymbol::None)
+        {
+            MostEqual = FMath::Max(MostEqual, ++Counts.FindOrAdd(Symbol));
+        }
+    }
+
+    if (MostEqual >= 4)
+    {
+        return ESlotJackpot::FourOfAKind;
+    }
+    return MostEqual == 3 ? ESlotJackpot::ThreeOfAKind : ESlotJackpot::None;
+}

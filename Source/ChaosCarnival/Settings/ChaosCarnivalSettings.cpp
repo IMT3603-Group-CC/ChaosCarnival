@@ -3,13 +3,45 @@
 #include "Multiplayer/UI/LanGameRowWidget.h"
 #include "Multiplayer/UI/LanMenuWidget.h"
 #include "Multiplayer/UI/LobbyWidget.h"
+#include "Animation/AnimSequence.h"
 #include "Blueprint/UserWidget.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+
+namespace
+{
+	/**
+	 * @brief Makes a character from the carnival character pack. Every character has the same asset layout:
+	 * /Game/ChaosCarnavial/Characters/<Folder>/SK_CC_<Folder> with Anim_<Folder>_Idle and Anim_<Folder>_Walk.
+	 */
+	FPlayerCharacterOption MakeCarnivalCharacter(const FText& DisplayName, const FString& Folder)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/ChaosCarnavial/Characters/%s/"), *Folder);
+		auto Asset = [&Path](const FString& Name)
+		{
+			return FSoftObjectPath(FString::Printf(TEXT("%s%s.%s"), *Path, *Name, *Name));
+		};
+
+		FPlayerCharacterOption Character;
+		Character.DisplayName = DisplayName;
+		Character.Mesh = TSoftObjectPtr<USkeletalMesh>(Asset(TEXT("SK_CC_") + Folder));
+		Character.IdleAnimation = TSoftObjectPtr<UAnimSequence>(Asset(FString::Printf(TEXT("Anim_%s_Idle"), *Folder)));
+		Character.MovingAnimation = TSoftObjectPtr<UAnimSequence>(Asset(FString::Printf(TEXT("Anim_%s_Walk"), *Folder)));
+		return Character;
+	}
+}
 
 UChaosCarnivalSettings::UChaosCarnivalSettings()
 {
 	CategoryName = TEXT("Game");
 	SectionName = TEXT("Chaos Carnival");
+
+	PlayerCharacters = {
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Jinx", "Jinx"), TEXT("JinxJester")),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Baron", "Baron"), TEXT("BaronRingmaster")),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Vesper", "Vesper"), TEXT("VesperFortune")),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Patches", "Patches"), TEXT("PatchesRabbit")),
+	};
 
 	// Multiplayer defaults, so LAN play works without any config. Change them in the project settings.
 	MainMenuMap = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/UI/MainMenu/MainMenuMap.MainMenuMap")));
@@ -19,4 +51,10 @@ UChaosCarnivalSettings::UChaosCarnivalSettings()
 	LanMenuWidgetClass = TSoftClassPtr<ULanMenuWidget>(FSoftObjectPath(TEXT("/Game/UI/Multiplayer/WBP_LanMenu.WBP_LanMenu_C")));
 	LanGameRowWidgetClass = TSoftClassPtr<ULanGameRowWidget>(FSoftObjectPath(TEXT("/Game/UI/Multiplayer/WBP_LanGameRow.WBP_LanGameRow_C")));
 	LobbyWidgetClass = TSoftClassPtr<ULobbyWidget>(FSoftObjectPath(TEXT("/Game/UI/Multiplayer/WBP_Lobby.WBP_Lobby_C")));
+}
+
+const FPlayerCharacterOption* UChaosCarnivalSettings::GetPlayerCharacter(int32 CharacterIndex)
+{
+	const TArray<FPlayerCharacterOption>& Characters = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters;
+	return Characters.IsValidIndex(CharacterIndex) ? &Characters[CharacterIndex] : nullptr;
 }

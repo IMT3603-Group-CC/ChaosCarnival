@@ -282,7 +282,7 @@ public:
 	 * slot machine's ChooseMove and OnSlotResult). Only accepts the value offered with ClientOfferSlotChoices.
 	 *
 	 * @param RequestingPlayer The controller that sent the choice (must be the active player's)
-	 * @param ReelIndex Which reel's value to move (0-based)
+	 * @param ReelIndex Which reel's value to move (0-based), or after three of a kind which jackpot move (FSlotChoiceOption::ReelIndex)
 	 * @param RequestId The id sent with the offer, so a stale answer from an earlier spin is ignored
 	 * @return true if accepted
 	 */
@@ -336,6 +336,7 @@ private:
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
+	friend class FPlayerCharacterTest;
 	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
@@ -367,6 +368,13 @@ private:
 
 	/** Listens for a registered player's death, so it eliminates them. */
 	void RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState);
+
+	/**
+	 * Gives a registered player a random character that no other registered player has.
+	 * A player who already has a character nobody else uses keeps it. Characters are reused only when there are
+	 * more players than characters.
+	 */
+	void AssignCharacter(AChaosCarnivalPlayerState* PlayerState) const;
 
 	/** Eliminates the player whose health reached zero. */
 	UFUNCTION()
@@ -413,6 +421,18 @@ private:
 	/** Landing on a tile with this actor tag starts a minigame. Add it to a tile in the level, or to a tile Blueprint's defaults. */
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	FName MinigameTileTag = TEXT("MinigameTile");
+
+	/** Landing on a tile with this actor tag gives the player TileTicketAmount tickets. */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	FName BlueTileTag = TEXT("BlueTile");
+
+	/** Landing on a tile with this actor tag takes TileTicketAmount tickets, or all the player has if they have fewer. */
+	UPROPERTY(EditAnywhere, Category = "Turn")
+	FName RedTileTag = TEXT("RedTile");
+
+	/** How many tickets a blue tile gives and a red tile takes. */
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "0"))
+	int32 TileTicketAmount = 3;
 
 	/** True while the minigame being played was started by a minigame tile, false for the end-of-round minigame. */
 	bool bPlayingTileMinigame = false;

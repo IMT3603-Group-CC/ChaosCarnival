@@ -3,7 +3,9 @@
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/Health/HealthComponent.h"
+#include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "UObject/UnrealType.h"
@@ -14,6 +16,7 @@
 #include "TurnSystem/SlotChoiceTypes.h"
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
+#include "Settings/ChaosCarnivalSettings.h"
 
 /**
  * Sets up the turn manager and initializes the first turn.
@@ -280,6 +283,44 @@ void ATurnManager::RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState)
 	{
 		HandlePlayerDied(PlayerState);
 	}
+}
+
+void ATurnManager::AssignCharacter(AChaosCarnivalPlayerState* PlayerState) const
+{
+	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
+	if (!PlayerState || CharacterCount == 0)
+	{
+		return;
+	}
+
+	TArray<int32> Taken;
+	for (const APlayerController* Other : RegisteredPlayers)
+	{
+		const AChaosCarnivalPlayerState* OtherState =
+			IsValid(Other) ? Other->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+		if (OtherState && OtherState != PlayerState)
+		{
+			Taken.Add(OtherState->GetCharacterIndex());
+		}
+	}
+
+	const int32 Current = PlayerState->GetCharacterIndex();
+	if (Current >= 0 && Current < CharacterCount && !Taken.Contains(Current))
+	{
+		return;
+	}
+
+	TArray<int32> Free;
+	for (int32 Character = 0; Character < CharacterCount; ++Character)
+	{
+		if (!Taken.Contains(Character))
+		{
+			Free.Add(Character);
+		}
+	}
+	PlayerState->SetCharacterIndex(Free.Num() > 0
+		? Free[FMath::RandHelper(Free.Num())]
+		: FMath::RandHelper(CharacterCount));
 }
 
 /**
@@ -682,6 +723,24 @@ void ATurnManager::HandleSpinFinished(const TArray<int32>& Values)
 		return;
 	}
 
+	// Four of a kind: the spinning player gets Joker Cards, then picks a value as usual.
+	if (SlotMachine->GetJackpot() == ESlotJackpot::FourOfAKind)
+	{
+		const AChaosCarnivalPlayerState* PlayerState = GetBoardPlayerState(ActivePlayerIndex);
+		UJokerCardComponent* JokerCards = PlayerState ? PlayerState->GetJokerCardComponent() : nullptr;
+		if (JokerCards && SlotMachine->GetJackpotJokerCards() > 0)
+		{
+			JokerCards->AddJokerCards(SlotMachine->GetJackpotJokerCards());
+			UE_LOG(LogTemp, Log, TEXT("Board player %d hit four of a kind and got %d Joker Cards."),
+				ActivePlayerIndex + 1, SlotMachine->GetJackpotJokerCards());
+		}
+		else if (!JokerCards)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("TurnManager: player %d hit four of a kind but has no JokerCardComponent."),
+				ActivePlayerIndex + 1);
+		}
+	}
+
 	if (!bUseUmgSlotChoice)
 	{
 		return;
@@ -699,7 +758,10 @@ void ATurnManager::HandleSpinFinished(const TArray<int32>& Values)
 		return;
 	}
 
-	const TArray<FSlotChoiceOption> Options = FSlotChoiceOptions::MakeOptions(SlotMachine->GetRolledSymbols(), Values);
+	// Three of a kind: the player picks any move in the jackpot range instead of a reel's value.
+	const TArray<FSlotChoiceOption> Options = SlotMachine->GetJackpot() == ESlotJackpot::ThreeOfAKind
+		? FSlotChoiceOptions::MakeJackpotOptions(SlotMachine->GetMoveOptions())
+		: FSlotChoiceOptions::MakeOptions(SlotMachine->GetRolledSymbols(), Values);
 	bSlotChoicePending = true;
 	SlotChoicePlayer = BoardPC;
 	BoardPC->ClientOfferSlotChoices(Options, ++SlotChoiceRequestId);
@@ -735,9 +797,9 @@ bool ATurnManager::ChooseSlotValue(APlayerController* RequestingPlayer, int32 Re
 	{
 		RejectReason = TEXT("the slot machine is not waiting for a choice");
 	}
-	else if (!SlotMachine->GetRolledSymbols().IsValidIndex(ReelIndex))
+	else if (!SlotMachine->GetMoveOptions().IsValidIndex(ReelIndex))
 	{
-		RejectReason = TEXT("no such reel");
+		RejectReason = TEXT("no such option");
 	}
 
 	if (RejectReason)
@@ -847,6 +909,40 @@ void ATurnManager::OnMovementFinished()
 			ActivePlayerIndex + 1,
 			*LandingTile->GetName()
 		);
+	}
+
+	// Blue tiles give tickets, red tiles take them.
+	UTicketComponent* Tickets = PS ? PS->GetTicketComponent() : nullptr;
+	if (IsValid(LandingTile) && Tickets)
+	{
+		if (LandingTile->ActorHasTag(BlueTileTag))
+		{
+			Tickets->AddTickets(TileTicketAmount);
+
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d landed on blue tile %s and got %d tickets."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName(),
+				TileTicketAmount
+			);
+		}
+		else if (LandingTile->ActorHasTag(RedTileTag))
+		{
+			// SpendTickets refuses when there aren't enough, so take what the player has.
+			const int32 Taken = FMath::Min(TileTicketAmount, Tickets->GetTickets());
+			Tickets->SpendTickets(Taken);
+
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d landed on red tile %s and lost %d tickets."),
+				ActivePlayerIndex + 1,
+				*LandingTile->GetName(),
+				Taken
+			);
+		}
 	}
 
 	//TODO: Notify the tile system to resolve other landing tile effects. It should call OnTileResolved() when done.
@@ -1044,6 +1140,9 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 		);
 
 		Pawn->SetReplicates(true);
+		// Keep board pawns on every machine while players are away in a minigame level, far from the board.
+		// Otherwise clients drop and recreate them, which resets their board camera to the pawn's current facing.
+		Pawn->bAlwaysRelevant = true;
 		// The board component replicates a timed route instead of CharacterMovement snapshots.
 		Pawn->SetReplicateMovement(false);
 		if (UCharacterMovementComponent* Movement = Pawn->FindComponentByClass<UCharacterMovementComponent>())
@@ -1073,10 +1172,11 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 	RegisteredPlayers.Add(NewPlayer);
 	PS->BoardPlayerIndex = Index;
 	PS->CurrentTile = StartTile;
+	AssignCharacter(PS);
 	RegisterPlayerState(PS);
 	UpdatePlayerStatuses();
 
-	UE_LOG(LogTemp, Log, TEXT("Registered board player %d"), Index + 1);
+	UE_LOG(LogTemp, Log, TEXT("Registered board player %d as %s"), Index + 1, *PS->GetCharacterName().ToString());
 
 	if (RegisteredPlayers.Num() == GetPlayerCount() &&
 		GetCurrentPhase() == ETurnPhase::NotStarted)

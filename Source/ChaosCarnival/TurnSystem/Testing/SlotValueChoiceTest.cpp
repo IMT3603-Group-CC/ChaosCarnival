@@ -6,6 +6,7 @@
 #include "TurnSystem/Testing/TurnSystemKeyTester.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "UI/Panels/Action/ActionPanelWidget.h"
 #include "UI/Panels/Action/SlotChoiceButtonWidget.h"
@@ -75,6 +76,25 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("A reel without a rolled value uses the symbol table"),
 				Options[2].Value, USlotSymbolLibrary::GetStepValue(ESlotSymbol::Grape));
 			TestEqual(TEXT("Symbol name for the button"), Options[0].SymbolName.ToString(), FString(TEXT("Apple")));
+		}
+	}
+
+	// Jackpots from a spin result.
+	{
+		using enum ESlotSymbol;
+		TestEqual(TEXT("All different is no jackpot"), USlotSymbolLibrary::GetJackpot({ Apple, Lemon, Grape, Seven }), ESlotJackpot::None);
+		TestEqual(TEXT("A pair is no jackpot"), USlotSymbolLibrary::GetJackpot({ Apple, Apple, Grape, Seven }), ESlotJackpot::None);
+		TestEqual(TEXT("Two pairs is no jackpot"), USlotSymbolLibrary::GetJackpot({ Apple, Apple, Grape, Grape }), ESlotJackpot::None);
+		TestEqual(TEXT("Three equal on any reels"), USlotSymbolLibrary::GetJackpot({ Seven, Lemon, Seven, Seven }), ESlotJackpot::ThreeOfAKind);
+		TestEqual(TEXT("Four equal"), USlotSymbolLibrary::GetJackpot({ Clover, Clover, Clover, Clover }), ESlotJackpot::FourOfAKind);
+		TestEqual(TEXT("None never matches"), USlotSymbolLibrary::GetJackpot({ None, None, None, None }), ESlotJackpot::None);
+
+		const TArray<FSlotChoiceOption> Options = FSlotChoiceOptions::MakeJackpotOptions({ 1, 2, 3 });
+		if (TestEqual(TEXT("One jackpot option per move"), Options.Num(), 3))
+		{
+			TestEqual(TEXT("Jackpot option index is its position"), Options[2].ReelIndex, 2);
+			TestEqual(TEXT("Jackpot option keeps its move"), Options[2].Value, 3);
+			TestTrue(TEXT("Jackpot option is marked"), Options[0].bJackpot && Options[0].Symbol == ESlotSymbol::None);
 		}
 	}
 
@@ -152,7 +172,8 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 
 		TestFalse(TEXT("No offer while the reels turn"), Players[0]->HasPendingSlotChoices());
 		TickUntilReelsStop(SlotMachine);
-		const TArray<int32> Values = SlotMachine->GetRolledValues();
+		// The values the player can pick: one per reel, or 1-10 if the spin happened to be three of a kind.
+		const TArray<int32> Values = SlotMachine->GetMoveOptions();
 		if (!TestTrue(TEXT("The reels stopped on values"), !SlotMachine->IsSpinning() && !Values.IsEmpty()))
 		{
 			return;
@@ -162,12 +183,12 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Other players are not offered anything"), Players[1]->HasPendingSlotChoices());
 
 		const TArray<FSlotChoiceOption>& Offered = Players[0]->GetPendingSlotChoices();
-		if (TestEqual(TEXT("One offered value per reel"), Offered.Num(), Values.Num()))
+		if (TestEqual(TEXT("One offered value per option"), Offered.Num(), Values.Num()))
 		{
-			for (int32 Reel = 0; Reel < Values.Num(); ++Reel)
+			for (int32 Option = 0; Option < Values.Num(); ++Option)
 			{
-				TestEqual(*FString::Printf(TEXT("Offered reel %d"), Reel + 1), Offered[Reel].ReelIndex, Reel);
-				TestEqual(*FString::Printf(TEXT("Offered value %d matches the spin"), Reel + 1), Offered[Reel].Value, Values[Reel]);
+				TestEqual(*FString::Printf(TEXT("Offered option %d"), Option + 1), Offered[Option].ReelIndex, Option);
+				TestEqual(*FString::Printf(TEXT("Offered value %d matches the spin"), Option + 1), Offered[Option].Value, Values[Option]);
 			}
 		}
 
@@ -234,7 +255,7 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("The next player can spin again"), Manager->CurrentPhase, ETurnPhase::WaitingForSlotResult);
 		TickUntilReelsStop(SlotMachine);
 		TestTrue(TEXT("Player 4 is offered values"), Players[3]->HasPendingSlotChoices());
-		TestFalse(TEXT("Key tester cannot pick a missing reel"), Tester->TryChooseSlotValue(SlotMachine->GetRolledSymbols().Num()));
+		TestFalse(TEXT("Key tester cannot pick a missing reel"), Tester->TryChooseSlotValue(SlotMachine->GetMoveOptions().Num()));
 		TestTrue(TEXT("Key tester picks a value for the active player"), Tester->TryChooseSlotValue(0));
 		TestEqual(TEXT("The key tester's pick starts the move"), Manager->CurrentPhase, ETurnPhase::Moving);
 		TestFalse(TEXT("The key tester's pick closes the player's offer"), Players[3]->HasPendingSlotChoices());
@@ -273,6 +294,73 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 			Manager->OnTileResolved();
 			TestEqual(TEXT("A direct OnTileResolved (key 5) still ends the turn"), Manager->ActivePlayerIndex, 3);
 		}
+
+		// Jackpots: rig the reel strips so the spin lands on a known result.
+		const FArrayProperty* StripsProperty = CastField<FArrayProperty>(
+			USlotMachineMechanic::StaticClass()->FindPropertyByName(TEXT("ReelStrips")));
+		if (!TestNotNull(TEXT("Reel strips can be rigged"), StripsProperty))
+		{
+			return;
+		}
+		TArray<FSlotReelStrip>& Strips = *StripsProperty->ContainerPtrToValuePtr<TArray<FSlotReelStrip>>(SlotMachine);
+
+		// Spins for the active player and returns their controller, or null if the turn is not ready to spin.
+		auto SpinForActivePlayer = [&]() -> AChaosCarnivalPlayerController*
+		{
+			if (Manager->CurrentPhase != ETurnPhase::ItemChoice || !Players.IsValidIndex(Manager->ActivePlayerIndex))
+			{
+				return nullptr;
+			}
+			AChaosCarnivalPlayerController* PC = Players[Manager->ActivePlayerIndex];
+			PC->RequestSkipItem();
+			PC->RequestSpin();
+			TickUntilReelsStop(SlotMachine);
+			return PC;
+		};
+
+		// Three of a kind: the player picks any move from 1 to 10.
+		using enum ESlotSymbol;
+		Strips = { { { Apple } }, { { Apple } }, { { Apple } }, { { Lemon } } };
+		AChaosCarnivalPlayerController* ThreePC = SpinForActivePlayer();
+		if (!TestNotNull(TEXT("A turn is ready for the three-of-a-kind spin"), ThreePC))
+		{
+			return;
+		}
+		TestEqual(TEXT("Three equal symbols are three of a kind"), SlotMachine->GetJackpot(), ESlotJackpot::ThreeOfAKind);
+		const TArray<FSlotChoiceOption> JackpotOffer = ThreePC->GetPendingSlotChoices();
+		if (TestEqual(TEXT("Three of a kind offers ten moves"), JackpotOffer.Num(), 10))
+		{
+			TestTrue(TEXT("Jackpot moves go from 1 to 10"), JackpotOffer[0].Value == 1 && JackpotOffer[9].Value == 10);
+			TestTrue(TEXT("Jackpot moves are marked"), JackpotOffer[9].bJackpot);
+		}
+		TestFalse(TEXT("No eleventh jackpot move"), Manager->ChooseSlotValue(ThreePC, 10, Manager->SlotChoiceRequestId));
+		ThreePC->ChooseSlotValue(9);
+		TestEqual(TEXT("The picked jackpot move is the step count"), Manager->PendingMovementSteps, 10);
+		TestEqual(TEXT("The jackpot move starts the move"), Manager->CurrentPhase, ETurnPhase::Moving);
+		Manager->FinishBoardMovement();
+		Manager->OnTileResolved();
+
+		// Four of a kind: the player gets two Joker Cards and picks a reel as usual. Reels past the list use the last strip.
+		Strips = { { { Seven } } };
+		const int32 FourPlayer = Manager->ActivePlayerIndex;
+		const AChaosCarnivalPlayerState* FourState = Manager->GetBoardPlayerState(FourPlayer);
+		const UJokerCardComponent* FourJokers = FourState ? FourState->GetJokerCardComponent() : nullptr;
+		if (!TestNotNull(TEXT("The four-of-a-kind player has Joker Cards"), FourJokers))
+		{
+			return;
+		}
+		const int32 JokersBefore = FourJokers->GetJokerCards();
+		AChaosCarnivalPlayerController* FourPC = SpinForActivePlayer();
+		if (!TestNotNull(TEXT("A turn is ready for the four-of-a-kind spin"), FourPC))
+		{
+			return;
+		}
+		TestEqual(TEXT("Four equal symbols are four of a kind"), SlotMachine->GetJackpot(), ESlotJackpot::FourOfAKind);
+		TestEqual(TEXT("Four of a kind gives two Joker Cards"), FourJokers->GetJokerCards(), JokersBefore + 2);
+		TestEqual(TEXT("Four of a kind still offers one value per reel"),
+			FourPC->GetPendingSlotChoices().Num(), SlotMachine->GetRolledSymbols().Num());
+		FourPC->ChooseSlotValue(0);
+		TestEqual(TEXT("Four Sevens move seven tiles"), Manager->PendingMovementSteps, 7);
 	};
 
 	RunScenario();

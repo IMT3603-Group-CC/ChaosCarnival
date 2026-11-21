@@ -6,7 +6,9 @@
 #include "TurnSystem/SlotChoiceTypes.h"
 #include "ChaosCarnivalPlayerController.generated.h"
 
+class AChaosCarnivalGameState;
 class ATurnManager;
+enum class ETurnPhase : uint8;
 
 /**
  * @brief Fired on the choosing player's machine when they reach a fork.
@@ -115,6 +117,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Turn Actions")
 	void RequestEndTurn();
 
+	/** @brief Asks the server to mark this player as ready for the minigame on the ready-up screen. */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestReadyForMinigame();
+
+	/** @brief UI: the Ready button on the minigame ready-up screen. */
+	UFUNCTION(BlueprintCallable, Category="Minigame")
+	void RequestReadyForMinigame();
+
 	/**
 	 * @brief Server to the active player's machine: the reels stopped, pick which value to move.
 	 * Stores the options and fires OnSlotChoicesOffered.
@@ -188,6 +198,24 @@ public:
 	UFUNCTION(BlueprintPure, Category="UI Input")
 	bool HasUIInputRequests() const;
 
+	/**
+	 * @brief Opens or closes the pause menu (Esc). Closes the settings screen first if it is open.
+	 * Does nothing without a Pause Menu Panel Class in the project settings. Local player only.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Pause Menu")
+	void TogglePauseMenu();
+
+	/**
+	 * @brief Switches this player's view to the map camera above the board (M), or back to their own camera.
+	 * Opens only during Item Choice and Ready For Slot. Any player can look; it only changes their own view.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Map View")
+	void ToggleMapView();
+
+	/** @brief True while this player is looking through the map camera. */
+	UFUNCTION(BlueprintPure, Category="Map View")
+	bool IsShowingMap() const { return bShowingMap; }
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -226,6 +254,9 @@ private:
 	/** @brief Server: this player's board index from their PlayerState, or INDEX_NONE. Never taken from the client. */
 	int32 GetServerBoardPlayerIndex() const;
 
+	/** @brief True in the main menu or lobby level (from the project settings), where the pause menu must not open. */
+	bool IsInMenuLevel() const;
+
 	/** @brief Drops requesters that were destroyed without removing their request. */
 	void RemoveStaleUIInputRequests();
 
@@ -237,4 +268,31 @@ private:
 
 	/** @brief True while this controller has switched to Game and UI for the requesters. */
 	bool bUIInputModeActive = false;
+
+	/** @brief Actor tag of the camera above the board that the map view looks through. */
+	UPROPERTY(EditDefaultsOnly, Category="Map View")
+	FName MapCameraTag = TEXT("MapCamera");
+
+	/** @brief Seconds the view takes to glide to the map camera and back. */
+	UPROPERTY(EditDefaultsOnly, Category="Map View", meta=(ClampMin="0", Units="s"))
+	float MapViewBlendTime = 0.5f;
+
+	/** @brief True while this player is looking through the map camera. */
+	bool bShowingMap = false;
+
+	/** @brief What the player looked through before the map, e.g. their pawn or the slot machine camera. */
+	TWeakObjectPtr<AActor> ViewTargetBeforeMap;
+
+	/** @brief The game state listened to while the map is shown, to close it when the phase moves on. */
+	TWeakObjectPtr<AChaosCarnivalGameState> MapViewGameState;
+
+	/** @brief True during Item Choice and Ready For Slot, the only phases the map view opens in. */
+	static bool CanShowMapInPhase(ETurnPhase Phase);
+
+	/** @brief Glides back to the camera used before the map (or the pawn) and stops listening for phase changes. */
+	void CloseMapView();
+
+	/** @brief Closes the map view when the phase moves on, e.g. when the slot machine is spun. */
+	UFUNCTION()
+	void HandleTurnStateChangedForMap(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber);
 };

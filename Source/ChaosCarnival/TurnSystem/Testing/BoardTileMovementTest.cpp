@@ -177,7 +177,7 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 			{
 				Manager->SlotMachine->TickComponent(0.5f, LEVELTICK_All, nullptr);
 			}
-			const TArray<int32> Values = Manager->SlotMachine->GetRolledValues();
+			const TArray<int32> Values = Manager->SlotMachine->GetMoveOptions();
 			if (TestTrue(TEXT("Real slot produced a selectable result"), !Values.IsEmpty()))
 			{
 				TestTrue(TEXT("Choose first reel value"), Manager->SlotMachine->ChooseMove(0));

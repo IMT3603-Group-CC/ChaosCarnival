@@ -1,16 +1,22 @@
 #include "ChaosCarnivalPlayerController.h"
 #include "TurnSystem/TurnManager.h"
+#include "Minigames/MinigameManager.h"
 #include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UI/ChaosCarnivalHUD.h"
 #include "UI/Panels/PathDecision/PathDecisionPanelWidget.h"
 #include "UI/Panels/Action/SlotChoicePanelWidget.h"
+#include "UI/Panels/PauseMenu/PauseMenuWidget.h"
+#include "Settings/ChaosCarnivalSettings.h"
+#include "Core/ChaosCarnivalGameState.h"
+#include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
 #include "GameFramework/Pawn.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "UObject/Package.h"
 #include "ShopTransactionComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemUseComponent.h"
@@ -35,6 +41,8 @@ void AChaosCarnivalPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::B, IE_Pressed, Shop.Get(), &UShopTransactionComponent::OpenShop);
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
+	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ThisClass::ToggleMapView);
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
@@ -206,6 +214,24 @@ void AChaosCarnivalPlayerController::ServerRequestEndTurn_Implementation()
 	Manager->OnTileResolved();
 }
 
+void AChaosCarnivalPlayerController::RequestReadyForMinigame()
+{
+	ServerRequestReadyForMinigame();
+}
+
+void AChaosCarnivalPlayerController::ServerRequestReadyForMinigame_Implementation()
+{
+	AMinigameManager* Manager = Cast<AMinigameManager>(
+		UGameplayStatics::GetActorOfClass(this, AMinigameManager::StaticClass())
+	);
+
+	// SetPlayerReady ignores it if there is no ready-up right now.
+	if (Manager)
+	{
+		Manager->SetPlayerReady(GetPlayerState<AChaosCarnivalPlayerState>());
+	}
+}
+
 void AChaosCarnivalPlayerController::ServerRequestSkipItem_Implementation()
 {
 	ATurnManager* Manager = FindTurnManager();
@@ -329,6 +355,10 @@ void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 	}
 	UIInputRequesters.Reset();
 	bUIInputModeActive = false;
+	if (AChaosCarnivalGameState* GameState = MapViewGameState.Get())
+	{
+		GameState->OnTurnStateChanged.RemoveDynamic(this, &ThisClass::HandleTurnStateChangedForMap);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -370,6 +400,132 @@ bool AChaosCarnivalPlayerController::HasUIInputRequests() const
 	for (const TWeakObjectPtr<UObject>& Requester : UIInputRequesters)
 	{
 		if (Requester.IsValid())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AChaosCarnivalPlayerController::TogglePauseMenu()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	const AChaosCarnivalHUD* ChaosHUD = Cast<AChaosCarnivalHUD>(GetHUD());
+	UPauseMenuWidget* PauseMenu = ChaosHUD ? ChaosHUD->GetPanel<UPauseMenuWidget>() : nullptr;
+	if (!PauseMenu)
+	{
+		static bool bWarnedNoPauseMenu = false;
+		if (!bWarnedNoPauseMenu)
+		{
+			bWarnedNoPauseMenu = true;
+			UE_LOG(LogTemp, Warning, TEXT("%s: Esc pressed but there is no pause menu. ")
+				TEXT("Set Pause Menu Panel Class in Project Settings > Game > Chaos Carnival > HUD | Panels."), *GetName());
+		}
+		return;
+	}
+
+	// Closing always works; opening only during a match, never in the main menu or lobby.
+	if (!PauseMenu->IsPanelShown() && IsInMenuLevel())
+	{
+		return;
+	}
+
+	PauseMenu->TogglePauseMenu();
+}
+
+void AChaosCarnivalPlayerController::ToggleMapView()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	if (bShowingMap)
+	{
+		CloseMapView();
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	AChaosCarnivalGameState* GameState = World ? World->GetGameState<AChaosCarnivalGameState>() : nullptr;
+	if (!GameState || !CanShowMapInPhase(GameState->GetTurnPhase()))
+	{
+		return;
+	}
+
+	TArray<AActor*> MapCameras;
+	UGameplayStatics::GetAllActorsWithTag(this, MapCameraTag, MapCameras);
+	if (MapCameras.IsEmpty())
+	{
+		static bool bWarnedNoMapCamera = false;
+		if (!bWarnedNoMapCamera)
+		{
+			bWarnedNoMapCamera = true;
+			UE_LOG(LogTemp, Warning, TEXT("%s: M pressed but no actor has the tag %s. ")
+				TEXT("Place a camera above the board and give it that tag."), *GetName(), *MapCameraTag.ToString());
+		}
+		return;
+	}
+
+	// Remembered so M goes back to the same view, e.g. the slot machine camera rather than the pawn.
+	ViewTargetBeforeMap = GetViewTarget();
+	SetViewTargetWithBlend(MapCameras[0], MapViewBlendTime, VTBlend_EaseInOut, 2.f);
+	bShowingMap = true;
+
+	// Only listened to while the map is shown, so it closes when the phase moves on.
+	MapViewGameState = GameState;
+	GameState->OnTurnStateChanged.AddUniqueDynamic(this, &ThisClass::HandleTurnStateChangedForMap);
+}
+
+void AChaosCarnivalPlayerController::CloseMapView()
+{
+	bShowingMap = false;
+
+	if (AChaosCarnivalGameState* GameState = MapViewGameState.Get())
+	{
+		GameState->OnTurnStateChanged.RemoveDynamic(this, &ThisClass::HandleTurnStateChangedForMap);
+	}
+	MapViewGameState.Reset();
+
+	AActor* PreviousView = ViewTargetBeforeMap.Get();
+	ViewTargetBeforeMap.Reset();
+	if (AActor* BackTo = PreviousView ? PreviousView : GetPawn())
+	{
+		SetViewTargetWithBlend(BackTo, MapViewBlendTime, VTBlend_EaseInOut, 2.f);
+	}
+}
+
+bool AChaosCarnivalPlayerController::CanShowMapInPhase(ETurnPhase Phase)
+{
+	return Phase == ETurnPhase::ItemChoice || Phase == ETurnPhase::ReadyForSlot;
+}
+
+void AChaosCarnivalPlayerController::HandleTurnStateChangedForMap(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber)
+{
+	if (bShowingMap && !CanShowMapInPhase(Phase))
+	{
+		CloseMapView();
+	}
+}
+
+bool AChaosCarnivalPlayerController::IsInMenuLevel() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	// In Play-In-Editor the level is renamed (UEDPIE_0_MainMenuMap), so strip that first.
+	const FString LevelPackage = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	const UChaosCarnivalSettings* Settings = GetDefault<UChaosCarnivalSettings>();
+	for (const TSoftObjectPtr<UWorld>& MenuMap : {Settings->MainMenuMap, Settings->LobbyMap})
+	{
+		if (!MenuMap.IsNull() && MenuMap.ToSoftObjectPath().GetLongPackageName() == LevelPackage)
 		{
 			return true;
 		}

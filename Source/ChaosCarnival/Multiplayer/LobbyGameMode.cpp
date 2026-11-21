@@ -71,15 +71,111 @@ void ALobbyGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
 
-	if (NewPlayer && NewPlayer->IsLocalController())
+	ALobbyPlayerState* LobbyPlayer = NewPlayer ? NewPlayer->GetPlayerState<ALobbyPlayerState>() : nullptr;
+	if (LobbyPlayer)
 	{
-		if (ALobbyPlayerState* LobbyPlayer = NewPlayer->GetPlayerState<ALobbyPlayerState>())
-		{
-			LobbyPlayer->SetIsHost(true);
-		}
+		LobbyPlayer->SetIsHost(NewPlayer->IsLocalController());
+		SeatPlayer(LobbyPlayer);
 	}
 
 	UpdateAdvertisedPlayerCount();
+}
+
+/**
+ * The lowest free slab, so players fill the lobby from the first slab, and a random free character, which they can change.
+ */
+void ALobbyGameMode::SeatPlayer(ALobbyPlayerState* Player)
+{
+	TArray<int32> TakenSlabs;
+	TArray<int32> TakenCharacters;
+	GetTaken(Player, TakenSlabs, TakenCharacters);
+
+	for (int32 Slab = 0; Slab < ULanSessionSubsystem::MaxPlayers; ++Slab)
+	{
+		if (!TakenSlabs.Contains(Slab))
+		{
+			Player->SetSlabIndex(Slab);
+			break;
+		}
+	}
+
+	TArray<int32> FreeCharacters;
+	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
+	for (int32 Character = 0; Character < CharacterCount; ++Character)
+	{
+		if (!TakenCharacters.Contains(Character))
+		{
+			FreeCharacters.Add(Character);
+		}
+	}
+	if (!FreeCharacters.IsEmpty())
+	{
+		Player->SetCharacterIndex(FreeCharacters[FMath::RandHelper(FreeCharacters.Num())]);
+	}
+}
+
+bool ALobbyGameMode::ChangeCharacter(ALobbyPlayerState* Player, int32 Direction)
+{
+	if (!Player || bStarting)
+	{
+		return false;
+	}
+
+	TArray<int32> TakenSlabs;
+	TArray<int32> TakenCharacters;
+	GetTaken(Player, TakenSlabs, TakenCharacters);
+
+	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
+	const int32 Next = FindFreeCharacter(TakenCharacters, Player->GetCharacterIndex(), Direction, CharacterCount);
+	if (Next == INDEX_NONE)
+	{
+		return false;
+	}
+
+	Player->SetCharacterIndex(Next);
+	return true;
+}
+
+int32 ALobbyGameMode::FindFreeCharacter(const TArray<int32>& Taken, int32 From, int32 Direction, int32 Count)
+{
+	if (Count <= 0)
+	{
+		return INDEX_NONE;
+	}
+
+	const int32 Step = Direction < 0 ? -1 : 1;
+	const bool bHasCharacter = From >= 0 && From < Count;
+	// Without a character, start just outside the list so the first step lands on its first (or last) character.
+	const int32 Start = bHasCharacter ? From : (Step > 0 ? -1 : Count);
+	const int32 Tries = bHasCharacter ? Count - 1 : Count;
+
+	for (int32 Try = 1; Try <= Tries; ++Try)
+	{
+		const int32 Candidate = ((Start + Step * Try) % Count + Count) % Count;
+		if (!Taken.Contains(Candidate))
+		{
+			return Candidate;
+		}
+	}
+	return INDEX_NONE;
+}
+
+void ALobbyGameMode::GetTaken(const ALobbyPlayerState* Except, TArray<int32>& OutSlabs, TArray<int32>& OutCharacters) const
+{
+	if (!GameState)
+	{
+		return;
+	}
+
+	for (const APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		const ALobbyPlayerState* Other = Cast<ALobbyPlayerState>(PlayerState);
+		if (Other && Other != Except)
+		{
+			OutSlabs.Add(Other->GetSlabIndex());
+			OutCharacters.Add(Other->GetCharacterIndex());
+		}
+	}
 }
 
 void ALobbyGameMode::Logout(AController* Exiting)

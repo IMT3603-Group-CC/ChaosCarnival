@@ -13,7 +13,10 @@ struct CHAOSCARNIVAL_API FSlotChoiceOption
 {
 	GENERATED_BODY()
 
-	/** @brief The reel (0-based, left to right). Send it back with ChooseSlotValue. */
+	/**
+	 * @brief The reel (0-based, left to right). Send it back with ChooseSlotValue.
+	 * For a three-of-a-kind jackpot value it is the value's position in the list instead.
+	 */
 	UPROPERTY(BlueprintReadOnly, Category="Slot Choice")
 	int32 ReelIndex = INDEX_NONE;
 
@@ -28,6 +31,10 @@ struct CHAOSCARNIVAL_API FSlotChoiceOption
 	/** @brief How many tiles the player moves when they pick this reel. */
 	UPROPERTY(BlueprintReadOnly, Category="Slot Choice")
 	int32 Value = 0;
+
+	/** @brief True for a value offered by a three-of-a-kind jackpot (pick any move). Symbol is None and SymbolName is empty. */
+	UPROPERTY(BlueprintReadOnly, Category="Slot Choice")
+	bool bJackpot = false;
 };
 
 /**
@@ -43,6 +50,12 @@ struct CHAOSCARNIVAL_API FSlotChoiceOptions
 	 *        what ChooseMove moves). A reel without a value uses USlotSymbolLibrary::GetStepValue.
 	 */
 	static TArray<FSlotChoiceOption> MakeOptions(const TArray<ESlotSymbol>& Symbols, const TArray<int32>& Values);
+
+	/**
+	 * @brief Builds the options for a three-of-a-kind jackpot: one per move amount, not tied to a reel.
+	 * @param Moves The move amounts in order (USlotMachineMechanic::GetMoveOptions).
+	 */
+	static TArray<FSlotChoiceOption> MakeJackpotOptions(const TArray<int32>& Moves);
 
 	/** @brief The symbol's display name, the same text the slot machine's own prompt shows. */
 	static FText GetSymbolName(ESlotSymbol Symbol);

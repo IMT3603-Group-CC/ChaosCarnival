@@ -3,8 +3,9 @@
 #include "Multiplayer/LanSessionSubsystem.h"
 #include "Multiplayer/LobbyGameMode.h"
 #include "Multiplayer/LobbyPlayerState.h"
-#include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
 #include "Engine/GameInstance.h"
@@ -23,6 +24,29 @@ void ULobbyWidget::NativeOnInitialized()
 
 	// The screen takes keyboard focus when it opens, so the keyboard and gamepad can use it.
 	SetIsFocusable(true);
+
+	// The lobby scene behind the screen shows who has joined, on their slabs.
+	for (UWidget* Hidden : {static_cast<UWidget*>(PlayerList), Background.Get(), Title.Get()})
+	{
+		if (Hidden)
+		{
+			Hidden->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
+	// The rest goes in a bar along the bottom, so the players on their slabs stay in view.
+	UWidget* Content = StatusText;
+	while (Content && Content->GetParent() && !Content->GetParent()->IsA<UCanvasPanel>())
+	{
+		Content = Content->GetParent();
+	}
+	if (UCanvasPanelSlot* ContentSlot = Content ? Cast<UCanvasPanelSlot>(Content->Slot) : nullptr)
+	{
+		ContentSlot->SetAnchors(FAnchors(0.5f, 1.0f));
+		ContentSlot->SetAlignment(FVector2D(0.5f, 1.0f));
+		ContentSlot->SetPosition(FVector2D(0.0f, -32.0f));
+		ContentSlot->SetAutoSize(true);
+	}
 
 	StartButton->OnClicked.AddDynamic(this, &ULobbyWidget::HandleStartClicked);
 	LeaveButton->OnClicked.AddDynamic(this, &ULobbyWidget::HandleLeaveClicked);
@@ -49,71 +73,7 @@ void ULobbyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	UpdatePlayerList();
 	UpdateStatus();
-}
-
-/**
- * Shows one line per player: their name, "(host)" for the host and "(you)" for this player.
- * Only rebuilt when something changed.
- */
-void ULobbyWidget::UpdatePlayerList()
-{
-	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
-	if (!GameState)
-	{
-		return;
-	}
-
-	TArray<FString> Lines;
-	for (const APlayerState* PlayerState : GameState->PlayerArray)
-	{
-		if (!PlayerState)
-		{
-			continue;
-		}
-
-		FString Line = PlayerState->GetPlayerName();
-
-		const ALobbyPlayerState* LobbyPlayer = Cast<ALobbyPlayerState>(PlayerState);
-		if (LobbyPlayer && LobbyPlayer->IsHost())
-		{
-			Line += LOCTEXT("HostTag", "  (host)").ToString();
-		}
-
-		if (PlayerState == GetOwningPlayerState())
-		{
-			Line += LOCTEXT("YouTag", "  (you)").ToString();
-		}
-
-		Lines.Add(Line);
-	}
-
-	const FString Players = FString::Join(Lines, TEXT("\n"));
-	if (Players == ShownPlayers)
-	{
-		return;
-	}
-
-	ShownPlayers = Players;
-	PlayerList->ClearChildren();
-
-	// The names use the status text's font and colour, a bit bigger.
-	FSlateFontInfo NameFont = StatusText->GetFont();
-	NameFont.Size = PlayerNameSize;
-
-	for (const FString& Line : Lines)
-	{
-		UTextBlock* NameText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		NameText->SetText(FText::FromString(Line));
-		NameText->SetFont(NameFont);
-		NameText->SetColorAndOpacity(StatusText->GetColorAndOpacity());
-		NameText->SetShadowOffset(StatusText->GetShadowOffset());
-		NameText->SetShadowColorAndOpacity(StatusText->GetShadowColorAndOpacity());
-		NameText->SetJustification(ETextJustify::Center);
-		NameText->SetVisibility(ESlateVisibility::HitTestInvisible);
-		PlayerList->AddChild(NameText);
-	}
 }
 
 /**
