@@ -4,6 +4,7 @@
 #include "Minigames/MinigameBase.h"
 #include "HighStrikerMinigame.generated.h"
 
+class AChaosCarnivalPlayerState;
 class AHighStrikerPawn;
 class ACameraActor;
 
@@ -33,6 +34,12 @@ public:
 	 */
 	void RegisterPress(AHighStrikerPawn* Pawn);
 
+	/**
+	 * Server only: lines up the towers of every player in the match and points them at the shared camera, before the
+	 * minigame starts. Called each time a player takes control of their tower. Does nothing once the minigame runs.
+	 */
+	void PlaceTowersBeforeStart();
+
 protected:
 	/** Starts the minigame on its own when the level is opened without a MinigameManager, for testing. */
 	virtual void BeginPlay() override;
@@ -40,7 +47,7 @@ protected:
 	/** Stops the standalone start timer when the level is unloaded. */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Connects each player's pawn to the minigame once the players are in. */
+	/** Lines up the towers of the players who are in, for the last time, and connects each pawn to the minigame. */
 	virtual void OnMinigameStarted_Implementation() override;
 
 	/** Cleans up the minigame when it is over. */
@@ -95,7 +102,15 @@ private:
 	 * @return The camera, or nothing if none is set for that many players
 	 */
 	ACameraActor* GetCameraForPlayerCount(int32 Count) const;
-	
+
+	/**
+	 * Server only: moves each player's tower to its spot in the row and points every tower at the camera for that many
+	 * players.
+	 *
+	 * @param TowerPlayers The players in row order. A player who doesn't control a tower yet keeps their spot free.
+	 */
+	void PlaceTowers(const TArray<AChaosCarnivalPlayerState*>& TowerPlayers);
+
 	/** Server only: locks the presses, logs how far everyone got and finishes the minigame after FinishDelay. */
 	void EndMash();
 

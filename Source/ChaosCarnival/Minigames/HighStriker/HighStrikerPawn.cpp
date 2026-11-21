@@ -2,11 +2,13 @@
 
 #include "Minigames/HighStriker/HighStrikerMinigame.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/CameraTypes.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Engine/Level.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -116,46 +118,75 @@ void AHighStrikerPawn::OnRep_TowerTransform()
 }
 
 /**
- * Sets the camera this player looks through.
+ * Sets the camera this player looks through, on every machine.
+ * Nothing else is needed: CalcCamera reads ViewCamera every frame, here and on every client it is sent to.
  * @param InViewCamera The camera, or nothing to look through the pawn's own camera
  */
 void AHighStrikerPawn::SetViewCamera(AActor* InViewCamera)
 {
 	ViewCamera = InViewCamera;
-
-	// OnRep only runs on clients, so the host's own player is handled here.
-	ApplyViewCamera();
 }
 
 /**
- * Points the player's view at the shared camera again, because starting to control a pawn resets the view.
+ * Tells the player's camera where to look from: the shared camera while one is set, otherwise the tower's own camera.
+ * The engine makes the controlled pawn the view target every time a player takes control of it, and would undo a
+ * switch to the shared camera made during that. So the view target stays this pawn, and the pawn hands out the
+ * shared camera's view instead. Runs every frame on each machine where this pawn is a player's view target.
+ * @param DeltaTime Seconds since the last frame
+ * @param OutResult The view to use: position, rotation, field of view and post process settings
  */
-void AHighStrikerPawn::PawnClientRestart()
+void AHighStrikerPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
-	Super::PawnClientRestart();
-	ApplyViewCamera();
-}
-
-/**
- * Called on clients when the camera to look through arrives from the server.
- */
-void AHighStrikerPawn::OnRep_ViewCamera()
-{
-	ApplyViewCamera();
-}
-
-/**
- * Makes the local player look through ViewCamera, if this is their pawn.
- */
-void AHighStrikerPawn::ApplyViewCamera()
-{
-	APlayerController* PlayerController = Cast<APlayerController>(GetController());
-	if (!ViewCamera || !PlayerController || !PlayerController->IsLocalController())
+	// IsValid, because the camera goes away with the minigame level when the players go back to the board.
+	if (IsValid(ViewCamera))
 	{
+		ViewCamera->CalcCamera(DeltaTime, OutResult);
 		return;
 	}
 
-	PlayerController->SetViewTargetWithBlend(ViewCamera, 0.f);
+	// No shared camera for this many players: look through the tower's own camera.
+	Super::CalcCamera(DeltaTime, OutResult);
+}
+
+/**
+ * Called on the server when a player takes control of this tower. Asks the minigame to line up the towers straight away.
+ * On the board this happens behind the closed curtain, one player at a time, so the curtain opens on the final layout
+ * and camera instead of cutting to them once the minigame starts.
+ * @param NewController The controller that now controls this pawn
+ */
+void AHighStrikerPawn::PossessedBy(AController* NewController)
+{
+	// Sets the controller and the PlayerState first, which the minigame needs to find this player's tower.
+	Super::PossessedBy(NewController);
+
+	if (AHighStrikerMinigame* LevelMinigame = FindMinigameInLevel())
+	{
+		LevelMinigame->PlaceTowersBeforeStart();
+	}
+}
+
+/**
+ * @return The High Striker minigame in the level this pawn was spawned into, or nothing if there is none
+ */
+AHighStrikerMinigame* AHighStrikerPawn::FindMinigameInLevel() const
+{
+	// On the board the MinigameManager spawns this pawn into the minigame's level. When the level is opened on its own,
+	// the GameMode spawns it into that same level. Either way, the minigame actor is in the pawn's level.
+	const ULevel* Level = GetLevel();
+	if (!Level)
+	{
+		return nullptr;
+	}
+
+	for (AActor* Actor : Level->Actors)
+	{
+		if (AHighStrikerMinigame* LevelMinigame = Cast<AHighStrikerMinigame>(Actor))
+		{
+			return LevelMinigame;
+		}
+	}
+
+	return nullptr;
 }
 
 /**

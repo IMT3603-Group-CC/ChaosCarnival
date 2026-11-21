@@ -13,9 +13,18 @@
 AHighStrikerMinigame::AHighStrikerMinigame()
 {
 	MinigameName = LOCTEXT("Name", "High Striker");
+	Intro = LOCTEXT(
+		"Intro",
+		"Step right up to the High Striker! Every player gets their own tower with a bell at the top."
+	);
+	Controls = LOCTEXT(
+		"Controls",
+		"Space or left mouse button: mash"
+	);
 	Instructions = LOCTEXT(
 		"Instructions",
-		"Mash Space or the left mouse button to send your ball up the tower. First to ring the bell wins."
+		"Mash as fast as you can to send your ball up your tower.\n"
+		"The first to ring the bell wins. If time runs out first, the highest ball wins."
 	);
 
 	TimeLimit = 0.f;
@@ -110,17 +119,16 @@ void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 
 
 /**
- * Lines the players' towers up, points everyone at the same camera and connects each pawn to the minigame.
- * The MinigameManager has already given every player their pawn.
+ * Lines up the towers of the players who are in, for the last time, and connects each pawn to the minigame.
+ * The MinigameManager has already given every player their pawn, and the towers were lined up as that happened.
  */
 void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 {
 	Super::OnMinigameStarted_Implementation();
 
 	const TArray<AChaosCarnivalPlayerState*> MinigamePlayers = GetPlayers();
-	ACameraActor* ViewCamera = GetCameraForPlayerCount(MinigamePlayers.Num());
 
-	if (!ViewCamera)
+	if (!GetCameraForPlayerCount(MinigamePlayers.Num()))
 	{
 		UE_LOG(
 			LogTemp,
@@ -130,19 +138,16 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 		);
 	}
 
-	for (int32 Index = 0; Index < MinigamePlayers.Num(); Index++)
+	// Usually changes nothing. It only moves towers if a player in the match could not be moved into the minigame,
+	// because PlaceTowersBeforeStart kept a spot free for them.
+	PlaceTowers(MinigamePlayers);
+
+	for (AChaosCarnivalPlayerState* Player : MinigamePlayers)
 	{
-		AChaosCarnivalPlayerState* Player = MinigamePlayers[Index];
-		AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr;
-		if (!Pawn)
+		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
 		{
-			continue;
+			Pawn->SetMinigame(this, TargetPresses);
 		}
-
-		Pawn->SetTowerTransform(GetTowerTransform(Index, MinigamePlayers.Num()));
-
-		Pawn->SetMinigame(this, TargetPresses);
-		Pawn->SetViewCamera(ViewCamera);
 	}
 
 	bMashOver = false;
@@ -233,6 +238,48 @@ ACameraActor* AHighStrikerMinigame::GetCameraForPlayerCount(int32 Count) const
 {
 	const int32 Index = Count - 1;
 	return Cameras.IsValidIndex(Index) ? Cameras[Index].Get() : nullptr;
+}
+
+/**
+ * Lines up the towers of every player in the match and points them at the shared camera, before the minigame starts.
+ * Called each time a player takes control of their tower, so the layout and camera are final from the first one.
+ */
+void AHighStrikerMinigame::PlaceTowersBeforeStart()
+{
+	// Only the server places towers. This actor does not replicate, so HasAuthority() would be true on clients too.
+	// Once the minigame runs, OnMinigameStarted has placed the towers, and a late arrival must not move everyone.
+	if (GetNetMode() == NM_Client || IsRunning())
+	{
+		return;
+	}
+
+	// The same list, in the same order, as the MinigameManager uses when it moves the players in one by one in this
+	// same frame. So every tower gets the spot it keeps, and the camera is the one for every player, from the start.
+	PlaceTowers(UMatchWinnerLibrary::GetPlayersInMatch(this));
+}
+
+/**
+ * Moves each player's tower to its spot in the row and points every tower at the camera for that many players.
+ * @param TowerPlayers The players in row order. A player who doesn't control a tower yet keeps their spot free.
+ */
+void AHighStrikerMinigame::PlaceTowers(const TArray<AChaosCarnivalPlayerState*>& TowerPlayers)
+{
+	ACameraActor* ViewCamera = GetCameraForPlayerCount(TowerPlayers.Num());
+
+	for (int32 Index = 0; Index < TowerPlayers.Num(); Index++)
+	{
+		AChaosCarnivalPlayerState* Player = TowerPlayers[Index];
+		AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr;
+
+		// Still on the board (their pawn is the board pawn), so there is no tower to move yet.
+		if (!Pawn)
+		{
+			continue;
+		}
+
+		Pawn->SetTowerTransform(GetTowerTransform(Index, TowerPlayers.Num()));
+		Pawn->SetViewCamera(ViewCamera);
+	}
 }
 
 /**

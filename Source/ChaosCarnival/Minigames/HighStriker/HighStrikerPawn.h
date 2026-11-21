@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "HighStrikerPawn.generated.h"
 
+class AController;
 class AHighStrikerMinigame;
 class APlayerController;
 class APlayerState;
@@ -13,6 +14,7 @@ class UInputMappingContext;
 class USceneComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
+struct FMinimalViewInfo;
 
 /**
  * The tower a player mashes in High Striker.
@@ -36,6 +38,22 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/**
+	 * Called on the server when a player takes control of this tower. Asks the minigame to line up the towers
+	 * straight away, so on the board the curtain opens on the final layout.
+	 *
+	 * @param NewController The controller that now controls this pawn
+	 */
+	virtual void PossessedBy(AController* NewController) override;
+
+	/**
+	 * Tells the player's camera where to look from: the shared camera while one is set, otherwise the tower's own camera.
+	 *
+	 * @param DeltaTime Seconds since the last frame
+	 * @param OutResult The view to use: position, rotation, field of view and post process settings
+	 */
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+
+	/**
 	 * Server only: connects the pawn to the minigame, so its presses count, and reads the player's name again for the label.
 	 *
 	 * @param InMinigame The minigame this pawn plays in
@@ -51,7 +69,7 @@ public:
 	void SetPressCount(int32 NewPressCount);
 	
 	/**
-	 * Server only: sets the camera this player looks through.
+	 * Server only: sets the camera this player looks through, on every machine.
 	 *
 	 * @param InViewCamera The camera, or nothing to look through the pawn's own camera
 	 */
@@ -69,9 +87,6 @@ public:
 
 	/** Moves the ball toward the player's progress and wobbles the bell. Only ticks while one of them is moving. */
 	virtual void Tick(float DeltaSeconds) override;
-
-	/** Points the player's view at the shared camera again, because starting to control a pawn resets the view. */
-	virtual void PawnClientRestart() override;
 
 	/** Gets how many presses this player has made. */
 	UFUNCTION(BlueprintPure, Category = "High Striker")
@@ -122,7 +137,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "High Striker")
 	TObjectPtr<UTextRenderComponent> NameLabel;
 
-	/** Temporary view for testing. Replaced by the shared camera in milestone 4. */
+	/** The view used when the minigame has no shared camera for this many players. */
 	UPROPERTY(VisibleAnywhere, Category = "High Striker")
 	TObjectPtr<UCameraComponent> Camera;
 
@@ -178,10 +193,6 @@ private:
 	UFUNCTION()
 	void OnRep_PressCount();
 
-	/** Called on clients when the camera to look through arrives from the server. */
-	UFUNCTION()
-	void OnRep_ViewCamera();
-	
 	/** Called on clients when the tower's spot arrives from the server. */
 	UFUNCTION()
 	void OnRep_TowerTransform();
@@ -208,8 +219,8 @@ private:
 	/** Gets the server's clock, which is the same on every machine. */
 	double GetServerTime() const;
 
-	/** Makes the local player look through ViewCamera, if this is their pawn. */
-	void ApplyViewCamera();
+	/** Finds the High Striker minigame in the level this pawn was spawned into, or nothing if there is none. */
+	AHighStrikerMinigame* FindMinigameInLevel() const;
 
 	/** Shows "YOU" above the tower on its own player's screen, and the player's name on everyone else's. */
 	void UpdateNameLabel();
@@ -253,8 +264,8 @@ private:
 	UPROPERTY(Replicated)
 	int32 TargetPresses = 0;
 	
-	/** The camera this player looks through. A camera placed in the minigame level. */
-	UPROPERTY(ReplicatedUsing = OnRep_ViewCamera)
+	/** The camera this player looks through. A camera placed in the minigame level. CalcCamera reads it every frame. */
+	UPROPERTY(Replicated)
 	TObjectPtr<AActor> ViewCamera;
 
 	/** Server only: the minigame that counts this pawn's presses. */
