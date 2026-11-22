@@ -16,6 +16,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#if WITH_EDITOR
+#include "Editor.h"
+#include "Settings/LevelEditorPlaySettings.h"
+#endif
 
 const TCHAR* AChaosCarnivalGameModeBase::PlayersOptionKey = TEXT("Players");
 
@@ -42,7 +46,7 @@ AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
  * @brief Reads the player count from the launch options.
  * The player selection menu opens the board level with the option "Players=N".
  * When the option is missing, "-Players=N" on the command line is used instead.
- * If neither is given, the TurnManager keeps the PlayerCount set in the level.
+ * Direct editor play uses the session's player count. Other launches keep the level default.
  */
 void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
@@ -61,9 +65,26 @@ void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString&
 		}
 	}
 
+#if WITH_EDITOR
+	if (RequestedPlayerCount == INDEX_NONE && GetWorld()->WorldType == EWorldType::PIE)
+	{
+		const ULevelEditorPlaySettings* Settings = GetDefault<ULevelEditorPlaySettings>();
+		if (GEditor)
+		{
+			const auto Session = GEditor->GetPlayInEditorSessionInfo();
+			if (Session.IsSet() && Session->OriginalRequestParams.EditorPlaySettings)
+			{
+				Settings = Session->OriginalRequestParams.EditorPlaySettings.Get();
+			}
+		}
+		Settings->GetPlayNumberOfClients(RequestedPlayerCount);
+		RequestedPlayerCount = GetNetMode() == NM_Standalone ? 1 : FMath::Clamp(RequestedPlayerCount, 1, 4);
+	}
+#endif
+
 	if (RequestedPlayerCount != INDEX_NONE)
 	{
-		UE_LOG(LogTemp, Log, TEXT("GameMode: player count %d requested by launch options."), RequestedPlayerCount);
+		UE_LOG(LogTemp, Log, TEXT("GameMode: requested player count is %d."), RequestedPlayerCount);
 	}
 }
 

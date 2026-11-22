@@ -21,6 +21,10 @@ public class ChaosCarnival : ModuleRules
 
 		// Enhanced Input, used by the Shrinking Carousel character
 		PrivateDependencyModuleNames.Add("EnhancedInput");
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "ApplicationCore" });
+		}
 
 		// LAN multiplayer: sessions (finding and joining games on the network) and the host's network address
 		PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystem", "OnlineSubsystemUtils", "Sockets" });
