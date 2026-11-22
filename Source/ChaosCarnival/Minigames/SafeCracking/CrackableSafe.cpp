@@ -1,0 +1,101 @@
+#include "CrackableSafe.h"
+#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Net/UnrealNetwork.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
+
+ACrackableSafe::ACrackableSafe()
+{
+	bReplicates = true; bAlwaysRelevant = true;
+	PrimaryActorTick.bCanEverTick = true; PrimaryActorTick.bStartWithTickEnabled = false;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Hinge = CreateDefaultSubobject<USceneComponent>(TEXT("DoorHinge"));
+	Hinge->SetupAttachment(RootComponent); Hinge->SetRelativeLocation(FVector(-64,-73,125));
+	Dial = CreateDefaultSubobject<USceneComponent>(TEXT("CombinationDial"));
+	Dial->SetupAttachment(Hinge); Dial->SetRelativeLocation(FVector(-29,88,12));
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("SafeCamera"));
+	Camera->SetupAttachment(RootComponent); Camera->SetRelativeLocation(FVector(-600,30,150));
+	Camera->SetRelativeRotation(FRotator(-2,0,0)); Camera->FieldOfView = 48;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Bevel(TEXT("/Game/Minigames/SafeCracking/Art/SM_SafeBevel.SM_SafeBevel"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Game/Minigames/SafeCracking/Art/M_SafePaint.M_SafePaint"));
+	Paint = Material.Object;
+	auto Part = [&](const TCHAR* Name, USceneComponent* Parent, FVector Position, FVector Size, bool Round, bool Color, FRotator Rotation = FRotator::ZeroRotator)
+	{
+		auto* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Mesh->SetupAttachment(Parent); Mesh->SetStaticMesh(Round ? Cylinder.Object : (Bevel.Object ? Bevel.Object : Cube.Object));
+		Mesh->SetRelativeLocation(Position); Mesh->SetRelativeScale3D(Size / 100); Mesh->SetRelativeRotation(Rotation);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (Paint) Mesh->SetMaterial(0, Paint);
+		if (Color) Painted.Add(Mesh);
+		return Mesh;
+	};
+	Part(TEXT("Plinth"), RootComponent, FVector(0,0,13), FVector(175,205,26), false, false);
+	// Four walls leave a genuine hollow cavity behind the opening door.
+	Part(TEXT("Back"), RootComponent, FVector(58,0,125), FVector(16,170,188), false,true);
+	Part(TEXT("Left"), RootComponent, FVector(0,-78,125), FVector(125,16,188), false,true);
+	Part(TEXT("Right"), RootComponent, FVector(0,78,125), FVector(125,16,188), false,true);
+	Part(TEXT("Top"), RootComponent, FVector(0,0,213), FVector(125,170,16), false,true);
+	Part(TEXT("Bottom"), RootComponent, FVector(0,0,37), FVector(125,170,16), false,true);
+	Part(TEXT("DoorFrame"), Hinge, FVector(0,73,0), FVector(23,166,184), false,false);
+	Part(TEXT("RaisedDoor"), Hinge, FVector(-14,73,0), FVector(17,147,165), false,true);
+	Part(TEXT("DialRim"), Hinge, FVector(-27,88,12), FVector(70,70,9),true,false,FRotator(90,0,0));
+	Part(TEXT("DialFace"), Dial, FVector(-5,0,0), FVector(59,59,8),true,true,FRotator(90,0,0));
+	Part(TEXT("DialGrip"), Dial, FVector(-12,0,0), FVector(28,28,14),true,false,FRotator(90,0,0));
+	Part(TEXT("Pointer"), Hinge, FVector(-32,88,54), FVector(10,5,11),false,false);
+	for (int32 I = 0; I < 20; ++I)
+	{
+		const float Angle = I * 2 * PI / 20;
+		const FVector Position(-10, FMath::Sin(Angle)*25, FMath::Cos(Angle)*25);
+		Part(*FString::Printf(TEXT("Tick%d"),I), Dial, Position, FVector(2,2,I%2 ? 3:5),false,false,FRotator(0,0,-I*18));
+		if (I%2 == 0)
+		{
+			auto* Label = CreateDefaultSubobject<UTextRenderComponent>(*FString::Printf(TEXT("Number%d"),I));
+			Label->SetupAttachment(Dial); Label->SetRelativeLocation(FVector(-11,FMath::Sin(Angle)*19,FMath::Cos(Angle)*19));
+			Label->SetRelativeRotation(FRotator(0,180,0)); Label->SetHorizontalAlignment(EHTA_Center);
+			Label->SetVerticalAlignment(EVRTA_TextCenter); Label->SetWorldSize(4.2f);
+			Label->SetText(FText::AsNumber(I*5)); Label->SetTextRenderColor(FColor(255,241,204));
+		}
+	}
+	for (int32 I = 0; I < 2; ++I)
+	{
+		Part(*FString::Printf(TEXT("Hinge%d"),I), RootComponent, FVector(-70,-83,75+I*100), FVector(24,24,36),true,false);
+		Part(*FString::Printf(TEXT("HandleMount%d"),I), Hinge, FVector(-29,29,-24+I*40), FVector(15,17,17),true,false,FRotator(90,0,0));
+	}
+	Part(TEXT("Handle"), Hinge, FVector(-39,29,-4), FVector(12,12,57),false,false);
+	Part(TEXT("Prize"), RootComponent, FVector(0,0,65), FVector(38,50,20),false,false);
+}
+
+void ACrackableSafe::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	const FLinearColor Colors[] = {FLinearColor(.025f,.42f,.64f),FLinearColor(.52f,.12f,.30f),FLinearColor(.58f,.22f,.065f),FLinearColor(.12f,.48f,.37f)};
+	if (Paint)
+	{
+		auto* MI = UMaterialInstanceDynamic::Create(Paint,this);
+		MI->SetVectorParameterValue(TEXT("Color"), Colors[FMath::Clamp(Station,0,3)]);
+		for (UStaticMeshComponent* Mesh : Painted) Mesh->SetMaterial(0,MI);
+	}
+}
+
+void ACrackableSafe::SetDial(float Number) { Dial->SetRelativeRotation(FRotator(0,0,-Number*3.6f)); }
+void ACrackableSafe::Open() { if (HasAuthority() && !bOpen) { bOpen=true; OnRep_Open(); ForceNetUpdate(); } }
+void ACrackableSafe::OnRep_Open()
+{
+	SetActorTickEnabled(true);
+	if (GetNetMode() != NM_DedicatedServer)
+		if (auto* Sound = LoadObject<USoundBase>(nullptr,TEXT("/Game/Minigames/SafeCracking/Audio/S_SafeUnlock.S_SafeUnlock"))) UGameplayStatics::PlaySoundAtLocation(this,Sound,GetActorLocation());
+}
+void ACrackableSafe::Tick(float Delta)
+{
+	Super::Tick(Delta);
+	DoorAngle = FMath::FInterpTo(DoorAngle,105.f,Delta,2.2f);
+	Hinge->SetRelativeRotation(FRotator(0,DoorAngle,0));
+	if (DoorAngle > 104.9f) SetActorTickEnabled(false);
+}
+void ACrackableSafe::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(ACrackableSafe,bOpen); }

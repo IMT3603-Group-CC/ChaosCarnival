@@ -1483,7 +1483,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 	}
 
 	AChaosCarnivalPlayerState* Victim = GetBoardPlayerState(PlayerIndex);
-	AChaosCarnivalPlayerState* Owner = GetBoardPlayerState(Placed.OwnerIndex);
+	AChaosCarnivalPlayerState* TrapOwner = GetBoardPlayerState(Placed.OwnerIndex);
 	if (!IsValid(Placed.Trap) || !IsValid(Victim))
 	{
 		return;
@@ -1507,7 +1507,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 			Hit.Amount = Placed.Trap->Magnitude;
 			Hit.SourceType = EDamageSourceType::Trap;
 			Hit.DamageCauser = Placed.Marker;
-			Hit.InstigatorPlayer = Owner;
+			Hit.InstigatorPlayer = TrapOwner;
 			// A knockout is handled by HandlePlayerDied.
 			Health->ApplyDamage(Hit);
 		}
@@ -1516,7 +1516,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 	case ETrapEffect::StealTickets:
 	{
 		UTicketComponent* From = Victim->GetTicketComponent();
-		UTicketComponent* To = Owner ? Owner->GetTicketComponent() : nullptr;
+		UTicketComponent* To = TrapOwner ? TrapOwner->GetTicketComponent() : nullptr;
 		const int32 Stolen = From && To ? FMath::Min(Placed.Trap->Magnitude, From->GetTickets()) : 0;
 		if (Stolen > 0 && From->SpendTickets(Stolen))
 		{
