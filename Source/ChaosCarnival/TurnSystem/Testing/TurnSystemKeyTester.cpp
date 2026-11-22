@@ -86,6 +86,10 @@ void ATurnSystemKeyTester::Tick(float DeltaSeconds)
 
 void ATurnSystemKeyTester::HandleKeys(APlayerController* PlayerController)
 {
+	if (!TurnManager->IsTurnRunning())
+	{
+		return;
+	}
 	if (TurnManager->GetCurrentPhase() == ETurnPhase::Moving)
 	{
 		const int32 PressedIndex = GetPressedNumberKey(PlayerController);
@@ -259,9 +263,9 @@ void ATurnSystemKeyTester::HurtActivePlayer()
 	// Death should eliminate the player and pass the turn on, the same as key 0.
 	if (TurnManager->IsPlayerEliminated(ActivePlayer))
 	{
-		const FString Next = TurnManager->isGameOver()
-			? FString(TEXT("game over"))
-			: FString::Printf(TEXT("Player %d's turn"), TurnManager->GetActivePlayerIndex() + 1);
+		const FString Next = TurnManager->IsTurnRunning()
+			? FString::Printf(TEXT("Player %d's turn"), TurnManager->GetActivePlayerIndex() + 1)
+			: PhaseName(TurnManager->GetCurrentPhase());
 
 		ShowMessage(FString::Printf(TEXT("[H] Player %d died -> %s"), ActivePlayer + 1, *Next), FColor::Green);
 	}
@@ -395,14 +399,16 @@ void ATurnSystemKeyTester::ShowStatus() const
 		? FString::Printf(TEXT("GAME OVER: Player %d is the last player standing"), LastPlayerStanding + 1)
 		: FString::Printf(TEXT("GAME OVER after %d rounds"), TurnManager->GetRoundNumber());
 
+	const FString TurnStatus = TurnManager->IsTurnRunning()
+		? FString::Printf(TEXT("Player %d of %d"), TurnManager->GetActivePlayerIndex() + 1, TurnManager->GetPlayerCount())
+		: TEXT("No active board turn");
 	const FString Status = TurnManager->GetCurrentPhase() == ETurnPhase::GameOver
 		? GameOverStatus
 		: FString::Printf(
-			TEXT("Round %d/%d  |  Player %d of %d  |  Players left: %d  |  Phase: %s  |  Slot: %s"),
+			TEXT("Round %d/%d  |  %s  |  Players left: %d  |  Phase: %s  |  Slot: %s"),
 			TurnManager->GetRoundNumber(),
 			TurnManager->GetMaxRounds(),
-			TurnManager->GetActivePlayerIndex() + 1,
-			TurnManager->GetPlayerCount(),
+			*TurnStatus,
 			TurnManager->GetRemainingPlayerCount(),
 			*PhaseName(TurnManager->GetCurrentPhase()),
 			TurnManager->HasSlotMachine() ? TEXT("machine") : TEXT("keys (3)")
@@ -432,7 +438,7 @@ void ATurnSystemKeyTester::ShowStatus() const
 			PlayerHealth = FString::Printf(TEXT("%d/%d"), Health->GetHealth(), Health->GetMaxHealth());
 		}
 
-		const bool bIsTurn = PlayerIndex == TurnManager->GetActivePlayerIndex() && !TurnManager->isGameOver();
+		const bool bIsTurn = TurnManager->IsTurnRunning() && PlayerIndex == TurnManager->GetActivePlayerIndex();
 		HealthLine += FString::Printf(TEXT("%s P%d %s%s"),
 			PlayerIndex > 0 ? TEXT("   |  ") : TEXT(""),
 			PlayerIndex + 1,

@@ -51,6 +51,10 @@ class CHAOSCARNIVAL_API UChaosCarnivalSettings : public UDeveloperSettings
 public:
 	UChaosCarnivalSettings();
 
+	/** When set, every board minigame event selects this level. Clear to resume the board's rotation. */
+	UPROPERTY(Config, EditAnywhere, Category="Minigames")
+	TSoftObjectPtr<UWorld> MinigameLevelOverride;
+
 	/** @brief Health every player starts a match with. */
 	UPROPERTY(Config, EditAnywhere, Category="Health", meta=(ClampMin="1"))
 	int32 MaxHealth = 100;

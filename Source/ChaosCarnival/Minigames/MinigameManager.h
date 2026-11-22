@@ -138,11 +138,11 @@ public:
 
 	/** True while the minigame is loaded and waiting for the players to be ready. */
 	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
-	bool IsWaitingForReady() const { return ReadyUpMinigame != nullptr; }
+	bool IsWaitingForReady() const { return ReadyUpPlayerCount > 0; }
 
 	/** Gets the minigame the players are getting ready for, or nullptr while there is no ready-up. */
 	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
-	AMinigameBase* GetReadyUpMinigame() const { return ReadyUpMinigame; }
+	AMinigameBase* GetReadyUpMinigame() const { return IsWaitingForReady() ? FindMinigameInLevel() : nullptr; }
 
 	/** Gets how many players have said they are ready. */
 	UFUNCTION(BlueprintPure, Category = "Minigame|Ready Up")
@@ -215,7 +215,7 @@ private:
 	 *
 	 * @return The minigame level, or a null pointer if no minigame levels are set
 	 */
-	TSoftObjectPtr<UWorld> TakeNextMinigameLevel();
+	TSoftObjectPtr<UWorld> TakeNextMinigameLevel(int32 PlayerCount);
 
 	/** Called when the minigame level has loaded and is visible on the server. Waits for the players' machines. */
 	UFUNCTION()
@@ -302,16 +302,12 @@ private:
 	UFUNCTION()
 	void OnRep_ReadyUp();
 
-	/** The minigame the players are getting ready for. nullptr while there is no ready-up. */
-	UPROPERTY(ReplicatedUsing = OnRep_ReadyUp)
-	TObjectPtr<AMinigameBase> ReadyUpMinigame;
-
 	/** The players who have said they are ready. */
 	UPROPERTY(ReplicatedUsing = OnRep_ReadyUp)
 	TArray<TObjectPtr<AChaosCarnivalPlayerState>> ReadyPlayers;
 
 	/** How many players need to be ready before the minigame starts. */
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_ReadyUp)
 	int32 ReadyUpPlayerCount = 0;
 
 	/** Counts the minigames loaded, so each loaded level gets its own name. Server only. */

@@ -1,4 +1,5 @@
 #include "MinigameManager.h"
+#include "Settings/ChaosCarnivalSettings.h"
 
 #include "Minigames/MinigameBase.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -49,7 +50,6 @@ void AMinigameManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AMinigameManager, LoadedLevel);
-	DOREPLIFETIME(AMinigameManager, ReadyUpMinigame);
 	DOREPLIFETIME(AMinigameManager, ReadyPlayers);
 	DOREPLIFETIME(AMinigameManager, ReadyUpPlayerCount);
 }
@@ -77,7 +77,8 @@ bool AMinigameManager::StartRandomMinigame()
 		return false;
 	}
 
-	if (UMatchWinnerLibrary::GetPlayersInMatch(this).IsEmpty())
+	const int32 PlayerCount = UMatchWinnerLibrary::GetPlayersInMatch(this).Num();
+	if (PlayerCount == 0)
 	{
 		UE_LOG(
 			LogTemp,
@@ -89,7 +90,7 @@ bool AMinigameManager::StartRandomMinigame()
 	}
 
 	// Pick a minigame that hasn't been played yet in this cycle.
-	const TSoftObjectPtr<UWorld> Level = TakeNextMinigameLevel();
+	const TSoftObjectPtr<UWorld> Level = TakeNextMinigameLevel(PlayerCount);
 
 	if (Level.IsNull())
 	{
@@ -157,14 +158,27 @@ bool AMinigameManager::StartRandomMinigame()
  * to load, so a broken level is not picked over and over.
  * @return The minigame level, or a null pointer if no minigame levels are set
  */
-TSoftObjectPtr<UWorld> AMinigameManager::TakeNextMinigameLevel()
+TSoftObjectPtr<UWorld> AMinigameManager::TakeNextMinigameLevel(int32 PlayerCount)
 {
+	const auto& Override = GetDefault<UChaosCarnivalSettings>()->MinigameLevelOverride;
+	if (!Override.IsNull())
+	{
+		return Override;
+	}
+
+	// Crack the Safe needs a player at each of its four stations.
+	static const FSoftObjectPath SafeRace(TEXT("/Game/Minigames/SafeCracking/L_SafeCracking.L_SafeCracking"));
+	auto IsUnavailable = [PlayerCount](const TSoftObjectPtr<UWorld>& Level)
+	{
+		return Level.IsNull() || (PlayerCount != 4 && Level.ToSoftObjectPath() == SafeRace);
+	};
+	RemainingMinigameLevels.RemoveAll(IsUnavailable);
 	if (RemainingMinigameLevels.IsEmpty())
 	{
 		// Every minigame has been played (or none has yet), so all of them can be picked again.
 		// Empty entries in the list are skipped.
 		RemainingMinigameLevels = MinigameLevels;
-		RemainingMinigameLevels.RemoveAll([](const TSoftObjectPtr<UWorld>& Level) { return Level.IsNull(); });
+		RemainingMinigameLevels.RemoveAll(IsUnavailable);
 
 		if (RemainingMinigameLevels.IsEmpty())
 		{
@@ -244,7 +258,7 @@ void AMinigameManager::BeginReadyUp()
 		return;
 	}
 
-	ReadyUpMinigame = FindMinigameInLevel();
+	AMinigameBase* ReadyUpMinigame = FindMinigameInLevel();
 
 	// StartLoadedMinigame reports a level without a minigame and sends the players back to the board.
 	if (!ReadyUpMinigame)
@@ -276,7 +290,7 @@ void AMinigameManager::BeginReadyUp()
  */
 void AMinigameManager::SetPlayerReady(AChaosCarnivalPlayerState* Player)
 {
-	if (!HasAuthority() || !ReadyUpMinigame || !Player || ReadyPlayers.Contains(Player))
+	if (!HasAuthority() || !IsWaitingForReady() || !Player || ReadyPlayers.Contains(Player))
 	{
 		return;
 	}
@@ -296,7 +310,7 @@ void AMinigameManager::SetPlayerReady(AChaosCarnivalPlayerState* Player)
  */
 void AMinigameManager::FinishReadyUp()
 {
-	ReadyUpMinigame = nullptr;
+	ReadyUpPlayerCount = 0;
 	ReadyPlayers.Reset();
 	ForceNetUpdate();
 	OnRep_ReadyUp();
@@ -746,9 +760,9 @@ void AMinigameManager::UnloadMinigameLevel()
 	StartingPlayers.Reset();
 
 	// Close the ready-up screen, in case the minigame is unloaded before everyone was ready.
-	if (ReadyUpMinigame)
+	if (IsWaitingForReady())
 	{
-		ReadyUpMinigame = nullptr;
+		ReadyUpPlayerCount = 0;
 		ReadyPlayers.Reset();
 		OnRep_ReadyUp();
 	}
@@ -813,5 +827,10 @@ void AMinigameManager::OnRep_LoadedLevel()
 	{
 		UE_LOG(LogTemp, Error, TEXT("Could not load minigame %s on this machine."), *LoadedLevel.Level.ToString());
 		MinigameLevel = nullptr;
+	}
+	else
+	{
+		// The ready count can arrive before this client's streamed level is visible.
+		MinigameLevel->OnLevelShown.AddDynamic(this, &AMinigameManager::OnRep_ReadyUp);
 	}
 }

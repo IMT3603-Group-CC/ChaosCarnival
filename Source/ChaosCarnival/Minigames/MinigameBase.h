@@ -163,7 +163,7 @@ public:
 	 * @return The spawn point in world space, or a spot in a row next to the minigame if there are not enough spawn points
 	 */
 	UFUNCTION(BlueprintPure, Category = "Minigame")
-	FTransform GetSpawnTransform(int32 PlayerIndex) const;
+	virtual FTransform GetSpawnTransform(int32 PlayerIndex) const;
 
 protected:
 	/** Called when the minigame starts. Override it to set up the minigame. */
