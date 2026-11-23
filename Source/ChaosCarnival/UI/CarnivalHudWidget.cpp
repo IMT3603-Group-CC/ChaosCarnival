@@ -174,7 +174,8 @@ void UCarnivalHudWidget::GatherPlayerData(const UWorld* World, const APlayerStat
 	for (APlayerState* PlayerStateBase : SortedPlayers)
 	{
 		const AChaosCarnivalPlayerState* PS = Cast<AChaosCarnivalPlayerState>(PlayerStateBase);
-		if (!PS) continue;
+		// Someone who joined only to watch has no seat, so no card. Eliminated players keep theirs.
+		if (!PS || PS->IsOnlyASpectator()) continue;
 
 		// Defaults (100/100 health, 0 tickets, 0 jokers) stay if a component is missing
 		FCarnivalHudPlayerData& Player = OutPlayers.AddDefaulted_GetRef();

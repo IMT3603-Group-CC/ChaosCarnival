@@ -133,7 +133,8 @@ TArray<AChaosCarnivalPlayerState*> UItemUseWidget::GetRivals(const APlayerContro
 	{
 		AChaosCarnivalPlayerState* Rival = Cast<AChaosCarnivalPlayerState>(PlayerState);
 		const UHealthComponent* Health = Rival ? Rival->GetHealthComponent() : nullptr;
-		if (Rival && Rival != Owner->PlayerState && !(Health && Health->IsDead()))
+		// Eliminated players and watchers are spectators, and the server won't let them be targeted.
+		if (Rival && Rival != Owner->PlayerState && !Rival->IsSpectator() && !(Health && Health->IsDead()))
 		{
 			Rivals.Add(Rival);
 		}
