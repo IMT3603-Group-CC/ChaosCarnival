@@ -1,0 +1,291 @@
+#include "TurnManager.h"
+#include "Movement/BoardPawnMovementComponent.h"
+#include "Player/Health/HealthComponent.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Settings/ChaosCarnivalSettings.h"
+
+/**
+ * Removes a player from the match. Ends the game if only one player is left.
+ * @param PlayerIndex The player to eliminate
+ * @return True if the player was eliminated
+ */
+bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
+{
+	if (!HasAuthority())
+	{
+		return false;
+	}
+
+	// Only eliminate players while the match is running
+	if (CurrentPhase == ETurnPhase::NotStarted || isGameOver())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Elimination rejected: The match is not running.")
+		);
+
+		return false;
+	}
+
+	// Check if the player exists and is still in the match
+	if (PlayerIndex < 0 || PlayerIndex >= PlayerCount || IsPlayerEliminated(PlayerIndex))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Elimination rejected: Player %d is not in the match."),
+			PlayerIndex + 1
+		);
+
+		return false;
+	}
+
+	EliminatedPlayers.Add(PlayerIndex);
+	UpdatePlayerStatuses();
+
+	// Mark the engine PlayerState as a spectator. Camera/input behavior is left
+	// to the game's eventual spectator design.
+	if (AChaosCarnivalPlayerState* PlayerState = GetBoardPlayerState(PlayerIndex))
+	{
+		PlayerState->SetIsSpectator(true);
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player %d was eliminated. %d players remain."),
+		PlayerIndex + 1,
+		GetRemainingPlayerCount()
+	);
+
+	OnPlayerEliminated.Broadcast(PlayerIndex);
+
+	// Last player standing wins straight away, even in the middle of a turn.
+	if (GetRemainingPlayerCount() <= 1)
+	{
+		const int32 Winner = GetLastPlayerStanding();
+		if (Winner != INDEX_NONE)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("Player %d is the last player standing."),
+				Winner + 1
+			);
+		}
+
+		EndGame();
+		return true;
+	}
+
+	// An eliminated player can't finish their turn, so pass it on. During a minigame the turn is passed on
+	// when the players are back on the board (HandleMinigameEnded), not while they are still playing.
+	if (PlayerIndex == ActivePlayerIndex && CurrentPhase != ETurnPhase::PlayingMinigame)
+	{
+		EndTurn();
+	}
+
+	return true;
+}
+
+/**
+ * @return The only player left in the match, or INDEX_NONE (-1) while more than one player remains.
+ */
+int32 ATurnManager::GetLastPlayerStanding() const
+{
+	if (GetRemainingPlayerCount() != 1)
+	{
+		return INDEX_NONE;
+	}
+
+	for (int32 PlayerIndex = 0; PlayerIndex < PlayerCount; PlayerIndex++)
+	{
+		if (!IsPlayerEliminated(PlayerIndex))
+		{
+			return PlayerIndex;
+		}
+	}
+
+	return INDEX_NONE;
+}
+
+/**
+ * @param PlayerIndex The player's turn index
+ * @return The player's PlayerState, or null if no player has registered with this index
+ */
+AChaosCarnivalPlayerState* ATurnManager::GetBoardPlayerState(int32 PlayerIndex) const
+{
+	const APlayerController* PlayerController = RegisteredPlayers.IsValidIndex(PlayerIndex)
+		? RegisteredPlayers[PlayerIndex].Get()
+		: nullptr;
+
+	return IsValid(PlayerController) ? PlayerController->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+}
+
+/** Binds health death notifications for a player and handles an already-dead player. */
+void ATurnManager::RegisterPlayerState(AChaosCarnivalPlayerState* PlayerState)
+{
+	UHealthComponent* Health = PlayerState ? PlayerState->GetHealthComponent() : nullptr;
+	if (!Health)
+	{
+		return;
+	}
+
+	Health->OnDied.AddUniqueDynamic(this, &ATurnManager::HandlePlayerDied);
+	if (Health->IsDead())
+	{
+		HandlePlayerDied(PlayerState);
+	}
+}
+
+void ATurnManager::AssignCharacter(AChaosCarnivalPlayerState* PlayerState) const
+{
+	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
+	if (!PlayerState || CharacterCount == 0)
+	{
+		return;
+	}
+
+	TArray<int32> Taken;
+	for (const APlayerController* Other : RegisteredPlayers)
+	{
+		const AChaosCarnivalPlayerState* OtherState =
+			IsValid(Other) ? Other->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+		if (OtherState && OtherState != PlayerState)
+		{
+			Taken.Add(OtherState->GetCharacterIndex());
+		}
+	}
+
+	const int32 Current = PlayerState->GetCharacterIndex();
+	if (Current >= 0 && Current < CharacterCount && !Taken.Contains(Current))
+	{
+		return;
+	}
+
+	TArray<int32> Free;
+	for (int32 Character = 0; Character < CharacterCount; ++Character)
+	{
+		if (!Taken.Contains(Character))
+		{
+			Free.Add(Character);
+		}
+	}
+	PlayerState->SetCharacterIndex(Free.Num() > 0
+		? Free[FMath::RandHelper(Free.Num())]
+		: FMath::RandHelper(CharacterCount));
+}
+
+/**
+ * Called when a player's health reaches zero. Removes them from the match.
+ * @param DeadActor The PlayerState that owns the HealthComponent that died
+ */
+void ATurnManager::HandlePlayerDied(AActor* DeadActor)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// RegisterPlayer gives every player their turn index.
+	const AChaosCarnivalPlayerState* PlayerState = Cast<AChaosCarnivalPlayerState>(DeadActor);
+	const int32 PlayerIndex = PlayerState ? PlayerState->BoardPlayerIndex : INDEX_NONE;
+	if (PlayerIndex == INDEX_NONE)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: %s died but is not a player in the match."), *GetNameSafe(DeadActor));
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Player %d lost all health."), PlayerIndex + 1);
+	EliminatePlayer(PlayerIndex);
+}
+
+void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
+{
+	// BeginPlay registers initial controllers after the slot machine is connected.
+	if (!HasActorBegunPlay()) return;
+
+	if (GetNetMode() == NM_Client || !HasAuthority() || !IsValid(NewPlayer) ||
+		!IsValid(StartTile))
+	{
+		if (GetNetMode() != NM_Client && !IsValid(StartTile))
+		{
+			UE_LOG(LogTemp, Error, TEXT("TurnManager: assign Board > Start Tile before registering players."));
+		}
+		return;
+	}
+
+	if (RegisteredPlayers.Contains(NewPlayer) ||
+		RegisteredPlayers.Num() >= GetPlayerCount())
+	{
+		return;
+	}
+
+	AChaosCarnivalPlayerState* PS =
+		NewPlayer->GetPlayerState<AChaosCarnivalPlayerState>();
+
+	if (!PS || !IsValid(NewPlayer->GetPawn()))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: %s needs a ChaosCarnivalPlayerState and a spawned pawn."), *NewPlayer->GetName());
+		return;
+	}
+
+	const int32 Index = RegisteredPlayers.Num();
+
+	if (APawn* Pawn = NewPlayer->GetPawn())
+	{
+		const FVector Offset(
+			(Index % 2 == 0 ? -50.0f : 50.0f),
+			(Index < 2 ? -50.0f : 50.0f),
+			PawnHeightOffset
+		);
+
+		Pawn->SetReplicates(true);
+		// Keep board pawns on every machine while players are away in a minigame level, far from the board.
+		// Otherwise clients drop and recreate them, which resets their board camera to the pawn's current facing.
+		Pawn->bAlwaysRelevant = true;
+		// The board component replicates a timed route instead of CharacterMovement snapshots.
+		Pawn->SetReplicateMovement(false);
+		if (UCharacterMovementComponent* Movement = Pawn->FindComponentByClass<UCharacterMovementComponent>())
+		{
+			// Board positions are controlled by the server, including height above each tile.
+			Movement->DisableMovement();
+		}
+		if (!Pawn->SetActorLocation(
+			StartTile->GetActorLocation() + Offset,
+			false,
+			nullptr,
+			ETeleportType::TeleportPhysics
+		))
+		{
+			UE_LOG(LogTemp, Error, TEXT("TurnManager: could not place %s on StartTile."), *Pawn->GetName());
+			return;
+		}
+		UBoardPawnMovementComponent* BoardMovement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+		if (!BoardMovement)
+		{
+			BoardMovement = NewObject<UBoardPawnMovementComponent>(Pawn);
+			BoardMovement->RegisterComponent();
+		}
+		BoardMovement->StopTravel(false);
+	}
+
+	RegisteredPlayers.Add(NewPlayer);
+	PS->BoardPlayerIndex = Index;
+	PS->CurrentTile = StartTile;
+	AssignCharacter(PS);
+	RegisterPlayerState(PS);
+	UpdatePlayerStatuses();
+
+	UE_LOG(LogTemp, Log, TEXT("Registered board player %d as %s"), Index + 1, *PS->GetCharacterName().ToString());
+
+	if (RegisteredPlayers.Num() == GetPlayerCount() &&
+		GetCurrentPhase() == ETurnPhase::NotStarted)
+	{
+		StartTurn();
+	}
+}
