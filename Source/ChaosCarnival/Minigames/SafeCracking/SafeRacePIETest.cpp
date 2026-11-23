@@ -28,7 +28,9 @@
 class FSafePIEScenario : public IAutomationLatentCommand
 {
 public:
+	/** Starts the scenario's wall-clock timeout and records whether to simulate network impairment. */
 	explicit FSafePIEScenario(FAutomationTestBase* InTest, bool Emulate) : Test(InTest), Started(FPlatformTime::Seconds()), bEmulate(Emulate) {}
+	/** Advances the four-player PIE scenario across frames and signals completion after cleanup checks or timeout. */
 	virtual bool Update() override
 	{
 		if (FPlatformTime::Seconds()-Started>65) { Test->AddError(TEXT("Four-player PIE race did not complete within 65 seconds.")); return true; }
@@ -198,10 +200,12 @@ public:
 		return false;
 	}
 private:
+	/** Injects a press or release through the local controller's player input on the default input device. */
 	void SendKey(APlayerController* PC,FKey Key,EInputEvent Event)
 	{
 		if(PC->PlayerInput) PC->PlayerInput->InputKey(FInputKeyEventArgs(nullptr,IPlatformInputDeviceMapper::Get().GetDefaultInputDevice(),Key,Event,Event==IE_Pressed?1.f:0.f,false,FPlatformTime::Cycles64()));
 	}
+	/** Releases the previous turn keys and exercises the stage-specific keyboard binding when direction changes. */
 	void SetDirection(APlayerController* PC,int32 Desired,int32 Stage)
 	{
 		if(Desired==LastDirection) return;
@@ -231,12 +235,14 @@ private:
 };
 
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FSafeMultiplayerPIETest,"ChaosCarnival.SafeCracking.MultiplayerPIE",EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+/** Registers listen-server, dedicated-server and impaired-network variants for the automation runner. */
 void FSafeMultiplayerPIETest::GetTests(TArray<FString>& Names,TArray<FString>& Commands) const
 {
 	Names.Add(TEXT("ListenServer")); Commands.Add(TEXT("Listen"));
 	Names.Add(TEXT("DedicatedServer")); Commands.Add(TEXT("Dedicated"));
 	Names.Add(TEXT("LatencyAndPacketLoss")); Commands.Add(TEXT("Loss"));
 }
+/** Loads the station map and queues a four-client PIE session, the selected scenario and teardown. */
 bool FSafeMultiplayerPIETest::RunTest(const FString& Parameters)
 {
 	FEditorFileUtils::LoadMap(TEXT("/Game/Minigames/SafeCracking/L_SafeCracking"), false, true);
