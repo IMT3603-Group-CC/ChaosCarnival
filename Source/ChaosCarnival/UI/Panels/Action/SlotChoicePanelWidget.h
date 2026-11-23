@@ -8,6 +8,7 @@
 class AChaosCarnivalPlayerController;
 class UPanelWidget;
 class USlotChoiceButtonWidget;
+class UTextBlock;
 
 /**
  * @brief Shows the rolled values after the local player's spin, one button per reel, and sends the clicked
@@ -15,6 +16,7 @@ class USlotChoiceButtonWidget;
  *
  * Make a Widget Blueprint with this class as parent (WBP_SlotChoicePanel) that contains a panel
  * (e.g. a Horizontal Box) named "OptionContainer", and set Option Button Class to WBP_SlotChoiceButton.
+ * Optionally add a Text Block named "NextShopText" to show how many tiles away the next shop is.
  * Register it as Slot Choice Panel Class in Project Settings > Game > Chaos Carnival > HUD | Panels.
  */
 UCLASS(Abstract)
@@ -42,6 +44,13 @@ protected:
 	/** @brief Panel the buttons are added to, in reel order. Must be named "OptionContainer". Its children are managed by code. */
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Slot Choice")
 	TObjectPtr<UPanelWidget> OptionContainer;
+
+	/**
+	 * @brief Optional. Set to "Next shop: 3 tiles" (AChaosCarnivalPlayerController::GetTilesToNextShopText)
+	 * each time values are offered, so the player can aim for the shop. Must be named "NextShopText".
+	 */
+	UPROPERTY(meta=(BindWidgetOptional), BlueprintReadOnly, Category="Slot Choice")
+	TObjectPtr<UTextBlock> NextShopText;
 
 	/** @brief Button created for each value (WBP_SlotChoiceButton). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Slot Choice")

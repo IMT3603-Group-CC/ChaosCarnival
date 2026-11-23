@@ -2,6 +2,7 @@
 #include "UI/Panels/Action/SlotChoiceButtonWidget.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Components/PanelWidget.h"
+#include "Components/TextBlock.h"
 
 void USlotChoicePanelWidget::NativeConstruct()
 {
@@ -77,6 +78,11 @@ void USlotChoicePanelWidget::HandleSlotChoicesOffered(const TArray<FSlotChoiceOp
 	bTurnStateConfirmedChoice = GetTurnPhase() == ETurnPhase::WaitingForSlotResult && IsLocalPlayersTurn();
 
 	CreateOptionButtons(Options);
+	if (NextShopText)
+	{
+		const AChaosCarnivalPlayerController* PlayerController = GetChaosPlayerController();
+		NextShopText->SetText(PlayerController ? PlayerController->GetTilesToNextShopText() : FText::GetEmpty());
+	}
 	ShowPanel();
 	OnOptionsShown(Options);
 }
