@@ -2,6 +2,8 @@
 #include "Components/Image.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "Engine/Texture2D.h"
+#include "Settings/ChaosCarnivalSettings.h"
 
 
 namespace
@@ -31,6 +33,17 @@ namespace
 	}
 }
 
+
+void UPlayerCardWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+
+	// Runs once, before the HUD's first SetPlayerData.
+	if (AvatarImage)
+	{
+		DesignerAvatarBrush = AvatarImage->GetBrush();
+	}
+}
 
 /**
  * @brief Shows the given player data on the card and fires change events.
@@ -76,6 +89,8 @@ void UPlayerCardWidget::ApplyVisuals(const FCarnivalHudPlayerData& Data)
 	{
 		JokerText->SetText(FText::AsNumber(Data.Jokers));
 	}
+
+	ApplyPortrait(Data, bOut);
 
 	// Health: clamp like the old page did, so bad values never break the bar
 	const int32 MaxHealth = FMath::Max(1, Data.MaxHealth);
@@ -137,6 +152,33 @@ void UPlayerCardWidget::ApplyVisuals(const FCarnivalHudPlayerData& Data)
 
 	// Grey out the whole card when the player is out
 	SetColorAndOpacity(bOut ? OutTint : FLinearColor::White);
+}
+
+/**
+ * @brief Swaps the avatar between the character's portrait and the initials.
+ */
+void UPlayerCardWidget::ApplyPortrait(const FCarnivalHudPlayerData& Data, bool bOut)
+{
+	const FPlayerCharacterOption* Character = UChaosCarnivalSettings::GetPlayerCharacter(Data.CharacterIndex);
+	// Loaded on the spot like the character models: portraits are small, and cards only update when their data changes.
+	UTexture2D* Portrait = Character ? Character->Portrait.LoadSynchronous() : nullptr;
+
+	if (AvatarImage)
+	{
+		if (Portrait)
+		{
+			// Only the picture changes; the Designer's image size and draw settings stay.
+			AvatarImage->SetBrushFromTexture(Portrait);
+		}
+		else
+		{
+			AvatarImage->SetBrush(DesignerAvatarBrush);
+		}
+		AvatarImage->SetColorAndOpacity(bOut ? OutAvatarTint : FLinearColor::White);
+	}
+
+	// Without an AvatarImage the portrait has nowhere to go, so the initials stay.
+	SetShown(InitialsText, !(AvatarImage && Portrait));
 }
 
 /**

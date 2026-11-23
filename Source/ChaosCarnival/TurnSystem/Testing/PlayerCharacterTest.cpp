@@ -8,12 +8,14 @@
 #include "Player/PlayerCharacterAnimComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Settings/ChaosCarnivalSettings.h"
+#include "UI/CarnivalHudTypes.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkinnedAssetCommon.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Materials/Material.h"
 #include "GameFramework/Character.h"
@@ -38,6 +40,8 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
+		TestNotNull(*FString::Printf(TEXT("%s has a HUD portrait"), *Character.DisplayName.ToString()),
+			Character.Portrait.LoadSynchronous());
 		TestEqual(TEXT("Idle uses the model's skeleton"), Idle->GetSkeleton(), Mesh->GetSkeleton());
 		TestEqual(TEXT("Moving uses the model's skeleton"), Moving->GetSkeleton(), Mesh->GetSkeleton());
 		// Without this flag the game draws the default grey material instead of the costume.
@@ -49,6 +53,12 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 				Material && Material->GetUsageByFlag(MATUSAGE_SkeletalMesh));
 		}
 	}
+
+	// The HUD only updates a card whose data changed, so a character given later must count as a change.
+	FCarnivalHudPlayerData NoCharacter;
+	FCarnivalHudPlayerData WithCharacter;
+	WithCharacter.CharacterIndex = 0;
+	TestTrue(TEXT("Getting a character updates the HUD card"), NoCharacter != WithCharacter);
 
 	UClass* PlayerClass = LoadClass<ACharacter>(nullptr,
 		TEXT("/Game/ChaosCarnavial/Blueprints/BP_CCplayer.BP_CCplayer_C"));

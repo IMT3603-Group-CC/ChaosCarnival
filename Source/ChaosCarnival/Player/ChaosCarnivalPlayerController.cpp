@@ -11,6 +11,7 @@
 #include "Core/ChaosCarnivalGameState.h"
 #include "Engine/World.h"
 #include "Components/InputComponent.h"
+#include "Components/LightComponent.h"
 #include "Engine/Engine.h"
 #include "GameFramework/Pawn.h"
 #include "InputCoreTypes.h"
@@ -136,6 +137,9 @@ void AChaosCarnivalPlayerController::ClearPendingBoardPaths()
 	if (bWasPending)
 	{
 		OnBoardPathsCleared.Broadcast();
+
+		// The choice is made, so the map closes unless the phase still allows it.
+		CloseMapIfNotAllowed();
 	}
 }
 
@@ -355,6 +359,9 @@ void AChaosCarnivalPlayerController::ClearPendingSlotChoices()
 	if (bWasPending)
 	{
 		OnSlotChoicesCleared.Broadcast();
+
+		// The choice is made, so the map closes unless the phase still allows it.
+		CloseMapIfNotAllowed();
 	}
 }
 
@@ -486,7 +493,7 @@ void AChaosCarnivalPlayerController::ToggleMapView()
 
 	UWorld* World = GetWorld();
 	AChaosCarnivalGameState* GameState = World ? World->GetGameState<AChaosCarnivalGameState>() : nullptr;
-	if (!GameState || !CanShowMapInPhase(GameState->GetTurnPhase()))
+	if (!GameState || !CanShowMap(GameState->GetTurnPhase()))
 	{
 		return;
 	}
@@ -509,6 +516,7 @@ void AChaosCarnivalPlayerController::ToggleMapView()
 	ViewTargetBeforeMap = GetViewTarget();
 	SetViewTargetWithBlend(MapCameras[0], MapViewBlendTime, VTBlend_EaseInOut, 2.f);
 	bShowingMap = true;
+	SetMapLightsOn(true);
 
 	// Only listened to while the map is shown, so it closes when the phase moves on.
 	MapViewGameState = GameState;
@@ -518,6 +526,7 @@ void AChaosCarnivalPlayerController::ToggleMapView()
 void AChaosCarnivalPlayerController::CloseMapView()
 {
 	bShowingMap = false;
+	SetMapLightsOn(false);
 
 	if (AChaosCarnivalGameState* GameState = MapViewGameState.Get())
 	{
@@ -538,9 +547,29 @@ bool AChaosCarnivalPlayerController::CanShowMapInPhase(ETurnPhase Phase)
 	return Phase == ETurnPhase::ItemChoice || Phase == ETurnPhase::ReadyForSlot;
 }
 
+bool AChaosCarnivalPlayerController::CanShowMap(ETurnPhase Phase) const
+{
+	// A fork or slot value is offered during movement and the spin, so it opens the map on its own.
+	return CanShowMapInPhase(Phase) || HasPendingBoardPaths() || HasPendingSlotChoices();
+}
+
+void AChaosCarnivalPlayerController::CloseMapIfNotAllowed()
+{
+	if (!bShowingMap)
+	{
+		return;
+	}
+
+	const AChaosCarnivalGameState* GameState = MapViewGameState.Get();
+	if (!GameState || !CanShowMap(GameState->GetTurnPhase()))
+	{
+		CloseMapView();
+	}
+}
+
 void AChaosCarnivalPlayerController::HandleTurnStateChangedForMap(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber)
 {
-	if (bShowingMap && !CanShowMapInPhase(Phase))
+	if (bShowingMap && !CanShowMap(Phase))
 	{
 		CloseMapView();
 	}
@@ -586,6 +615,20 @@ FText AChaosCarnivalPlayerController::GetTilesToNextShopText() const
 		return LOCTEXT("NoShopAhead", "No shop ahead");
 	}
 	return FText::Format(LOCTEXT("TilesToNextShop", "Next shop: {0} {0}|plural(one=tile,other=tiles)"), Tiles);
+void AChaosCarnivalPlayerController::SetMapLightsOn(bool bOn)
+{
+	TArray<AActor*> MapLights;
+	UGameplayStatics::GetAllActorsWithTag(this, MapLightTag, MapLights);
+
+	// Lights only change how this machine draws the board, so other players are not affected.
+	for (AActor* MapLight : MapLights)
+	{
+		TInlineComponentArray<ULightComponent*> Lights(MapLight);
+		for (ULightComponent* Light : Lights)
+		{
+			Light->SetVisibility(bOn);
+		}
+	}
 }
 
 bool AChaosCarnivalPlayerController::IsInMenuLevel() const
