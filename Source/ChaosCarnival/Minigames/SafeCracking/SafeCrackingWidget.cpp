@@ -18,10 +18,12 @@ namespace SafeUI
 	const FLinearColor Cream(.96f,.89f,.70f);
 	const FLinearColor Ink(.022f,.045f,.055f,.96f);
 	const FLinearColor Gold(.96f,.62f,.17f);
+	/** Attaches a widget to the HUD canvas at the supplied design-space position and size. */
 	void Place(UCanvasPanel* Canvas, UWidget* Widget, FVector2D Position, FVector2D Size)
 	{
 		auto* Slot = Canvas->AddChildToCanvas(Widget); Slot->SetPosition(Position); Slot->SetSize(Size);
 	}
+	/** Creates and places a HUD label with the shared typeface, shadow and requested bounds. */
 	UTextBlock* Text(UWidgetTree* Tree, UCanvasPanel* Canvas, FString Content, int32 Size, FVector2D Position, FVector2D Bounds, FLinearColor Color = Cream)
 	{
 		auto* Text = Tree->ConstructWidget<UTextBlock>();
@@ -30,6 +32,7 @@ namespace SafeUI
 		Text->SetShadowOffset(FVector2D(0,2)); Text->SetShadowColorAndOpacity(FLinearColor(0,0,0,.5f));
 		Place(Canvas,Text,Position,Bounds); return Text;
 	}
+	/** Maps a competitor's replicated status to the short label displayed on their row. */
 	FString Status(ESafeStatus Status)
 	{
 		switch(Status)
@@ -90,7 +93,9 @@ int32 UCombinationDial::NativePaint(const FPaintArgs& Args, const FGeometry& Geo
 		FSlateDrawElement::MakeLines(Elements,Layer+2,Geometry.ToPaintGeometry(),Points,ESlateDrawEffect::None,SafeUI::Cream,true,I%5?1.f:3.f);
 	}
 	TArray<FVector2D> Pointer = {Center+FVector2D(-9,-Radius+16),Center+FVector2D(0,-Radius+30),Center+FVector2D(9,-Radius+16)};
-	FSlateDrawElement::MakeLines(Elements,Layer+3,Geometry.ToPaintGeometry(),Pointer,ESlateDrawEffect::None,Near?FLinearColor(.2f,1,.65f):SafeUI::Gold,true,4.f);
+	const bool InRange = Proximity == ESafeProximity::InRange;
+	const float Width = InRange ? 8.f : (Proximity == ESafeProximity::Near ? 6.f : 4.f);
+	FSlateDrawElement::MakeLines(Elements,Layer+3,Geometry.ToPaintGeometry(),Pointer,ESlateDrawEffect::None,InRange ? FLinearColor(.2f,1,.65f) : SafeUI::Gold,true,Width);
 	return Layer+3;
 }
 
@@ -101,6 +106,7 @@ void USafeCrackingWidget::NativeOnInitialized()
 	auto* Scale = WidgetTree->ConstructWidget<UScaleBox>(); WidgetTree->RootWidget = Scale; Scale->SetStretch(EStretch::ScaleToFit);
 	auto* Size = WidgetTree->ConstructWidget<USizeBox>(); Size->SetWidthOverride(1600); Size->SetHeightOverride(900); Scale->AddChild(Size);
 	Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(); Size->AddChild(Canvas);
+	/** Adds a background panel at the specified HUD canvas bounds. */
 	auto Panel = [&](FVector2D Position, FVector2D Bounds)
 	{
 		auto* Backing = WidgetTree->ConstructWidget<UBorder>();
@@ -113,7 +119,7 @@ void USafeCrackingWidget::NativeOnInitialized()
 	Panel({205,803},{1200,62});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("CRACK THE SAFE"),25,{56,42},{600,42},SafeUI::Gold);
 	SafeUI::Text(WidgetTree,Canvas,TEXT("FOUR SAFES. ONE WINNER."),13,{58,88},{500,30});
-	Timer = SafeUI::Text(WidgetTree,Canvas,TEXT("60.0"),52,{704,33},{230,75});
+	Timer = SafeUI::Text(WidgetTree,Canvas,FString::Printf(TEXT("%04.1f"), SafeRules::Duration),52,{704,33},{230,75});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("SECONDS"),11,{727,108},{180,25});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("THE RACE"),25,{1135,176},{410,40},SafeUI::Gold);
 	LeaderboardNote = SafeUI::Text(WidgetTree,Canvas,TEXT("Ranks provisional until first lock"),12,{1137,215},{410,28});
@@ -129,7 +135,7 @@ void USafeCrackingWidget::NativeOnInitialized()
 	Dial = CreateWidget<UCombinationDial>(GetOwningPlayer(),UCombinationDial::StaticClass());
 	SafeUI::Place(Canvas,Dial,{55,275},{380,380});
 	Number = SafeUI::Text(WidgetTree,Canvas,TEXT("00"),66,{189,407},{160,90});
-	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT("RIGHT  >  LEFT  >  RIGHT"),18,{66,216},{365,40});
+	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT(""),18,{66,216},{365,40});
 	Prompt = SafeUI::Text(WidgetTree,Canvas,TEXT("Waiting for four players"),21,{120,708},{990,50});
 	Result = SafeUI::Text(WidgetTree,Canvas,TEXT(""),30,{440,146},{660,70},SafeUI::Gold); Result->SetAutoWrapText(true);
 	SafeUI::Text(WidgetTree,Canvas,TEXT("A / LEFT   Rotate left       D / RIGHT   Rotate right       ENTER   Confirm"),17,{230,819},{1250,40});
@@ -142,36 +148,57 @@ void USafeCrackingWidget::NativeTick(const FGeometry& Geometry, float Delta)
 	const auto* Pawn = OwnerPawn.Get(); const auto* Race = Pawn ? Pawn->Race.Get() : nullptr;
 	if (!Race || !Timer) return;
 	const FSafeStanding* Local = Race->Standings.IsValidIndex(Pawn->Slot)? &Race->Standings[Pawn->Slot] : nullptr;
-	const double Clock = Race->Phase >= ESafeRacePhase::Finished ? Race->FinishedTime : Race->Now();
-	const float Left = Local ? FMath::Clamp(Local->Deadline-Clock,0.0,60.0) : 60;
-	const bool Verified = Race->Standings.ContainsByPredicate([](const FSafeStanding& Row) { return Row.Stage > 0; });
-	LeaderboardNote->SetText(FText::FromString(Race->Phase >= ESafeRacePhase::Finished ? TEXT("Final standings") : (Verified ? TEXT("Ranked by verified locks") : TEXT("Ranks provisional until first lock"))));
-	Timer->SetText(FText::FromString(Race->Phase<ESafeRacePhase::Active?TEXT("60.0"):FString::Printf(TEXT("%04.1f"),Left)));
+	UpdateClock(*Race, Local);
+	UpdateDialDisplay(*Pawn, Local);
+	UpdatePrompt(*Race, *Pawn, Local);
+	UpdateStandings(*Race, Pawn->Slot, Delta);
+}
+
+void USafeCrackingWidget::UpdateClock(const ASafeRaceManager& Race, const FSafeStanding* Local)
+{
+	const double Clock = Race.Phase >= ESafeRacePhase::Finished ? Race.FinishedTime : Race.Now();
+	const double Left = Local && Race.Phase >= ESafeRacePhase::Active
+		? FMath::Clamp(Local->Deadline - Clock, 0.0, SafeRules::Duration) : SafeRules::Duration;
+	Timer->SetText(FText::FromString(FString::Printf(TEXT("%04.1f"),Left)));
 	Timer->SetColorAndOpacity(Left<=10?FLinearColor(1,.24f,.15f):SafeUI::Cream);
-	Number->SetText(FText::FromString(FString::Printf(TEXT("%02d"),FMath::RoundToInt(Pawn->VisualDial)%100)));
-	Dial->Number = Pawn->VisualDial; Dial->Near = Pawn->bNearTarget;
+}
+
+void USafeCrackingWidget::UpdateDialDisplay(const ASafeCrackingPawn& Pawn, const FSafeStanding* Local)
+{
+	Number->SetText(FText::FromString(FString::Printf(TEXT("%02d"),FMath::RoundToInt(Pawn.VisualDial)%100)));
+	Dial->Number = Pawn.VisualDial; Dial->Proximity = Pawn.Proximity;
 	const int32 Completed = Local?Local->Stage:0;
-	Stage->SetText(FText::FromString(FString::Printf(TEXT("LOCK %d / 3     %s"),FMath::Min(Completed+1,3),Completed==1?TEXT("TURN LEFT"):TEXT("TURN RIGHT"))));
+	Stage->SetText(FText::FromString(FString::Printf(TEXT("LOCK %d / 3     %s"),FMath::Min(Completed+1,3),SafeRules::Direction(FMath::Min(Completed, 2)) < 0 ?TEXT("TURN LEFT"):TEXT("TURN RIGHT"))));
+}
+
+void USafeCrackingWidget::UpdatePrompt(const ASafeRaceManager& Race, const ASafeCrackingPawn& Pawn, const FSafeStanding* Local)
+{
 	FString Message;
-	switch(Race->Phase)
+	switch(Race.Phase)
 	{
 	case ESafeRacePhase::WaitingForPlayers: Message=TEXT("Waiting for four players"); break;
-	case ESafeRacePhase::Countdown: Message=FString::Printf(TEXT("%d"),FMath::Max(1,FMath::CeilToInt(Race->StartTime-Race->Now()))); break;
+	case ESafeRacePhase::Countdown: Message=FString::Printf(TEXT("%d"),FMath::Max(1,FMath::CeilToInt(Race.StartTime-Race.Now()))); break;
 	case ESafeRacePhase::Active:
-		Message=Local && Local->Status==ESafeStatus::Failed?TEXT("TIME UP. Watch the remaining players."):TEXT("Listen for the stronger click. ENTER locks the number.");
-		if (Race->Now()-Race->StartTime<.8f) Message=TEXT("GO!");
-		if (Pawn->FeedbackUntil>GetWorld()->GetTimeSeconds()) Message=Pawn->Feedback;
+		Message=Local && Local->Status==ESafeStatus::Failed?TEXT("TIME UP. Watch the remaining players."):TEXT("Press ENTER on the loudest click or thickest pointer.");
+		if (Race.Now()-Race.StartTime<.8f) Message=TEXT("GO!");
+		if (Pawn.FeedbackUntil>GetWorld()->GetTimeSeconds()) Message=Pawn.Feedback;
 		break;
 	case ESafeRacePhase::Finished:
 		Message=TEXT("Final standings. Returning to play shortly.");
-		Result->SetText(FText::FromString(Race->WinnerSlot==INDEX_NONE?TEXT("NO WINNER"):FString::Printf(TEXT("%s WINS!"),*Race->Standings[Race->WinnerSlot].Name)));
+		Result->SetText(FText::FromString(Race.WinnerSlot==INDEX_NONE?TEXT("NO WINNER"):FString::Printf(TEXT("%s WINS!"),*Race.Standings[Race.WinnerSlot].Name)));
 		break;
 	default: break;
 	}
 	Prompt->SetText(FText::FromString(Message));
-	for (int32 I=0; I<Race->Standings.Num() && I<Rows.Num(); ++I)
+}
+
+void USafeCrackingWidget::UpdateStandings(const ASafeRaceManager& Race, int32 LocalSlot, float Delta)
+{
+	const bool Verified = Race.Standings.ContainsByPredicate([](const FSafeStanding& Row) { return Row.Stage > 0; });
+	LeaderboardNote->SetText(FText::FromString(Race.Phase >= ESafeRacePhase::Finished ? TEXT("Final standings") : (Verified ? TEXT("Ranked by verified locks") : TEXT("Ranks provisional until first lock"))));
+	for (int32 I=0; I<Race.Standings.Num() && I<Rows.Num(); ++I)
 	{
-		const auto& Row = Race->Standings[I]; Rows[I]->UpdateRow(Row,I==Pawn->Slot,Delta);
+		const auto& Row = Race.Standings[I]; Rows[I]->UpdateRow(Row,I==LocalSlot,Delta);
 		auto* RowSlot = Cast<UCanvasPanelSlot>(Rows[I]->Slot);
 		const FVector2D Position=RowSlot->GetPosition();
 		RowSlot->SetPosition({Position.X,FMath::FInterpTo(Position.Y,255.f+(Row.Rank-1)*130,Delta,8.f)});
