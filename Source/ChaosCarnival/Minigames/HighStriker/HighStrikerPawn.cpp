@@ -17,6 +17,8 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Net/UnrealNetwork.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 #define LOCTEXT_NAMESPACE "HighStrikerPawn"
 
@@ -276,11 +278,36 @@ void AHighStrikerPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 
 /**
- * Called every time the player presses Space or left mouse.
+ * Called every time the player presses Space or left mouse. Plays the thud right away on this
+ * machine, then lets the server decide if the press counts.
  */
 void AHighStrikerPawn::Press()
 {
+	if (HitSound)
+	{
+		// A small random pitch change, so fast mashing doesn't sound like a machine gun.
+		UGameplayStatics::PlaySound2D(this, HitSound, 1.f, FMath::FRandRange(0.9f, 1.1f));
+	}
+
 	ServerPress();
+}
+
+/**
+ * Plays the launch and bell sounds at this tower's bell.
+ */
+void AHighStrikerPawn::PlayBellSounds()
+{
+	const FVector BellLocation = BellMesh->GetComponentLocation();
+
+	if (LaunchSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, LaunchSound, BellLocation);
+	}
+
+	if (BellSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, BellSound, BellLocation);
+	}
 }
 
 /**
@@ -371,16 +398,20 @@ void AHighStrikerPawn::RingBell()
 
 	// OnRep only runs on clients, so the server starts its own wobble here.
 	SetActorTickEnabled(true);
+
+	// Same reason: the host plays the sounds here, clients play them in OnRep_BellRingTime.
+	PlayBellSounds();
 }
 
 /**
- * Called on clients when the time the bell rang arrives from the server. Starts the wobble.
+ * Called on clients when the time the bell rang arrives from the server. Starts the wobble and plays the sounds.
  */
 void AHighStrikerPawn::OnRep_BellRingTime()
 {
 	if (BellRingTime >= 0.0)
 	{
 		SetActorTickEnabled(true);
+		PlayBellSounds();
 	}
 }
 

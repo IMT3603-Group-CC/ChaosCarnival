@@ -12,6 +12,7 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class USceneComponent;
+class USoundBase;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 struct FMinimalViewInfo;
@@ -180,6 +181,18 @@ protected:
 	/** The color of the other players' labels, which show their names. */
 	UPROPERTY(EditDefaultsOnly, Category = "High Striker")
 	FColor OtherLabelColor = FColor::White;
+	
+	/** Played on the pressing player's own machine for every press. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker|Sound")
+	TObjectPtr<USoundBase> HitSound;
+
+	/** Played on every machine as the winner's ball shoots into the bell. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker|Sound")
+	TObjectPtr<USoundBase> LaunchSound;
+
+	/** Played on every machine when this tower's bell rings. */
+	UPROPERTY(EditDefaultsOnly, Category = "High Striker|Sound")
+	TObjectPtr<USoundBase> BellSound;
 
 private:
 	/** Called every time the player presses Space or left mouse. */
@@ -276,4 +289,7 @@ private:
 
 	/** The player the input mapping was added to, so it gets removed from the same one. */
 	TWeakObjectPtr<APlayerController> MappedController;
+	
+	/** Plays the launch and bell sounds at this tower's bell. */
+	void PlayBellSounds();
 };
