@@ -26,7 +26,10 @@ ADuckTarget::ADuckTarget()
 	// Only whether the duck is down is sent. Every machine moves the duck itself.
 	bReplicates = true;
 
-	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	// Makes sure every player gets the duck going down.
+	bAlwaysRelevant = true;
+
+	Root =CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
 
 	Duck = CreateDefaultSubobject<USceneComponent>(TEXT("Duck"));
