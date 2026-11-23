@@ -4,6 +4,7 @@
 #include "Player/Health/HealthComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemDefinition.h"
+#include "UI/ItemIcon.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/ScrollBox.h"
@@ -153,7 +154,8 @@ void UItemUseWidget::AddChoice(const FText& Label, UItemDefinition* Item, AActor
 	Font.Size = 18;
 	Text->SetFont(Font);
 	Text->SetMargin(FMargin(16));
-	Button->SetContent(Text);
+	// Items show their icon; the rival choices for a weapon don't.
+	Button->SetContent(Target ? Text : ItemIconUI::WithIcon(*WidgetTree, Item, Text, 72));
 
 	Choices->AddChildToVerticalBox(Button)->SetPadding(FMargin(0, 0, 0, 8));
 }
