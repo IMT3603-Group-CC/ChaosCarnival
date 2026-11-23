@@ -44,6 +44,9 @@ public:
 	bool HasPlayerData() const { return bHasData; }
 
 protected:
+	/** @brief Remembers AvatarImage's Designer brush, to go back to when there is no portrait to show. */
+	virtual void NativeOnInitialized() override;
+
 	// ---- Widgets (names must match exactly in the Designer) ----
 
 	/** @brief Card background. Its brush is swapped between Normal/Active/Out. */
@@ -53,8 +56,8 @@ protected:
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UTextBlock> NameText;
 
-	/** @brief Initials shown on the avatar, e.g. "P1". */
-	UPROPERTY(meta=(BindWidget))
+	/** @brief Initials shown on the avatar, e.g. "P1". Hidden while AvatarImage shows the character's portrait. */
+	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UTextBlock> InitialsText;
 
 	UPROPERTY(meta=(BindWidget))
@@ -82,7 +85,11 @@ protected:
 	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UWidget> OutStamp;
 
-	/** @brief Avatar picture. Not set from code yet (no avatar data exists); here so designers can style it. */
+	/**
+	 * @brief The player's character portrait (Project Settings > Chaos Carnival > Player Characters > Portrait),
+	 * tinted with OutAvatarTint when the player is out. Keeps its Designer brush, with the initials on top,
+	 * while the player has no character yet or their character has no portrait.
+	 */
 	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UImage> AvatarImage;
 
@@ -124,6 +131,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Style")
 	FLinearColor OutTint = FLinearColor(0.5f, 0.5f, 0.5f, 0.75f);
 
+	/** @brief Tint for the portrait when the player is eliminated or dead, on top of OutTint. White otherwise. */
+	UPROPERTY(EditDefaultsOnly, Category="Style")
+	FLinearColor OutAvatarTint = FLinearColor(0.4f, 0.4f, 0.4f, 1.0f);
+
 	// ---- Events for designers (never fired on the first SetPlayerData) ----
 
 	/** @brief It just became this player's turn. */
@@ -156,6 +167,17 @@ private:
 
 	/** @brief Fires the change events by comparing Old with New. */
 	void FireChangeEvents(const FCarnivalHudPlayerData& Old, const FCarnivalHudPlayerData& New);
+
+	/**
+	 * @brief Shows the character's portrait in AvatarImage and hides the initials, or shows the initials
+	 * over the Designer brush when there is no portrait.
+	 * @param Data The player's data; its CharacterIndex picks the portrait
+	 * @param bOut True if the player is eliminated or dead, to grey the portrait
+	 */
+	void ApplyPortrait(const FCarnivalHudPlayerData& Data, bool bOut);
+
+	/** @brief AvatarImage's brush from the Designer, see NativeOnInitialized. */
+	FSlateBrush DesignerAvatarBrush;
 
 	FCarnivalHudPlayerData CurrentData;
 	bool bHasData = false;

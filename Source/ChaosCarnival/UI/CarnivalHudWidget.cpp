@@ -182,7 +182,7 @@ void UCarnivalHudWidget::GatherPlayerData(const UWorld* World, const APlayerStat
 		Player.PlayerId = PS->GetPlayerId();
 		Player.PlayerName = PS->GetPlayerName();
 		Player.Initials = FCarnivalHudPlayerData::MakeInitials(Player.PlayerName);
-		// TODO: avatar ID once it exists
+		Player.CharacterIndex = PS->GetCharacterIndex();
 
 		if (const UHealthComponent* Health = PS->GetHealthComponent())
 		{

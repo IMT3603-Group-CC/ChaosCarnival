@@ -23,9 +23,16 @@ struct CHAOSCARNIVAL_API FCarnivalHudPlayerData
 	UPROPERTY(BlueprintReadOnly, Category="HUD")
 	FString PlayerName;
 
-	/** @brief Up to two uppercase letters made from the name, e.g. "P1". */
+	/** @brief Up to two uppercase letters made from the name, e.g. "P1". Shown while the card has no portrait. */
 	UPROPERTY(BlueprintReadOnly, Category="HUD")
 	FString Initials;
+
+	/**
+	 * @brief The player's character (AChaosCarnivalPlayerState::GetCharacterIndex): an index into
+	 * Project Settings > Chaos Carnival > Player Characters. INDEX_NONE until the server gives them one.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category="HUD")
+	int32 CharacterIndex = INDEX_NONE;
 
 	/** @brief Current health. 100 if the player has no HealthComponent. */
 	UPROPERTY(BlueprintReadOnly, Category="HUD")
