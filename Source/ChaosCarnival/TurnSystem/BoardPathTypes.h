@@ -7,7 +7,7 @@
 class AActor;
 
 /**
- * @brief Where a path at a board fork lies compared with the other paths there, as seen from the player's camera.
+ * @brief Where a path at a board fork lies compared with the other paths there, as seen walking into the fork.
  */
 UENUM(BlueprintType)
 enum class EBoardPathDirection : uint8
@@ -53,21 +53,22 @@ struct CHAOSCARNIVAL_API FBoardPathOption
 };
 
 /**
- * @brief Turns the tiles at a fork into labelled options, sorted left to right as the camera sees them.
+ * @brief Turns the tiles at a fork into labelled options, sorted left to right as seen walking into the fork
+ * (ATurnManager::GetHeadingIntoCurrentTile), not as the camera sees them: the board camera keeps one angle all game.
  * The labels compare the paths with each other, not with straight ahead, so a fork whose two
- * paths both go up-left still offers Left and Right.
+ * paths both bend left still offers Left and Right.
  * Pure math, so it can be tested without a world.
  */
 struct CHAOSCARNIVAL_API FBoardPathDirections
 {
 	/**
-	 * @brief How far to the right of the view a target lies, ignoring height.
-	 * @param From Where the player stands.
+	 * @brief How far to the right of the heading a target lies, ignoring height.
+	 * @param From Where the paths start: the fork tile.
 	 * @param To The tile the path leads to.
-	 * @param ViewRight The camera's right vector. Only its horizontal part is used.
+	 * @param HeadingRight The right vector of the way the player walked into the fork. Only its horizontal part is used.
 	 * @return -1 (fully left) to 1 (fully right); 0 straight ahead or behind, or if From and To are the same spot.
 	 */
-	static float ComputeSideScore(const FVector& From, const FVector& To, const FVector& ViewRight);
+	static float ComputeSideScore(const FVector& From, const FVector& To, const FVector& HeadingRight);
 
 	/** @brief "Left", "Straight" or "Right". */
 	static FText GetDirectionText(EBoardPathDirection Direction);
@@ -76,22 +77,22 @@ struct CHAOSCARNIVAL_API FBoardPathDirections
 	 * @brief Builds one option per tile location, sorted left to right by SideScore, and labels them
 	 * by their place in that order (see FBoardPathOption::Label). Paths with the same score keep the server's order.
 	 * ChoiceIndex is the location's index in TileLocations; Tile is left null.
-	 * @param From Where the player stands.
-	 * @param ViewRight The camera's right vector.
+	 * @param From Where the paths start: the fork tile.
+	 * @param HeadingRight The right vector of the way the player walked into the fork.
 	 * @param TileLocations Where each path leads, in the server's choice order.
 	 */
 	static TArray<FBoardPathOption> MakeOptionsFromLocations(
-		const FVector& From, const FVector& ViewRight, const TArray<FVector>& TileLocations);
+		const FVector& From, const FVector& HeadingRight, const TArray<FVector>& TileLocations);
 
 	/**
 	 * @brief Builds one option per tile, sorted and labelled as MakeOptionsFromLocations does.
 	 * A null tile scores 0, so it is sorted as if it were straight ahead.
-	 * @param From Where the player stands.
-	 * @param ViewRight The camera's right vector.
+	 * @param From Where the paths start: the fork tile.
+	 * @param HeadingRight The right vector of the way the player walked into the fork.
 	 * @param Tiles The tiles each path leads to, in the server's choice order.
 	 */
 	static TArray<FBoardPathOption> MakeOptions(
-		const FVector& From, const FVector& ViewRight, const TArray<AActor*>& Tiles);
+		const FVector& From, const FVector& HeadingRight, const TArray<AActor*>& Tiles);
 };
 
 /**

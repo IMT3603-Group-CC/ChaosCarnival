@@ -4,12 +4,12 @@
 
 #define LOCTEXT_NAMESPACE "BoardPath"
 
-float FBoardPathDirections::ComputeSideScore(const FVector& From, const FVector& To, const FVector& ViewRight)
+float FBoardPathDirections::ComputeSideScore(const FVector& From, const FVector& To, const FVector& HeadingRight)
 {
-	FVector Right2D = ViewRight.GetSafeNormal2D();
+	FVector Right2D = HeadingRight.GetSafeNormal2D();
 	if (Right2D.IsNearlyZero())
 	{
-		// Only a camera rolled on its side has no horizontal right vector. Use the world's right instead.
+		// A right vector with no horizontal part says nothing about left and right. Use the world's right instead.
 		Right2D = FVector::RightVector;
 	}
 
@@ -31,7 +31,7 @@ FText FBoardPathDirections::GetDirectionText(EBoardPathDirection Direction)
 }
 
 TArray<FBoardPathOption> FBoardPathDirections::MakeOptionsFromLocations(
-	const FVector& From, const FVector& ViewRight, const TArray<FVector>& TileLocations)
+	const FVector& From, const FVector& HeadingRight, const TArray<FVector>& TileLocations)
 {
 	TArray<FBoardPathOption> Options;
 	Options.Reserve(TileLocations.Num());
@@ -39,7 +39,7 @@ TArray<FBoardPathOption> FBoardPathDirections::MakeOptionsFromLocations(
 	{
 		FBoardPathOption& Option = Options.AddDefaulted_GetRef();
 		Option.ChoiceIndex = Index;
-		Option.SideScore = ComputeSideScore(From, TileLocations[Index], ViewRight);
+		Option.SideScore = ComputeSideScore(From, TileLocations[Index], HeadingRight);
 	}
 
 	// Left to right; paths that score the same keep the server's order.
@@ -79,7 +79,7 @@ TArray<FBoardPathOption> FBoardPathDirections::MakeOptionsFromLocations(
 }
 
 TArray<FBoardPathOption> FBoardPathDirections::MakeOptions(
-	const FVector& From, const FVector& ViewRight, const TArray<AActor*>& Tiles)
+	const FVector& From, const FVector& HeadingRight, const TArray<AActor*>& Tiles)
 {
 	// A tile that did not resolve sits at From, so it scores 0 and is sorted as if it were straight ahead.
 	TArray<FVector> TileLocations;
@@ -89,7 +89,7 @@ TArray<FBoardPathOption> FBoardPathDirections::MakeOptions(
 		TileLocations.Add(IsValid(Tile) ? Tile->GetActorLocation() : From);
 	}
 
-	TArray<FBoardPathOption> Options = MakeOptionsFromLocations(From, ViewRight, TileLocations);
+	TArray<FBoardPathOption> Options = MakeOptionsFromLocations(From, HeadingRight, TileLocations);
 	for (FBoardPathOption& Option : Options)
 	{
 		AActor* Tile = Tiles[Option.ChoiceIndex];
