@@ -10,7 +10,6 @@
 #include "Settings/ChaosCarnivalSettings.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Engine/World.h"
-#include "Camera/PlayerCameraManager.h"
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
 #include "GameFramework/Pawn.h"
@@ -68,14 +67,15 @@ void AChaosCarnivalPlayerController::SetupInputComponent()
 }
 
 /**
- * @brief Works out which way each path goes as seen from this player's camera, stores the options
- * and tells the UI. Runs on the choosing player's own machine.
+ * @brief Works out which way each path goes as seen walking into the fork, stores the options and tells the UI.
+ * Runs on the choosing player's own machine. The server sends the fork and the heading, not the camera: the board
+ * camera keeps one angle all game, so its left and right differ from the pawn's.
  */
-void AChaosCarnivalPlayerController::ClientOfferBoardPaths_Implementation(
-	const TArray<FString>& Labels, const TArray<AActor*>& ChoiceTiles, int32 PlayerIndex, int32 RequestId)
+void AChaosCarnivalPlayerController::ClientOfferBoardPaths_Implementation(const TArray<FString>& Labels,
+	const TArray<AActor*>& ChoiceTiles, const FVector& ForkLocation, const FVector& HeadingRight, int32 PlayerIndex, int32 RequestId)
 {
 	PendingPathRequestId = RequestId;
-	PendingBoardPaths = FBoardPathDirections::MakeOptions(GetBoardPathOrigin(), GetBoardPathViewRight(), ChoiceTiles);
+	PendingBoardPaths = FBoardPathDirections::MakeOptions(ForkLocation, HeadingRight, ChoiceTiles);
 
 	// Keys 1-9 follow the server's order, so list the paths in that order.
 	FString Message = FString::Printf(TEXT("Player %d: choose a path in your window or the server test window"), PlayerIndex + 1);
@@ -135,30 +135,6 @@ void AChaosCarnivalPlayerController::ClearPendingBoardPaths()
 	{
 		OnBoardPathsCleared.Broadcast();
 	}
-}
-
-FVector AChaosCarnivalPlayerController::GetBoardPathOrigin() const
-{
-	if (const APawn* BoardPawn = GetPawn())
-	{
-		return BoardPawn->GetActorLocation();
-	}
-
-	const AChaosCarnivalPlayerState* ChaosPlayerState = GetPlayerState<AChaosCarnivalPlayerState>();
-	if (ChaosPlayerState && IsValid(ChaosPlayerState->CurrentTile))
-	{
-		return ChaosPlayerState->CurrentTile->GetActorLocation();
-	}
-
-	UE_LOG(LogTemp, Warning, TEXT("%s: no pawn or current tile to measure board paths from."), *GetName());
-	return FVector::ZeroVector;
-}
-
-FVector AChaosCarnivalPlayerController::GetBoardPathViewRight() const
-{
-	// The camera manager knows the camera the player actually sees, including a level camera set as view target.
-	const FRotator ViewRotation = PlayerCameraManager ? PlayerCameraManager->GetCameraRotation() : GetControlRotation();
-	return ViewRotation.RotateVector(FVector::RightVector);
 }
 
 bool AChaosCarnivalPlayerController::HasPathDecisionPanel() const

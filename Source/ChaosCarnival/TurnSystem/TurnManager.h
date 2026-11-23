@@ -402,6 +402,15 @@ private:
 	void CompleteTileStep();
 	void FinishBoardMovement();
 
+	/**
+	 * @brief Gets the direction the player walked into their current tile, flattened to 2D: from their PreviousTile
+	 * to their CurrentTile. Falls back to the way their pawn faces when there is no previous tile that leads to the
+	 * current one, e.g. before their first step.
+	 * @param PlayerIndex The player
+	 * @return A 2D unit vector, or zero if the player has neither a usable previous tile nor a pawn
+	 */
+	FVector GetHeadingIntoCurrentTile(int32 PlayerIndex) const;
+
 	/** Writes each player's turn index and active-turn flag to their PlayerState, so clients can see it. */
 	void UpdatePlayerStatuses();
 

@@ -13,7 +13,7 @@ enum class ETurnPhase : uint8;
 
 /**
  * @brief Fired on the choosing player's machine when they reach a fork.
- * @param Options The paths, sorted left to right as the camera sees them.
+ * @param Options The paths, sorted left to right as seen walking into the fork.
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBoardPathsOffered, const TArray<FBoardPathOption>&, Options);
 
@@ -48,14 +48,17 @@ public:
 
 	/**
 	 * @brief Server to the active player's machine: they reached a fork and must choose a path.
-	 * Works out Left / Straight / Right from the local camera and fires OnBoardPathsOffered.
+	 * Works out Left / Straight / Right relative to the way the player walked into the fork, and fires OnBoardPathsOffered.
 	 * @param Labels Tile names, only for the log.
 	 * @param ChoiceTiles The tile each path leads to, in the server's choice order. Index = ChoiceIndex.
+	 * @param ForkLocation Where the fork tile stands. The paths are measured from there, so every player gets the same labels.
+	 * @param HeadingRight The right vector of the way the player walked into the fork (ATurnManager::GetHeadingIntoCurrentTile).
 	 * @param PlayerIndex Board index of the choosing player.
 	 * @param RequestId Sent back with the choice, so the server can ignore stale answers.
 	 */
 	UFUNCTION(Client, Reliable)
-	void ClientOfferBoardPaths(const TArray<FString>& Labels, const TArray<AActor*>& ChoiceTiles, int32 PlayerIndex, int32 RequestId);
+	void ClientOfferBoardPaths(const TArray<FString>& Labels, const TArray<AActor*>& ChoiceTiles,
+		const FVector& ForkLocation, const FVector& HeadingRight, int32 PlayerIndex, int32 RequestId);
 
 	/** @brief Server to the active player's machine: the fork choice is over. Fires OnBoardPathsCleared. */
 	UFUNCTION(Client, Reliable)
@@ -266,12 +269,6 @@ private:
 
 	/** @brief Forgets the pending fork, removes the debug message and fires OnBoardPathsCleared if a fork was pending. */
 	void ClearPendingBoardPaths();
-
-	/** @brief Where the paths are measured from: the pawn, or the player's current tile if there is no pawn. */
-	FVector GetBoardPathOrigin() const;
-
-	/** @brief The right vector of the camera the player is looking through. */
-	FVector GetBoardPathViewRight() const;
 
 	/** @brief True if the HUD has a path decision panel, which then replaces the on-screen debug message. */
 	bool HasPathDecisionPanel() const;

@@ -42,6 +42,28 @@ bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
 	return true;
 }
 
+FVector ATurnManager::GetHeadingIntoCurrentTile(int32 PlayerIndex) const
+{
+	const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(PlayerIndex);
+	AActor* CurrentTile = PS ? PS->CurrentTile.Get() : nullptr;
+	AActor* PreviousTile = PS ? PS->PreviousTile.Get() : nullptr;
+
+	// Only a previous tile that links to the current one tells which way the player came in.
+	if (IsValid(CurrentTile) && IsValid(PreviousTile) && FBoardTileLinks::GetNextTiles(PreviousTile).Contains(CurrentTile))
+	{
+		const FVector Heading = (CurrentTile->GetActorLocation() - PreviousTile->GetActorLocation()).GetSafeNormal2D();
+		if (!Heading.IsNearlyZero())
+		{
+			return Heading;
+		}
+	}
+
+	// No previous tile yet, e.g. before the player's first step: the way the pawn faces.
+	const APlayerController* PC = RegisteredPlayers.IsValidIndex(PlayerIndex) ? RegisteredPlayers[PlayerIndex].Get() : nullptr;
+	const APawn* Pawn = IsValid(PC) ? PC->GetPawn() : nullptr;
+	return IsValid(Pawn) ? FRotator(0.f, Pawn->GetActorRotation().Yaw, 0.f).Vector() : FVector::ZeroVector;
+}
+
 void ATurnManager::StartNextTile()
 {
 	if (IsValid(MovementDestination)) return;
@@ -74,8 +96,15 @@ void ATurnManager::StartNextTile()
 		{
 			Labels.Add(Tile->GetName());
 		}
-		// The tiles are placed in the level, so clients can resolve them and work out left and right.
-		BoardPC->ClientOfferBoardPaths(Labels, Choices, Index, ++PathChoiceRequestId);
+		// Left, Straight and Right are measured from the fork tile along the way the player walked in, not from the
+		// board camera (it keeps one angle all game) or the pawn's corner of the tile. So "Straight" is the path ahead,
+		// and every player gets the same labels at this fork.
+		const FVector ForkLocation = PS->CurrentTile->GetActorLocation();
+		const FVector HeadingRight =
+			FRotator(0.f, GetHeadingIntoCurrentTile(Index).Rotation().Yaw, 0.f).RotateVector(FVector::RightVector);
+
+		// The tiles are placed in the level, so clients can resolve them.
+		BoardPC->ClientOfferBoardPaths(Labels, Choices, ForkLocation, HeadingRight, Index, ++PathChoiceRequestId);
 		UE_LOG(LogTemp, Log, TEXT("Board player %d choosing between %d paths; %d steps remain."), Index + 1, Choices.Num(), PendingMovementSteps);
 		return;
 	}
@@ -126,6 +155,8 @@ void ATurnManager::CompleteTileStep()
 	{
 		Movement->StopTravel(true);
 	}
+	// Remembered so the labels at the next fork know which way the player came in.
+	PS->PreviousTile = PS->CurrentTile;
 	PS->CurrentTile = MovementDestination;
 	MovementDestination = nullptr;
 	MovingPawn = nullptr;

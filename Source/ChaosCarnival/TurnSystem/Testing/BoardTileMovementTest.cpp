@@ -108,6 +108,7 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Arrival returns to idle"), Mesh->GetSingleNodeInstance()->GetCurrentAsset(),
 		static_cast<UAnimationAsset*>(Movement->IdleAnimation));
 	TestEqual(TEXT("First move follows one link"), State->CurrentTile.Get(), Tiles[1]);
+	TestEqual(TEXT("Arrival remembers the tile stepped off"), State->PreviousTile.Get(), Tiles[0]);
 	TestEqual(TEXT("First move consumes exactly one step"), Manager->PendingMovementSteps, 2);
 	AdvanceTile();
 	TestEqual(TEXT("Fork pauses at the current tile"), State->CurrentTile.Get(), Tiles[1]);
@@ -124,6 +125,7 @@ bool FBoardTileMovementTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Duplicate choice rejected"), Manager->ChooseBoardPath(Players[0], 1, RequestId));
 	AdvanceTile();
 	TestEqual(TEXT("Chosen path consumes one step"), State->CurrentTile.Get(), Tiles[3]);
+	TestEqual(TEXT("The step off the fork remembers the fork tile"), State->PreviousTile.Get(), Tiles[1]);
 	TestEqual(TEXT("One step remains"), Manager->PendingMovementSteps, 1);
 	AdvanceTile();
 	TestEqual(TEXT("Third step reaches the next tile"), State->CurrentTile.Get(), Tiles[4]);
