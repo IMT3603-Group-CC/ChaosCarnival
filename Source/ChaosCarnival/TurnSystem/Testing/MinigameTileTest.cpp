@@ -26,7 +26,7 @@ bool FMinigamePickListTest::RunTest(const FString& Parameters)
 	AMinigameManager* Manager = World->SpawnActor<AMinigameManager>();
 	if (!TestNotNull(TEXT("MinigameManager"), Manager)) return false;
 
-	TestTrue(TEXT("No levels set: nothing to pick"), Manager->TakeNextMinigameLevel().IsNull());
+	TestTrue(TEXT("No levels set: nothing to pick"), Manager->TakeNextMinigameLevel(4).IsNull());
 
 	const TArray<TSoftObjectPtr<UWorld>> Levels = {
 		TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Test/MinigameA.MinigameA"))),
@@ -41,7 +41,7 @@ bool FMinigamePickListTest::RunTest(const FString& Parameters)
 		TSet<FSoftObjectPath> Picked;
 		for (int32 Pick = 0; Pick < 3; ++Pick)
 		{
-			const TSoftObjectPtr<UWorld> Level = Manager->TakeNextMinigameLevel();
+			const TSoftObjectPtr<UWorld> Level = Manager->TakeNextMinigameLevel(4);
 			TestFalse(TEXT("Empty entries are never picked"), Level.IsNull());
 			TestFalse(TEXT("A game is not picked twice in one cycle"), Picked.Contains(Level.ToSoftObjectPath()));
 			Picked.Add(Level.ToSoftObjectPath());

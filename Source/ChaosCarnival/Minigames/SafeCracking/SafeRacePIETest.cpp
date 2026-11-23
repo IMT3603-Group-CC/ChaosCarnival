@@ -18,6 +18,8 @@
 #include "InputMappingContext.h"
 #include "EnhancedPlayerInput.h"
 #include "SafeRaceManager.h"
+#include "CrackableSafe.h"
+#include "Components/PoseableMeshComponent.h"
 #include "SafeCrackingPawn.h"
 #include "SafeCrackingWidget.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -52,14 +54,36 @@ public:
 			for (auto* Copy:Copies) if(auto* Driver=Copy->GetWorld()->GetNetDriver()) Driver->SetPacketSimulationSettings(Net);
 			bEmulationSet=true;
 		}
-		if (Server->Phase==ESafeRacePhase::Preparing)
+		if (Server->Phase >= ESafeRacePhase::Countdown && FixedSlots.Num() < 4)
 		{
-			for (auto* Pawn:LocalPawns) if(Pawn->Race && Pawn->Slot!=INDEX_NONE)
+			for (auto* Pawn : LocalPawns)
 			{
-				auto* PC=CastChecked<APlayerController>(Pawn->GetController());
-				SendKey(PC,EKeys::E,bReadyKeysDown?IE_Released:IE_Pressed);
+				const int32 Slot = Pawn->Slot;
+				if (!Pawn->Race || !Server->Safes.IsValidIndex(Slot) || FixedSlots.Contains(Slot)) continue;
+				auto* PC = CastChecked<APlayerController>(Pawn->GetController());
+				const FKey Key = Slot % 2 == 0 ? EKeys::W : EKeys::Up;
+				const ASafeCrackingPawn* ServerPawn = Server->Secrets[Slot].Pawn.Get();
+				const FVector Position = ServerPawn->GetActorLocation();
+				if (!StartPositions.Contains(Slot))
+				{
+					Test->TestTrue(TEXT("Player starts within reach of their assigned safe"),
+						FVector::Dist(Position, Server->Safes[Slot]->GetActorLocation()) < 360.f);
+					StartPositions.Add(Slot, Position);
+					FirstKeyTime = Server->Now();
+					SendKey(PC, Key, IE_Pressed);
+				}
+				else if (Server->Now() - FirstKeyTime > 0.75)
+				{
+					SendKey(PC, Key, IE_Released);
+					Test->TestTrue(TEXT("Walking input leaves the player at the safe"), Position.Equals(StartPositions[Slot], 1.f));
+					auto* Safe = Pawn->Race->Safes[Slot].Get();
+					Test->TestTrue(TEXT("Player faces their own dial"),
+						FVector::DotProduct(Pawn->GetActorForwardVector(), (Safe->GetGripLocation() - Pawn->GetActorLocation()).GetSafeNormal2D()) > .9);
+					Test->TestTrue(*FString::Printf(TEXT("Slot %d hand %s reaches grip %s (mesh %s)"), Slot, *Pawn->StationMesh->GetSocketLocation(TEXT("hand_r")).ToString(), *Safe->GetGripLocation().ToString(), *GetNameSafe(Pawn->StationMesh->GetSkinnedAsset())),
+						Pawn->StationMesh->GetSocketLocation(TEXT("hand_r")).Equals(Safe->GetGripLocation(), 2.f));
+					FixedSlots.Add(Slot);
+				}
 			}
-			bReadyKeysDown=!bReadyKeysDown;
 			return false;
 		}
 		if (Server->Phase==ESafeRacePhase::Active)
@@ -152,7 +176,7 @@ public:
 			for(auto* Pawn:LocalPawns)
 			{
 				Test->TestNotNull(TEXT("Every player has a UMG screen"),Pawn->Screen.Get());
-				Test->TestTrue(TEXT("Local character does not obstruct safe camera"),CastChecked<APlayerController>(Pawn->GetController())->HiddenActors.Contains(Pawn));
+				Test->TestFalse(TEXT("Local character remains visible at the safe"),CastChecked<APlayerController>(Pawn->GetController())->HiddenActors.Contains(Pawn));
 			}
 			const int32 Balance=Server->Secrets[0].Pawn->GetPlayerState<AChaosCarnivalPlayerState>()->GetTicketComponent()->GetTickets();
 			Server->Finalize(1);
@@ -195,7 +219,9 @@ private:
 	bool bEmulationSet=false;
 	bool bReleaseConfirm=false;
 	bool bCaptured=false;
-	bool bReadyKeysDown=false;
+	TMap<int32, FVector> StartPositions;
+	TSet<int32> FixedSlots;
+	double FirstKeyTime = 0;
 	bool bInputInspected=false;
 	bool bInitialCapture=false;
 	int32 ControlsChecked=0;

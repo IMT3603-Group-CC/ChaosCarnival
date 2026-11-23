@@ -37,14 +37,13 @@ public:
 private:
 	friend class FSafePIEScenario;
 	UFUNCTION() void OnRep_Cracking();
-	UFUNCTION(Server, Reliable) void ServerReady();
 	UFUNCTION(Server, Reliable) void ServerConfirm(int32 Session, uint32 Serial, int8 Dir);
 	UFUNCTION(Server, Unreliable) void ServerRotate(int32 Session, uint32 Serial, int8 Dir);
 	void Rotate(const FInputActionValue& Value);
 	void Confirm();
-	void Ready();
-	void MoveForward(float Value);
-	void MoveRight(float Value);
+	void UpdateStationPose();
+	bool bAlignedAtStation = false;
+	UPROPERTY() TObjectPtr<class UPoseableMeshComponent> StationMesh;
 	void RestoreLocal();
 	void PlayCue(int32 Index, float Volume = 1.f);
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
@@ -60,6 +59,5 @@ private:
 	int32 LastTickNumber = -1;
 	bool bMapped = false;
 	bool bCameraSafe = false;
-	bool bPreviouslyHiddenByController = false;
 	TWeakObjectPtr<AActor> PreviousView;
 };

@@ -21,6 +21,7 @@ public:
 	UPROPERTY(ReplicatedUsing=OnRep_Open) bool bOpen = false;
 	void Open();
 	void SetDial(float Number);
+	FVector GetGripLocation() const;
 private:
 	UFUNCTION() void OnRep_Open();
 	UPROPERTY() TObjectPtr<USceneComponent> Hinge;

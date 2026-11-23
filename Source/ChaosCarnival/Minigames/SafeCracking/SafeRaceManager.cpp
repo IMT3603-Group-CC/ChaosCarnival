@@ -17,11 +17,23 @@ ASafeRaceManager::ASafeRaceManager()
 	TimeLimit = 0;
 	MinigameName = FText::FromString(TEXT("Crack the Safe"));
 	Intro = FText::FromString(TEXT("Four safes. One winner."));
-	Controls = FText::FromString(TEXT("E: ready\nA / Left: turn left\nD / Right: turn right\nEnter: confirm"));
+	Controls = FText::FromString(TEXT("A / Left or D / Right: turn dial\nEnter: confirm"));
 	Instructions = FText::FromString(TEXT("Listen for the stronger click. Lock three numbers: right, left, right. Wrong guesses cost 3 seconds. First to finish wins."));
 	PawnClass = ASafeCrackingPawn::StaticClass();
 	PlacementRewards.SetNum(1);
 	for (int32 I = 0; I < 4; ++I) SpawnPoints.Add(FTransform(FRotator::ZeroRotator, FVector(-260, (I - 1.5) * 450, 100)));
+}
+
+FTransform ASafeRaceManager::GetSpawnTransform(int32 PlayerIndex) const
+{
+	if (!Safes.IsValidIndex(PlayerIndex) || !IsValid(Safes[PlayerIndex]))
+	{
+		return Super::GetSpawnTransform(PlayerIndex);
+	}
+
+	const ACrackableSafe* Safe = Safes[PlayerIndex];
+	const FRotator Facing(0.f, Safe->GetActorRotation().Yaw, 0.f);
+	return FTransform(Facing, Safe->GetActorLocation() + Facing.RotateVector(FVector(-153.f, 10.f, 90.f)));
 }
 
 double ASafeRaceManager::Now() const
@@ -56,6 +68,7 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 	// Same travel lengths, distinct starting offsets: no player gets a shorter puzzle.
 	const int32 Legs[3] = {FMath::RandRange(22, 35), FMath::RandRange(22, 35), FMath::RandRange(22, 35)};
 	const int32 Offset = FMath::RandRange(0, 99);
+	StartTime = Now() + 3;
 	for (int32 I = 0; I < 4; ++I)
 	{
 		auto* Pawn = CastChecked<ASafeCrackingPawn>(Participants[I]->GetPawn());
@@ -73,8 +86,11 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 		Pawn->Race = this; Pawn->Slot = I;
 		if (bStandalone) Pawn->SetActorTransform(GetSpawnTransform(I));
 		Pawn->ClientInitializeSession(this, I, Secret.Dial);
+		Row.Status = ESafeStatus::Ready;
+		Row.Deadline = StartTime + SafeRules::Duration;
+		Pawn->SetCracking(true);
 	}
-	Phase = ESafeRacePhase::Preparing;
+	Phase = ESafeRacePhase::Countdown;
 	ForceNetUpdate();
 }
 
@@ -82,24 +98,6 @@ int32 ASafeRaceManager::FindSlot(const ASafeCrackingPawn* Pawn) const
 {
 	for (int32 I = 0; I < Standings.Num(); ++I) if (Secrets[I].Pawn.Get() == Pawn) return I;
 	return INDEX_NONE;
-}
-
-void ASafeRaceManager::Ready(ASafeCrackingPawn* Pawn)
-{
-	if (!HasAuthority() || Phase != ESafeRacePhase::Preparing) return;
-	const int32 I = FindSlot(Pawn);
-	if (I == INDEX_NONE || !IsValid(Safes[I]) || Standings[I].Status != ESafeStatus::Waiting) return;
-	if (FVector::DistSquared(Pawn->GetActorLocation(), Safes[I]->GetActorLocation()) > FMath::Square(360.f)) return;
-	Standings[I].Status = ESafeStatus::Ready;
-	Pawn->SetCracking(true);
-	bool AllReady = true;
-	for (const auto& Row : Standings) AllReady &= Row.Status == ESafeStatus::Ready;
-	if (AllReady)
-	{
-		Phase = ESafeRacePhase::Countdown; StartTime = Now() + 3;
-		for (auto& Row : Standings) Row.Deadline = StartTime + SafeRules::Duration;
-	}
-	ForceNetUpdate();
 }
 
 void ASafeRaceManager::Integrate(int32 I, double Time)

@@ -84,12 +84,12 @@ int32 UCombinationDial::NativePaint(const FPaintArgs& Args, const FGeometry& Geo
 	}
 	for (int32 I = 0; I < 100; ++I)
 	{
-		const float A = (I+Number)*2*PI/100;
+		const float A = (I-Number)*2*PI/100;
 		const FVector2D V(FMath::Sin(A),-FMath::Cos(A));
 		TArray<FVector2D> Points = {Center+V*(Radius-30),Center+V*(Radius-(I%5?37:48))};
 		FSlateDrawElement::MakeLines(Elements,Layer+2,Geometry.ToPaintGeometry(),Points,ESlateDrawEffect::None,SafeUI::Cream,true,I%5?1.f:3.f);
 	}
-	TArray<FVector2D> Pointer = {Center+FVector2D(-9,-Radius-7),Center+FVector2D(0,-Radius+11),Center+FVector2D(9,-Radius-7)};
+	TArray<FVector2D> Pointer = {Center+FVector2D(-9,-Radius+16),Center+FVector2D(0,-Radius+30),Center+FVector2D(9,-Radius+16)};
 	FSlateDrawElement::MakeLines(Elements,Layer+3,Geometry.ToPaintGeometry(),Pointer,ESlateDrawEffect::None,Near?FLinearColor(.2f,1,.65f):SafeUI::Gold,true,4.f);
 	return Layer+3;
 }
@@ -108,7 +108,7 @@ void USafeCrackingWidget::NativeOnInitialized()
 		SafeUI::Place(Canvas,Backing,Position,Bounds);
 	};
 	Panel({685,23},{230,115});
-	Panel({605,216},{395,50});
+	Panel({48,207},{395,50});
 	Panel({105,695},{990,65});
 	Panel({205,803},{1200,62});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("CRACK THE SAFE"),25,{56,42},{600,42},SafeUI::Gold);
@@ -125,11 +125,11 @@ void USafeCrackingWidget::NativeOnInitialized()
 	// The centered instrument remains legible against any station color.
 	auto* DialPlate = WidgetTree->ConstructWidget<UBorder>();
 	DialPlate->SetBrush(FSlateRoundedBoxBrush(FLinearColor(.018f,.036f,.043f,.94f),190.f));
-	SafeUI::Place(Canvas,DialPlate,{595,275},{380,380});
+	SafeUI::Place(Canvas,DialPlate,{55,275},{380,380});
 	Dial = CreateWidget<UCombinationDial>(GetOwningPlayer(),UCombinationDial::StaticClass());
-	SafeUI::Place(Canvas,Dial,{595,275},{380,380});
-	Number = SafeUI::Text(WidgetTree,Canvas,TEXT("00"),66,{729,407},{160,90});
-	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT("RIGHT  >  LEFT  >  RIGHT"),18,{623,225},{490,40});
+	SafeUI::Place(Canvas,Dial,{55,275},{380,380});
+	Number = SafeUI::Text(WidgetTree,Canvas,TEXT("00"),66,{189,407},{160,90});
+	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT("RIGHT  >  LEFT  >  RIGHT"),18,{66,216},{365,40});
 	Prompt = SafeUI::Text(WidgetTree,Canvas,TEXT("Waiting for four players"),21,{120,708},{990,50});
 	Result = SafeUI::Text(WidgetTree,Canvas,TEXT(""),30,{440,146},{660,70},SafeUI::Gold); Result->SetAutoWrapText(true);
 	SafeUI::Text(WidgetTree,Canvas,TEXT("A / LEFT   Rotate left       D / RIGHT   Rotate right       ENTER   Confirm"),17,{230,819},{1250,40});
@@ -156,7 +156,6 @@ void USafeCrackingWidget::NativeTick(const FGeometry& Geometry, float Delta)
 	switch(Race->Phase)
 	{
 	case ESafeRacePhase::WaitingForPlayers: Message=TEXT("Waiting for four players"); break;
-	case ESafeRacePhase::Preparing: Message=Local && Local->Status==ESafeStatus::Ready?TEXT("Ready. Waiting for the other safe stations."):TEXT("Press E to Crack Safe"); break;
 	case ESafeRacePhase::Countdown: Message=FString::Printf(TEXT("%d"),FMath::Max(1,FMath::CeilToInt(Race->StartTime-Race->Now()))); break;
 	case ESafeRacePhase::Active:
 		Message=Local && Local->Status==ESafeStatus::Failed?TEXT("TIME UP. Watch the remaining players."):TEXT("Listen for the stronger click. ENTER locks the number.");

@@ -47,16 +47,10 @@ bool FSafeRaceAuthorityTest::RunTest(const FString& Parameters)
 		Safe->Station=I; Race->Safes.Add(Safe);
 	}
 	Race->StartMinigame(Participants);
-	TestEqual(TEXT("Four participants prepare"),Race->Phase,ESafeRacePhase::Preparing);
+	TestEqual(TEXT("Countdown starts automatically for all four participants"),Race->Phase,ESafeRacePhase::Countdown);
 	TestNotEqual(TEXT("Combinations differ"),Race->Secrets[0].Targets[0],Race->Secrets[1].Targets[0]);
 	const float Travel=SafeRules::Wrap(Race->Secrets[0].Targets[0]-Race->Secrets[0].Dial);
 	for(int32 I=1;I<4;++I) TestEqual(TEXT("Equal initial travel"),SafeRules::Wrap(Race->Secrets[I].Targets[0]-Race->Secrets[I].Dial),Travel);
-	Pawns[0]->SetActorLocation(FVector(9999,0,0)); Race->Ready(Pawns[0]);
-	TestEqual(TEXT("Distant interaction rejected"),Race->Standings[0].Status,ESafeStatus::Waiting);
-	Pawns[0]->SetActorLocation(FVector(0,0,100));
-	for(int32 I=0;I<3;++I) Race->Ready(Pawns[I]);
-	TestEqual(TEXT("Three ready cannot start"),Race->Phase,ESafeRacePhase::Preparing);
-	Race->Ready(Pawns[3]); TestEqual(TEXT("Fourth ready starts countdown"),Race->Phase,ESafeRacePhase::Countdown);
 	Race->StartTime=Race->Now(); Race->Pulse();
 	TestEqual(TEXT("Countdown starts race"),Race->Phase,ESafeRacePhase::Active);
 	for(int32 I=1;I<4;++I) TestEqual(TEXT("Shared deadline"),Race->Standings[I].Deadline,Race->Standings[0].Deadline);
@@ -92,7 +86,6 @@ bool FSafeRaceAuthorityTest::RunTest(const FString& Parameters)
 	auto* NoWinner=World->SpawnActor<ASafeRaceManager>();
 	NoWinner->Safes=Race->Safes;
 	NoWinner->StartMinigame(Participants);
-	for(int32 I=0;I<4;++I) NoWinner->Ready(Pawns[I]);
 	NoWinner->StartTime=NoWinner->Now(); NoWinner->Pulse();
 	NoWinner->Standings[0].Stage=2;
 	Pawns[0]->GetController()->UnPossess();

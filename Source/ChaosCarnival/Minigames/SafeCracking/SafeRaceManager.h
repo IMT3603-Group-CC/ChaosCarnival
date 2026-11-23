@@ -30,6 +30,7 @@ class CHAOSCARNIVAL_API ASafeRaceManager : public AMinigameBase
 	GENERATED_BODY()
 public:
 	ASafeRaceManager();
+	virtual FTransform GetSpawnTransform(int32 PlayerIndex) const override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
@@ -41,7 +42,6 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 Session = 0;
 	UPROPERTY(Replicated) TArray<TObjectPtr<ACrackableSafe>> Safes;
 	double Now() const;
-	void Ready(ASafeCrackingPawn* Pawn);
 	void Input(ASafeCrackingPawn* Pawn, int32 InSession, uint32 Sequence, int8 Rotation, bool Confirm);
 	bool IsLocked() const { return Phase >= ESafeRacePhase::Countdown && Phase < ESafeRacePhase::CleaningUp; }
 protected:

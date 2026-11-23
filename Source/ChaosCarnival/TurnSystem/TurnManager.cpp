@@ -1483,6 +1483,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 	}
 
 	AChaosCarnivalPlayerState* Victim = GetBoardPlayerState(PlayerIndex);
+	// Not called Owner: that would hide AActor::Owner, which MSVC (Windows) rejects as error C4458.
 	AChaosCarnivalPlayerState* TrapOwner = GetBoardPlayerState(Placed.OwnerIndex);
 	if (!IsValid(Placed.Trap) || !IsValid(Victim))
 	{

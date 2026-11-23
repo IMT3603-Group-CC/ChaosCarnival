@@ -1,6 +1,7 @@
 #include "CrackableSafe.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
@@ -18,8 +19,8 @@ ACrackableSafe::ACrackableSafe()
 	Dial = CreateDefaultSubobject<USceneComponent>(TEXT("CombinationDial"));
 	Dial->SetupAttachment(Hinge); Dial->SetRelativeLocation(FVector(-29,88,12));
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("SafeCamera"));
-	Camera->SetupAttachment(RootComponent); Camera->SetRelativeLocation(FVector(-600,30,150));
-	Camera->SetRelativeRotation(FRotator(-2,0,0)); Camera->FieldOfView = 48;
+	Camera->SetupAttachment(RootComponent); Camera->SetRelativeLocation(FVector(-320,125,185));
+	Camera->SetRelativeRotation(FRotator(-11,-27,0)); Camera->FieldOfView = 48;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Bevel(TEXT("/Game/Minigames/SafeCracking/Art/SM_SafeBevel.SM_SafeBevel"));
@@ -47,17 +48,40 @@ ACrackableSafe::ACrackableSafe()
 	Part(TEXT("DialRim"), Hinge, FVector(-27,88,12), FVector(70,70,9),true,false,FRotator(90,0,0));
 	Part(TEXT("DialFace"), Dial, FVector(-5,0,0), FVector(59,59,8),true,true,FRotator(90,0,0));
 	Part(TEXT("DialGrip"), Dial, FVector(-12,0,0), FVector(28,28,14),true,false,FRotator(90,0,0));
-	Part(TEXT("Pointer"), Hinge, FVector(-32,88,54), FVector(10,5,11),false,false);
+	constexpr float TickRadius = 27.5f;
+	const FVector Tip = Dial->GetRelativeLocation() + FVector(-10, 0, TickRadius);
+	// The two arms meet at the outer edge of the selected tick, in the same plane.
+	for (int32 Side : {-1, 1})
+	{
+		const FVector Arm(0, Side * 3.5f, 6.f);
+		Part(Side < 0 ? TEXT("Pointer") : TEXT("PointerRight"), Hinge, Tip + Arm * .5f,
+			FVector(2, 1.4f, Arm.Size()), false, false,
+			FRotator(0, 0, FMath::RadiansToDegrees(FMath::Atan2(Arm.Y, Arm.Z))));
+	}
+	auto* MinorTicks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("MinorTicks"));
+	MinorTicks->SetupAttachment(Dial);
+	MinorTicks->SetStaticMesh(Cube.Object);
+	MinorTicks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (Paint) MinorTicks->SetMaterial(0, Paint);
+	for (int32 Number = 0; Number < 100; ++Number)
+	{
+		if (Number % 5 == 0) continue;
+		const FRotator Rotation(0, 0, Number * 3.6f);
+		const FVector Center = FVector(-10, 0, 0) + Rotation.RotateVector(FVector::UpVector) * (TickRadius - 1.f);
+		MinorTicks->AddInstance(FTransform(Rotation, Center, FVector(.02f, .006f, .02f)));
+	}
 	for (int32 I = 0; I < 20; ++I)
 	{
-		const float Angle = I * 2 * PI / 20;
-		const FVector Position(-10, FMath::Sin(Angle)*25, FMath::Cos(Angle)*25);
-		Part(*FString::Printf(TEXT("Tick%d"),I), Dial, Position, FVector(2,2,I%2 ? 3:5),false,false,FRotator(0,0,-I*18));
+		const FRotator RadialRotation(0, 0, I * 18.f);
+		const FVector Radius = RadialRotation.RotateVector(FVector::UpVector);
+		const float Length = I % 2 ? 3.f : 5.f;
+		const FVector Position = FVector(-10, 0, 0) + Radius * (TickRadius - Length * .5f);
+		Part(*FString::Printf(TEXT("Tick%d"),I), Dial, Position, FVector(2,1.3f,Length),false,false,RadialRotation);
 		if (I%2 == 0)
 		{
 			auto* Label = CreateDefaultSubobject<UTextRenderComponent>(*FString::Printf(TEXT("Number%d"),I));
-			Label->SetupAttachment(Dial); Label->SetRelativeLocation(FVector(-11,FMath::Sin(Angle)*19,FMath::Cos(Angle)*19));
-			Label->SetRelativeRotation(FRotator(0,180,0)); Label->SetHorizontalAlignment(EHTA_Center);
+			Label->SetupAttachment(Dial); Label->SetRelativeLocation(FVector(-11,0,0) + Radius * 19.f);
+			Label->SetRelativeRotation(RadialRotation.Quaternion() * FRotator(0,180,0).Quaternion()); Label->SetHorizontalAlignment(EHTA_Center);
 			Label->SetVerticalAlignment(EVRTA_TextCenter); Label->SetWorldSize(4.2f);
 			Label->SetText(FText::AsNumber(I*5)); Label->SetTextRenderColor(FColor(255,241,204));
 		}
@@ -81,6 +105,11 @@ void ACrackableSafe::OnConstruction(const FTransform& Transform)
 		MI->SetVectorParameterValue(TEXT("Color"), Colors[FMath::Clamp(Station,0,3)]);
 		for (UStaticMeshComponent* Mesh : Painted) Mesh->SetMaterial(0,MI);
 	}
+}
+
+FVector ACrackableSafe::GetGripLocation() const
+{
+	return Dial->GetComponentTransform().TransformPosition(FVector(-18, 5, 0));
 }
 
 void ACrackableSafe::SetDial(float Number) { Dial->SetRelativeRotation(FRotator(0,0,-Number*3.6f)); }

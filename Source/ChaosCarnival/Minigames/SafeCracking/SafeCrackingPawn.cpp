@@ -3,6 +3,8 @@
 #include "SafeCrackingWidget.h"
 #include "CrackableSafe.h"
 #include "Camera/CameraComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -19,11 +21,19 @@
 ASafeCrackingPawn::ASafeCrackingPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bUseControllerRotationYaw = false;
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(RootComponent);
 	Camera->SetRelativeLocation(FVector(-240, 0, 130));
 	Camera->SetRelativeRotation(FRotator(-15, 0, 0));
-	GetCharacterMovement()->MaxWalkSpeed = 260;
+	GetCharacterMovement()->DefaultLandMovementMode = MOVE_None;
+	GetCharacterMovement()->DefaultWaterMovementMode = MOVE_None;
+	GetCharacterMovement()->DisableMovement();
+	GetMesh()->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+	StationMesh = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("StationPose"));
+	StationMesh->SetupAttachment(GetMesh());
+	StationMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	StationMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	Mapping = LoadObject<UInputMappingContext>(nullptr, TEXT("/Game/Minigames/SafeCracking/Input/IMC_SafeCracking.IMC_SafeCracking"));
 	RotateAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/Minigames/SafeCracking/Input/IA_SafeRotate.IA_SafeRotate"));
 	ConfirmAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/Minigames/SafeCracking/Input/IA_SafeConfirm.IA_SafeConfirm"));
@@ -47,13 +57,8 @@ void ASafeCrackingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 		}
 		if (ConfirmAction) EI->BindAction(ConfirmAction, ETriggerEvent::Started, this, &ASafeCrackingPawn::Confirm);
 	}
-	Input->BindKey(EKeys::E, IE_Pressed, this, &ASafeCrackingPawn::Ready);
 }
 
-void ASafeCrackingPawn::MoveForward(float Value) { if (!bCracking) AddMovementInput(FVector::ForwardVector, Value); }
-void ASafeCrackingPawn::MoveRight(float Value) { if (!bCracking) AddMovementInput(FVector::RightVector, Value); }
-void ASafeCrackingPawn::Ready() { if (Race && Race->Phase == ESafeRacePhase::Preparing) ServerReady(); }
-void ASafeCrackingPawn::ServerReady_Implementation() { if (Race) Race->Ready(this); }
 void ASafeCrackingPawn::ServerRotate_Implementation(int32 Session, uint32 Serial, int8 Dir) { if (Race) Race->Input(this, Session, Serial, Dir, false); }
 void ASafeCrackingPawn::ServerConfirm_Implementation(int32 Session, uint32 Serial, int8 Dir) { if (Race) Race->Input(this, Session, Serial, Dir, true); }
 
@@ -78,8 +83,6 @@ void ASafeCrackingPawn::SetCracking(bool Value)
 {
 	if (!HasAuthority()) return;
 	bCracking = Value;
-	if (Value) { GetCharacterMovement()->StopMovementImmediately(); GetCharacterMovement()->DisableMovement(); }
-	else GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	OnRep_Cracking(); ForceNetUpdate();
 }
 
@@ -96,9 +99,6 @@ void ASafeCrackingPawn::OnRep_Cracking()
 		}
 		if (!bCameraSafe && Race && Race->Safes.IsValidIndex(Slot) && Race->Safes[Slot])
 		{
-			// OwnerNoSee follows the view target, which is now the safe rather than the pawn.
-			bPreviouslyHiddenByController = PC->HiddenActors.Contains(this);
-			PC->HiddenActors.AddUnique(this);
 			PreviousView = PC->GetViewTarget(); PC->SetViewTargetWithBlend(Race->Safes[Slot], .65f); bCameraSafe = true;
 		}
 	}
@@ -109,7 +109,6 @@ void ASafeCrackingPawn::RestoreLocal()
 	Direction = 0;
 	if (auto* PC = Cast<APlayerController>(Controller))
 	{
-		if (bCameraSafe && !bPreviouslyHiddenByController) PC->HiddenActors.Remove(this);
 		if (bMapped && PC->GetLocalPlayer())
 			if (auto* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer())) Sub->RemoveMappingContext(Mapping);
 		if (bCameraSafe) PC->SetViewTargetWithBlend(PreviousView.IsValid() ? PreviousView.Get() : this, .5f);
@@ -141,18 +140,54 @@ void ASafeCrackingPawn::ClientConfirmation_Implementation(bool Correct)
 	PlayCue(Correct ? 1 : 2);
 }
 
+void ASafeCrackingPawn::UpdateStationPose()
+{
+	if (GetNetMode() == NM_DedicatedServer || !Race || !Race->Safes.IsValidIndex(Slot) || !Race->Safes[Slot]) return;
+	if (!bAlignedAtStation)
+	{
+		SetActorTransform(Race->GetSpawnTransform(Slot), false, nullptr, ETeleportType::TeleportPhysics);
+		bAlignedAtStation = true;
+	}
+	USkeletalMeshComponent* Source = GetMesh();
+	if (!Source->GetSkeletalMeshAsset()) return;
+	if (StationMesh->GetSkinnedAsset() != Source->GetSkinnedAsset())
+	{
+		StationMesh->SetSkinnedAssetAndUpdate(Source->GetSkinnedAsset());
+		Source->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		Source->SetVisibility(false);
+	}
+	StationMesh->CopyPoseFromSkeletalComponent(Source);
+	const FName Upper(TEXT("upperarm_r")), Lower(TEXT("lowerarm_r")), Hand(TEXT("hand_r"));
+	const FVector Shoulder = Source->GetSocketLocation(Upper);
+	const FVector Elbow = Source->GetSocketLocation(Lower);
+	const FVector Wrist = Source->GetSocketLocation(Hand);
+	const FVector Grip = Race->Safes[Slot]->GetGripLocation();
+	const FVector Aim = (Grip - Shoulder).GetSafeNormal();
+	const double Reach = FVector::Distance(Grip, Shoulder);
+	if (Reach < 1.) return;
+	const double A = FVector::Distance(Elbow, Shoulder);
+	const double B = FVector::Distance(Wrist, Elbow);
+	const double Along = FMath::Clamp((A*A - B*B + Reach*Reach) / (2.*Reach), 0., A);
+	const FVector Bend = FVector::VectorPlaneProject(GetActorRightVector() - FVector::UpVector, Aim).GetSafeNormal();
+	const FVector BentElbow = Shoulder + Along*Aim + FMath::Sqrt(FMath::Max(0., A*A - Along*Along))*Bend;
+	auto PoseSegment = [&](FName Bone, FVector Original, FVector From, FVector To)
+	{
+		FTransform Transform = Source->GetSocketTransform(Bone);
+		Transform.SetLocation(From);
+		Transform.SetRotation(FQuat::FindBetweenNormals(Original.GetSafeNormal(), (To-From).GetSafeNormal()) * Transform.GetRotation());
+		StationMesh->SetBoneTransformByName(Bone, Transform, EBoneSpaces::WorldSpace);
+	};
+	PoseSegment(Upper, Elbow-Shoulder, Shoulder, BentElbow);
+	PoseSegment(Lower, Wrist-Elbow, BentElbow, Grip);
+	StationMesh->SetBoneLocationByName(Hand, Grip, EBoneSpaces::WorldSpace);
+	StationMesh->RefreshBoneTransforms();
+}
+
 void ASafeCrackingPawn::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	UpdateStationPose();
 	if (!IsLocallyControlled()) return;
-	if (!bCracking)
-	{
-		if (auto* PC = Cast<APlayerController>(Controller))
-		{
-			MoveForward(float(PC->IsInputKeyDown(EKeys::W)) - float(PC->IsInputKeyDown(EKeys::S)));
-			MoveRight(float(PC->IsInputKeyDown(EKeys::D)) - float(PC->IsInputKeyDown(EKeys::A)));
-		}
-	}
 	if (!IsValid(Race))
 	{
 		if (bCameraSafe) RestoreLocal();

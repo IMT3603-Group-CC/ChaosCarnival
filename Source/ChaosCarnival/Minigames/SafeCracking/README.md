@@ -1,6 +1,6 @@
 # Crack the Safe
 
-Open `/Game/Minigames/SafeCracking/L_SafeCracking`. In Play settings select **4 players** and **Play as Listen Server** or **Play as Client** (dedicated PIE server). Each player presses **E** at their assigned station. The countdown begins only after all four are ready.
+Open `/Game/Minigames/SafeCracking/L_SafeCracking`. In Play settings select **4 players** and **Play as Listen Server** or **Play as Client** (dedicated PIE server). The three-second countdown starts automatically when all four players are at their assigned stations.
 
 Hold **A / Left** or **D / Right** to turn. **Enter** confirms. The stronger tick and pointer color are private proximity feedback. Lock three numbers in the order right, left, right. Wrong confirmations remove three seconds. The first server-validated completion ends the race; otherwise the last timeout/forfeit produces NO WINNER. Results remain for seven seconds before controls return.
 
