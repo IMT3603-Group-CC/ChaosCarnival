@@ -6,19 +6,17 @@
 #include "PathOptionButtonWidget.generated.h"
 
 class UButton;
-class UImage;
 class UTextBlock;
 
 /** @brief Fired when the player clicks a path button. The int32 is the path's FBoardPathOption::ChoiceIndex. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPathOptionClicked, int32);
 
 /**
- * @brief One button in the path decision panel ("Left", "Straight", "Right").
+ * @brief One button in the path decision panel. Shows only the path's label, e.g. "Left", "Straight" or "Right".
  *
  * Make a Widget Blueprint with this class as parent (WBP_PathOptionButton) that contains:
  * - a Button named "ChooseButton"
  * - a Text Block named "LabelText"
- * - optionally an Image named "DirectionIcon" (swap its arrow in On Option Set)
  */
 UCLASS(Abstract)
 class CHAOSCARNIVAL_API UPathOptionButtonWidget : public UUserWidget
@@ -45,7 +43,7 @@ protected:
 	virtual void NativeOnInitialized() override;
 
 	/**
-	 * @brief Called after SetOption, e.g. to pick the arrow for Option.Direction in DirectionIcon.
+	 * @brief Called after SetOption has shown the label, for any extra Blueprint setup of the button.
 	 * @param Option The path this button now chooses.
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category="Path Decision")
@@ -55,13 +53,12 @@ protected:
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Path Decision")
 	TObjectPtr<UButton> ChooseButton;
 
-	/** @brief Shows the label ("Left", "Right 2"...). Must be named "LabelText". */
+	/**
+	 * @brief Shows FBoardPathOption::Label: "Left", "Straight" or "Right", or "Path 2", "Path 3"... for the middle
+	 * paths at a fork with four or more paths. Must be named "LabelText".
+	 */
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Path Decision")
 	TObjectPtr<UTextBlock> LabelText;
-
-	/** @brief Optional arrow image named "DirectionIcon". Code does not change it; set it in On Option Set. */
-	UPROPERTY(meta=(BindWidgetOptional), BlueprintReadOnly, Category="Path Decision")
-	TObjectPtr<UImage> DirectionIcon;
 
 private:
 	UFUNCTION()
