@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSafeRaceRulesTest,"ChaosCarnival.SafeCracking.CircularDistanceAndRanking",EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+/** Checks wraparound distance and deterministic ranking when progress or stage times tie. */
 bool FSafeRaceRulesTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("99 to 1 is two steps"),SafeRules::Distance(99,1),2.f);
@@ -28,7 +29,32 @@ bool FSafeRaceRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSafeLockFeedbackTest, "ChaosCarnival.SafeCracking.LockFeedback", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+/** Exercises both cue boundaries across zero and checks the reason returned for each failed lock condition. */
+bool FSafeLockFeedbackTest::RunTest(const FString& Parameters)
+{
+	FSafeSecret Secret;
+	Secret.Targets[1] = 0;
+	Secret.Dial = SafeRules::Wrap(-SafeRules::NearTolerance - .5f);
+	TestEqual(TEXT("Outside both cue windows"), Secret.GetProximity(1), ESafeProximity::Far);
+	Secret.Dial = SafeRules::Wrap(-SafeRules::NearTolerance);
+	TestEqual(TEXT("Outer edge gives the approach cue"), Secret.GetProximity(1), ESafeProximity::Near);
+	TestEqual(TEXT("A stationary dial needs movement"), Secret.TryUnlockStage(1), ESafeLockResult::InsufficientTravel);
+	Secret.Travel = 3.f;
+	Secret.LastDirection = SafeRules::Direction(1);
+	TestEqual(TEXT("Approach cue alone cannot lock"), Secret.TryUnlockStage(1), ESafeLockResult::WrongNumber);
+	Secret.Dial = SafeRules::Wrap(-SafeRules::LockTolerance);
+	TestEqual(TEXT("Inner edge gives the strongest cue"), Secret.GetProximity(1), ESafeProximity::InRange);
+	Secret.LastDirection = -SafeRules::Direction(1);
+	TestEqual(TEXT("In-range miss identifies the wrong direction"), Secret.TryUnlockStage(1), ESafeLockResult::WrongDirection);
+	Secret.LastDirection = SafeRules::Direction(1);
+	TestEqual(TEXT("Inner edge accepts the correct direction"), Secret.TryUnlockStage(1), ESafeLockResult::Locked);
+	TestEqual(TEXT("A lock clears travel for the next stage"), Secret.Travel, 0.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSafeRaceAuthorityTest,"ChaosCarnival.SafeCracking.AuthorityAndLifecycle",EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+/** Exercises server-side session setup, input validation, penalties, winner selection and cleanup in a test world. */
 bool FSafeRaceAuthorityTest::RunTest(const FString& Parameters)
 {
 	UWorld* World=UWorld::CreateWorld(EWorldType::Game,false);
