@@ -271,6 +271,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool isGameOver() const { return CurrentPhase == ETurnPhase::GameOver; }
 
+	/** True once the first turn has started (every player registered). Players joining after that only watch. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	bool HasMatchStarted() const { return CurrentPhase != ETurnPhase::NotStarted; }
+
 	/** True once every player has finished their turn in the final round (the normal match end). */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool HasReachedRoundLimit() const;
@@ -337,6 +341,16 @@ public:
 
 
 	void RegisterPlayer(APlayerController* NewPlayer);
+
+	/**
+	 * Server: a player left the game (called from the GameMode's Logout, while their PlayerState is still valid).
+	 * During the match they forfeit like an eliminated player: their turns are skipped, the turn passes on if it was
+	 * theirs, and the game ends if only one player is left. Before the first turn, the board stops waiting for them.
+	 * Players who were only watching are ignored.
+	 *
+	 * @param Player The controller of the player who is leaving
+	 */
+	void HandlePlayerLeft(APlayerController* Player);
 
 	bool MoveActivePlayerAlongBoard(int32 Steps);
 	bool ChooseBoardPath(APlayerController* RequestingPlayer, int32 ChoiceIndex, int32 RequestId);
@@ -441,6 +455,7 @@ private:
 	friend class FUtilityEffectsTest;
 	friend class FShopTileTest;
 	friend class FPlayerCharacterTest;
+	friend class FPlayerLeaveTest;
 	friend class ATurnSystemKeyTester;
 
 	UFUNCTION()
