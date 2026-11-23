@@ -8,13 +8,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardPathDirectionTest,
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 /**
- * Checks how fork paths are sorted and labelled relative to the camera: left-to-right sorting by
- * side score, labels by place among the paths (1: Straight, 2: Left/Right, 3: Left/Straight/Right,
- * 4+: Left, Path 2, ..., Right), and that ChoiceIndex always points back to the server's order.
+ * Checks how fork paths are sorted and labelled relative to a right vector (in the game, the way the player walked
+ * into the fork): left-to-right sorting by side score, labels by place among the paths (1: Straight, 2: Left/Right,
+ * 3: Left/Straight/Right, 4+: Left, Path 2, ..., Right), and that ChoiceIndex always points back to the server's order.
  */
 bool FBoardPathDirectionTest::RunTest(const FString& Parameters)
 {
-	// Camera looking along +X: its right is +Y (Unreal is left-handed, Z up), so -Y is left on screen.
+	// Looking along +X: the right is +Y (Unreal is left-handed, Z up), so -Y is left.
 	const FVector From(0.f, 0.f, 0.f);
 	const FVector RightAlongY(0.f, 1.f, 0.f);
 	constexpr float ScoreTolerance = 1.e-4f;
@@ -183,6 +183,32 @@ bool FBoardPathDirectionTest::RunTest(const FString& Parameters)
 				TestEqual(*FString::Printf(TEXT("Five: server index %d"), Position + 1), Options[Position].ChoiceIndex, Position);
 			}
 			TestEqual(TEXT("Five: Path 3 direction"), Options[2].Direction, EBoardPathDirection::Straight);
+		}
+	}
+
+	// The fork bug: the pawn walks along +Y while the board camera looks along +X. Ranked against the camera, the right
+	// turn lands in the middle and is called "Straight". Ranked against the heading, the path ahead is Straight.
+	{
+		const TArray<FVector> Tiles = {
+			FVector(0.f, 300.f, 0.f),      // server index 0: straight ahead along +Y
+			FVector(300.f, 0.f, 0.f),      // server index 1: a left turn (+X is on the left when walking along +Y)
+			FVector(-300.f, 300.f, 0.f),   // server index 2: ahead and to the right
+		};
+		const FVector HeadingAlongYRight(-1.f, 0.f, 0.f);
+
+		const TArray<FBoardPathOption> Options = FBoardPathDirections::MakeOptionsFromLocations(From, HeadingAlongYRight, Tiles);
+		if (TestEqual(TEXT("Heading: three options"), Options.Num(), 3))
+		{
+			TestEqual(TEXT("Heading: the left turn is Left"), Options[0].ChoiceIndex, 1);
+			TestEqual(TEXT("Heading: the path ahead is in the middle"), Options[1].ChoiceIndex, 0);
+			TestEqual(TEXT("Heading: the path ahead is labelled Straight"), LabelOf(Options[1]), FString(TEXT("Straight")));
+			TestEqual(TEXT("Heading: the right turn is Right"), Options[2].ChoiceIndex, 2);
+		}
+
+		const TArray<FBoardPathOption> CameraOptions = FBoardPathDirections::MakeOptionsFromLocations(From, RightAlongY, Tiles);
+		if (TestEqual(TEXT("Camera: three options"), CameraOptions.Num(), 3))
+		{
+			TestEqual(TEXT("Camera frame puts the right turn in the middle (the old bug)"), CameraOptions[1].ChoiceIndex, 2);
 		}
 	}
 

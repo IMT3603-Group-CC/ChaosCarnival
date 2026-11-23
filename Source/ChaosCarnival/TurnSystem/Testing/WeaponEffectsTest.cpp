@@ -87,9 +87,15 @@ bool FWeaponEffectsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The victim's pawn stands on the new tile"),
 		FVector::Dist2D(PawnLocation, Expected->GetActorLocation()) < 100.f);
 
+	// The pushed pawn faces backwards, so the next fork needs the tile that leads to the new one to know the way in.
+	const int32 PushedTo = 5 - Board.SpringBox->Magnitude;
+	TestEqual(TEXT("After a push the previous tile is the one leading to the new tile"), Board.States[0]->PreviousTile.Get(),
+		PushedTo > 0 ? Board.Tiles[PushedTo - 1] : nullptr);
+
 	// A push near the start stops at the start tile.
 	Manager->PushPlayerBack(0, 10);
 	TestEqual(TEXT("A push back stops at the start tile"), Board.States[0]->CurrentTile.Get(), Board.Tiles[0]);
+	TestNull(TEXT("Nothing leads to the start tile, so there is no previous tile"), Board.States[0]->PreviousTile.Get());
 
 	Board.Destroy();
 	return true;

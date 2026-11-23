@@ -338,6 +338,17 @@ int32 ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 	PS->CurrentTile = Tile;
 	PS->ForceNetUpdate();
 
+	// The way in for the labels at the next fork: a tile that leads to the new one. None if nothing leads there (the start).
+	PS->PreviousTile = nullptr;
+	for (AActor* Candidate : AllTiles)
+	{
+		if (FBoardTileLinks::GetNextTiles(Candidate).Contains(Tile))
+		{
+			PS->PreviousTile = Candidate;
+			break;
+		}
+	}
+
 	// Same spot on the tile as in normal movement. Moved through the board component so every machine sees it.
 	APawn* Pawn = RegisteredPlayers.IsValidIndex(PlayerIndex) && IsValid(RegisteredPlayers[PlayerIndex])
 		? RegisteredPlayers[PlayerIndex]->GetPawn()

@@ -277,6 +277,7 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 	RegisteredPlayers.Add(NewPlayer);
 	PS->BoardPlayerIndex = Index;
 	PS->CurrentTile = StartTile;
+	PS->PreviousTile = nullptr;
 	AssignCharacter(PS);
 	RegisterPlayerState(PS);
 	UpdatePlayerStatuses();
