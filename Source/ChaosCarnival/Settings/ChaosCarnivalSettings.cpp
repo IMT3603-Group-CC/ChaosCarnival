@@ -6,6 +6,7 @@
 #include "Animation/AnimSequence.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 
 namespace
@@ -13,8 +14,9 @@ namespace
 	/**
 	 * @brief Makes a character from the carnival character pack. Every character has the same asset layout:
 	 * /Game/ChaosCarnavial/Characters/<Folder>/SK_CC_<Folder> with Anim_<Folder>_Idle and Anim_<Folder>_Walk.
+	 * Its HUD portrait is /Game/UI/HUD/Texture/Portraits/T_Portrait_<PortraitName>.
 	 */
-	FPlayerCharacterOption MakeCarnivalCharacter(const FText& DisplayName, const FString& Folder)
+	FPlayerCharacterOption MakeCarnivalCharacter(const FText& DisplayName, const FString& Folder, const FString& PortraitName)
 	{
 		const FString Path = FString::Printf(TEXT("/Game/ChaosCarnavial/Characters/%s/"), *Folder);
 		auto Asset = [&Path](const FString& Name)
@@ -27,6 +29,9 @@ namespace
 		Character.Mesh = TSoftObjectPtr<USkeletalMesh>(Asset(TEXT("SK_CC_") + Folder));
 		Character.IdleAnimation = TSoftObjectPtr<UAnimSequence>(Asset(FString::Printf(TEXT("Anim_%s_Idle"), *Folder)));
 		Character.MovingAnimation = TSoftObjectPtr<UAnimSequence>(Asset(FString::Printf(TEXT("Anim_%s_Walk"), *Folder)));
+		const FString Portrait = TEXT("T_Portrait_") + PortraitName;
+		Character.Portrait = TSoftObjectPtr<UTexture2D>(
+			FSoftObjectPath(FString::Printf(TEXT("/Game/UI/HUD/Texture/Portraits/%s.%s"), *Portrait, *Portrait)));
 		return Character;
 	}
 }
@@ -37,10 +42,10 @@ UChaosCarnivalSettings::UChaosCarnivalSettings()
 	SectionName = TEXT("Chaos Carnival");
 
 	PlayerCharacters = {
-		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Jinx", "Jinx"), TEXT("JinxJester")),
-		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Baron", "Baron"), TEXT("BaronRingmaster")),
-		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Vesper", "Vesper"), TEXT("VesperFortune")),
-		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Patches", "Patches"), TEXT("PatchesRabbit")),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Jinx", "Jinx"), TEXT("JinxJester"), TEXT("Jinx")),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Baron", "Baron"), TEXT("BaronRingmaster"), TEXT("Baron")),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Vesper", "Vesper"), TEXT("VesperFortune"), TEXT("Vesper")),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Patches", "Patches"), TEXT("PatchesRabbit"), TEXT("Patches")),
 	};
 
 	// Multiplayer defaults, so LAN play works without any config. Change them in the project settings.
