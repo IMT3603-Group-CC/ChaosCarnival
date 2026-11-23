@@ -20,7 +20,7 @@
 #include "Serialization/JsonWriter.h"
 #include "UObject/Package.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogOnlineGame, Log, All);
+DEFINE_LOG_CATEGORY_STATIC(LogCCOnline, Log, All);
 
 #define LOCTEXT_NAMESPACE "OnlineSessionSubsystem"
 
@@ -198,7 +198,7 @@ void UOnlineSessionSubsystem::HandleHostResponse(FHttpResponsePtr Response, bool
 		OnlinePrivate::TunnelCheckSeconds
 	);
 
-	UE_LOG(LogOnlineGame, Log, TEXT("Hosting online game %s; players join at %s:%d."), *SessionId, *ServerHost, GamePort);
+	UE_LOG(LogCCOnline, Log, TEXT("Hosting online game %s; players join at %s:%d."), *SessionId, *ServerHost, GamePort);
 
 	if (ULanSessionSubsystem* Lan = GetLan())
 	{
@@ -274,7 +274,7 @@ void UOnlineSessionSubsystem::HandleFindResponse(FHttpRequestPtr Request, FHttpR
 		Game.PingMs = PingMs;
 		FoundGamePorts.Add(GamePort);
 
-		UE_LOG(LogOnlineGame, Log, TEXT("Found online game %d: %s's game, %d/%d players, port %d."),
+		UE_LOG(LogCCOnline, Log, TEXT("Found online game %d: %s's game, %d/%d players, port %d."),
 			Game.Index, *Game.HostName, Game.Players, Game.MaxPlayers, GamePort);
 	}
 
@@ -338,7 +338,7 @@ void UOnlineSessionSubsystem::SendSessionUpdate(const TSharedRef<FJsonObject>& B
 	{
 		if (!bConnected || !Response.IsValid() || Response->GetResponseCode() != 200)
 		{
-			UE_LOG(LogOnlineGame, Warning, TEXT("Could not update the online game's listing (%d)."),
+			UE_LOG(LogCCOnline, Warning, TEXT("Could not update the online game's listing (%d)."),
 				Response.IsValid() ? Response->GetResponseCode() : 0);
 		}
 	});
@@ -367,7 +367,7 @@ void UOnlineSessionSubsystem::EndHosting()
 		return;
 	}
 
-	UE_LOG(LogOnlineGame, Log, TEXT("Ending online game %s."), *SessionId);
+	UE_LOG(LogCCOnline, Log, TEXT("Ending online game %s."), *SessionId);
 
 	if (FModuleManager::Get().IsModuleLoaded(TEXT("HTTP")))
 	{
@@ -402,7 +402,7 @@ void UOnlineSessionSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	const TSharedPtr<const FInternetAddr> LocalAddress = NetDriver ? NetDriver->GetLocalAddr() : nullptr;
 	if (Tunnel && LoadedWorld->GetNetMode() == NM_ListenServer && LocalAddress.IsValid())
 	{
-		UE_LOG(LogOnlineGame, Log, TEXT("Relaying players to the listen server on port %d."), LocalAddress->GetPort());
+		UE_LOG(LogCCOnline, Log, TEXT("Relaying players to the listen server on port %d."), LocalAddress->GetPort());
 		Tunnel->SetListenPort(LocalAddress->GetPort());
 	}
 }
@@ -437,7 +437,7 @@ bool UOnlineSessionSubsystem::TickTunnel(float DeltaTime)
 	if (!Tunnel->IsRegistered() && !bWarnedNotRegistered && FPlatformTime::Seconds() - HostStartTime > OnlinePrivate::RegisterWarningSeconds)
 	{
 		bWarnedNotRegistered = true;
-		UE_LOG(LogOnlineGame, Warning,
+		UE_LOG(LogCCOnline, Warning,
 			TEXT("The online server's relay has not answered. Check that its UDP ports are open on the server's router and firewall."));
 	}
 
@@ -457,11 +457,11 @@ FText UOnlineSessionSubsystem::DescribeFailure(FHttpResponsePtr Response, bool b
 	if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()), Json)
 		&& Json.IsValid() && Json->TryGetStringField(TEXT("error"), Error))
 	{
-		UE_LOG(LogOnlineGame, Warning, TEXT("Online server: %d %s"), Response->GetResponseCode(), *Error);
+		UE_LOG(LogCCOnline, Warning, TEXT("Online server: %d %s"), Response->GetResponseCode(), *Error);
 		return FText::Format(LOCTEXT("ServerError", "Online server: {0}"), FText::FromString(Error));
 	}
 
-	UE_LOG(LogOnlineGame, Warning, TEXT("Online server answered %d."), Response->GetResponseCode());
+	UE_LOG(LogCCOnline, Warning, TEXT("Online server answered %d."), Response->GetResponseCode());
 	return LOCTEXT("BadResponse", "The online server gave an unexpected answer. Is it up to date?");
 }
 
@@ -493,7 +493,7 @@ void UOnlineSessionSubsystem::ReadServerAddress()
 	}
 
 	ServerHost = Address;
-	UE_LOG(LogOnlineGame, Log, TEXT("Online server: %s"), ServerHost.IsEmpty() ? TEXT("(not set)") : *GetApiUrl(TEXT("")));
+	UE_LOG(LogCCOnline, Log, TEXT("Online server: %s"), ServerHost.IsEmpty() ? TEXT("(not set)") : *GetApiUrl(TEXT("")));
 }
 
 FString UOnlineSessionSubsystem::GetApiUrl(const FString& Path) const
@@ -522,7 +522,7 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> UOnlineSessionSubsystem::MakeReque
 
 void UOnlineSessionSubsystem::SetStatus(const FText& Status)
 {
-	UE_LOG(LogOnlineGame, Log, TEXT("%s"), *Status.ToString());
+	UE_LOG(LogCCOnline, Log, TEXT("%s"), *Status.ToString());
 	OnStatusChanged.Broadcast(Status);
 }
 
