@@ -45,6 +45,11 @@ AHighStrikerPawn::AHighStrikerPawn()
 	bReplicates = true;
 	SetReplicatingMovement(true);
 
+	// Sent to every machine at any distance. The server measures distance from the camera position a client last
+	// reported, and clients only report it while their pawn moves. This pawn never moves, so for the server the client
+	// is still on the board, far from the minigame level, and the other players' towers would never reach that client.
+	bAlwaysRelevant = true;
+
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
 
