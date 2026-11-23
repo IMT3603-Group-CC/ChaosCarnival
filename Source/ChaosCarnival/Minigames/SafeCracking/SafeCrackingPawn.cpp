@@ -127,17 +127,30 @@ void ASafeCrackingPawn::ClientInitializeSession_Implementation(ASafeRaceManager*
 	Race = InRace; Slot = InSlot; ServerDial = Dial; VisualDial = Dial;
 }
 
-void ASafeCrackingPawn::ClientFeedback_Implementation(float Dial, bool Near)
+void ASafeCrackingPawn::ClientFeedback_Implementation(float Dial, ESafeProximity InProximity)
 {
-	ServerDial = Dial; bNearTarget = Near;
+	ServerDial = Dial;
+	Proximity = InProximity;
 	if (!Race || Race->Phase < ESafeRacePhase::Active) VisualDial = Dial;
 }
 
-void ASafeCrackingPawn::ClientConfirmation_Implementation(bool Correct)
+void ASafeCrackingPawn::ClientConfirmation_Implementation(ESafeLockResult Result, int32 Stage)
 {
-	Feedback = Correct ? TEXT("NUMBER LOCKED") : TEXT("WRONG NUMBER  -3s");
+	switch (Result)
+	{
+	case ESafeLockResult::Locked: Feedback = TEXT("NUMBER LOCKED"); break;
+	case ESafeLockResult::InsufficientTravel: Feedback = TEXT("TURN THE DIAL FIRST"); break;
+	case ESafeLockResult::WrongDirection:
+		Feedback = SafeRules::Direction(Stage) < 0 ? TEXT("TURN LEFT") : TEXT("TURN RIGHT");
+		break;
+	case ESafeLockResult::WrongNumber: Feedback = TEXT("WRONG NUMBER"); break;
+	}
+	if (Result != ESafeLockResult::Locked)
+	{
+		Feedback += FString::Printf(TEXT("  -%ds"), SafeRules::MissPenaltySeconds);
+	}
 	FeedbackUntil = GetWorld()->GetTimeSeconds() + 1.2;
-	PlayCue(Correct ? 1 : 2);
+	PlayCue(Result == ESafeLockResult::Locked ? 1 : 2);
 }
 
 void ASafeCrackingPawn::UpdateStationPose()
@@ -157,11 +170,15 @@ void ASafeCrackingPawn::UpdateStationPose()
 		Source->SetVisibility(false);
 	}
 	StationMesh->CopyPoseFromSkeletalComponent(Source);
+	PoseHandAtGrip(Source, Race->Safes[Slot]->GetGripLocation());
+}
+
+void ASafeCrackingPawn::PoseHandAtGrip(USkeletalMeshComponent* Source, const FVector& Grip)
+{
 	const FName Upper(TEXT("upperarm_r")), Lower(TEXT("lowerarm_r")), Hand(TEXT("hand_r"));
 	const FVector Shoulder = Source->GetSocketLocation(Upper);
 	const FVector Elbow = Source->GetSocketLocation(Lower);
 	const FVector Wrist = Source->GetSocketLocation(Hand);
-	const FVector Grip = Race->Safes[Slot]->GetGripLocation();
 	const FVector Aim = (Grip - Shoulder).GetSafeNormal();
 	const double Reach = FVector::Distance(Grip, Shoulder);
 	if (Reach < 1.) return;
@@ -170,6 +187,7 @@ void ASafeCrackingPawn::UpdateStationPose()
 	const double Along = FMath::Clamp((A*A - B*B + Reach*Reach) / (2.*Reach), 0., A);
 	const FVector Bend = FVector::VectorPlaneProject(GetActorRightVector() - FVector::UpVector, Aim).GetSafeNormal();
 	const FVector BentElbow = Shoulder + Along*Aim + FMath::Sqrt(FMath::Max(0., A*A - Along*Along))*Bend;
+	/** Rotates a source bone toward the solved limb segment and places it in world space. */
 	auto PoseSegment = [&](FName Bone, FVector Original, FVector From, FVector To)
 	{
 		FTransform Transform = Source->GetSocketTransform(Bone);
@@ -196,6 +214,19 @@ void ASafeCrackingPawn::Tick(float Delta)
 	}
 	if (!IsValid(Race)) return;
 	if (Race->Phase == ESafeRacePhase::CleaningUp) { RestoreLocal(); return; }
+	EnsureLocalPresentation();
+	const bool Active = Race->Phase == ESafeRacePhase::Active && Race->Standings.IsValidIndex(Slot) && Race->Standings[Slot].Status == ESafeStatus::Cracking;
+	if (Active)
+	{
+		RefreshHeldInput(Delta);
+		UpdatePredictedDial(Delta);
+	}
+	else Direction = 0;
+	if (Race->Safes.IsValidIndex(Slot) && Race->Safes[Slot]) Race->Safes[Slot]->SetDial(VisualDial);
+}
+
+void ASafeCrackingPawn::EnsureLocalPresentation()
+{
 	if (!Screen)
 	{
 		auto* PC = Cast<APlayerController>(Controller);
@@ -204,19 +235,28 @@ void ASafeCrackingPawn::Tick(float Delta)
 		if (Screen) { Screen->OwnerPawn = this; Screen->AddToPlayerScreen(90); }
 	}
 	if (bCracking && (!bMapped || !bCameraSafe)) OnRep_Cracking();
-	const bool Active = Race->Phase == ESafeRacePhase::Active && Race->Standings.IsValidIndex(Slot) && Race->Standings[Slot].Status == ESafeStatus::Cracking;
-	if (Active)
+}
+
+void ASafeCrackingPawn::RefreshHeldInput(float Delta)
+{
+	SendElapsed += Delta;
+	if (SendElapsed >= .1f) { SendElapsed = 0; ServerRotate(Race->Session, ++Sequence, Direction); }
+}
+
+void ASafeCrackingPawn::UpdatePredictedDial(float Delta)
+{
+	VisualDial = SafeRules::Wrap(VisualDial + Direction * SafeRules::Speed * Delta);
+	const float Error = FMath::Fmod(ServerDial - VisualDial + 150.f, 100.f) - 50.f;
+	VisualDial = SafeRules::Wrap(VisualDial + Error * FMath::Min(1.f, Delta * 10.f));
+	const int32 Number = FMath::RoundToInt(VisualDial) % 100;
+	if (Number != LastTickNumber)
 	{
-		SendElapsed += Delta;
-		if (SendElapsed >= .1f) { SendElapsed = 0; ServerRotate(Race->Session, ++Sequence, Direction); }
-		VisualDial = SafeRules::Wrap(VisualDial + Direction * SafeRules::Speed * Delta);
-		const float Error = FMath::Fmod(ServerDial - VisualDial + 150.f, 100.f) - 50.f;
-		VisualDial = SafeRules::Wrap(VisualDial + Error * FMath::Min(1.f, Delta * 10.f));
-		const int32 Number = FMath::RoundToInt(VisualDial) % 100;
-		if (Number != LastTickNumber) { LastTickNumber = Number; PlayCue(0, bNearTarget ? 1.f : .25f); }
+		LastTickNumber = Number;
+		float Volume = .25f;
+		if (Proximity == ESafeProximity::Near) Volume = .6f;
+		if (Proximity == ESafeProximity::InRange) Volume = 1.f;
+		PlayCue(0, Volume);
 	}
-	else Direction = 0;
-	if (Race->Safes.IsValidIndex(Slot) && Race->Safes[Slot]) Race->Safes[Slot]->SetDial(VisualDial);
 }
 
 void ASafeCrackingPawn::EndPlay(const EEndPlayReason::Type Reason) { RestoreLocal(); Super::EndPlay(Reason); }
