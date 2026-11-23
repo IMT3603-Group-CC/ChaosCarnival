@@ -18,7 +18,7 @@ ASafeRaceManager::ASafeRaceManager()
 	MinigameName = FText::FromString(TEXT("Crack the Safe"));
 	Intro = FText::FromString(TEXT("Four safes. One winner."));
 	Controls = FText::FromString(TEXT("A / Left or D / Right: turn dial\nEnter: confirm"));
-	Instructions = FText::FromString(TEXT("Listen for the stronger click. Lock three numbers: right, left, right. Wrong guesses cost 3 seconds. First to finish wins."));
+	Instructions = FText::FromString(FString::Printf(TEXT("Follow the turn direction for each lock. Press Enter on the loudest click. A miss costs %d seconds. First to lock three numbers wins."), SafeRules::MissPenaltySeconds));
 	PawnClass = ASafeCrackingPawn::StaticClass();
 	PlacementRewards.SetNum(1);
 	for (int32 I = 0; I < 4; ++I) SpawnPoints.Add(FTransform(FRotator::ZeroRotator, FVector(-260, (I - 1.5) * 450, 100)));
@@ -76,13 +76,7 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 		Row.Name = Participants[I]->GetPlayerName(); Row.Slot = I; Row.Rank = I + 1;
 		Secrets[I] = FSafeSecret();
 		FSafeSecret& Secret = Secrets[I]; Secret.Pawn = Pawn;
-		Secret.Dial = SafeRules::Wrap(Offset + I * 23);
-		float Target = Secret.Dial;
-		for (int32 Stage = 0; Stage < 3; ++Stage)
-		{
-			Target = SafeRules::Wrap(Target + SafeRules::Direction(Stage) * Legs[Stage]);
-			Secret.Targets[Stage] = FMath::RoundToInt(Target) % 100;
-		}
+		Secret.InitializeCombination(Offset + I * 23, Legs);
 		Pawn->Race = this; Pawn->Slot = I;
 		if (bStandalone) Pawn->SetActorTransform(GetSpawnTransform(I));
 		Pawn->ClientInitializeSession(this, I, Secret.Dial);
@@ -100,17 +94,6 @@ int32 ASafeRaceManager::FindSlot(const ASafeCrackingPawn* Pawn) const
 	return INDEX_NONE;
 }
 
-void ASafeRaceManager::Integrate(int32 I, double Time)
-{
-	auto& S = Secrets[I];
-	// A lost release cannot leave the dial spinning indefinitely.
-	const double Until = FMath::Min(Time, S.LastInput + .35);
-	const float Delta = FMath::Max(0.0, Until - S.IntegratedAt) * SafeRules::Speed * S.Rotation;
-	S.Dial = SafeRules::Wrap(S.Dial + Delta);
-	if (!FMath::IsNearlyZero(Delta)) { S.LastDirection = S.Rotation; S.Travel += FMath::Abs(Delta); }
-	S.IntegratedAt = Time;
-}
-
 void ASafeRaceManager::Input(ASafeCrackingPawn* Pawn, int32 InSession, uint32 Sequence, int8 Rotation, bool Confirm)
 {
 	const int32 I = FindSlot(Pawn);
@@ -121,29 +104,34 @@ void ASafeRaceManager::Input(ASafeCrackingPawn* Pawn, int32 InSession, uint32 Se
 	if (Row.Status != ESafeStatus::Cracking || Sequence <= LastSequence) return;
 	LastSequence = Sequence;
 	if (Time >= Row.Deadline) { Row.Status = ESafeStatus::Failed; S.Rotation = 0; ForceNetUpdate(); return; }
-	Integrate(I, Time);
+	S.AdvanceDial(Time);
 	// Reliable confirmations may arrive after newer unreliable rotation updates.
 	// Separate sequence windows preserve the confirmation without rewinding held input.
 	if (!Confirm || Sequence > S.RotationSequence)
 	{
 		S.Rotation = Rotation; S.LastInput = Time; S.RotationSequence = Sequence;
 	}
-	if (!Confirm) return;
+	if (Confirm) ResolveConfirmation(I, Time);
+}
+
+void ASafeRaceManager::ResolveConfirmation(int32 I, double Time)
+{
+	auto& S = Secrets[I];
+	auto& Row = Standings[I];
 	if (Time - S.LastConfirm < .25) return;
 	S.LastConfirm = Time;
-	const bool Correct = S.Travel >= 1.f && S.LastDirection == SafeRules::Direction(Row.Stage)
-		&& SafeRules::Distance(S.Dial, S.Targets[Row.Stage]) <= 2.f;
-	if (Correct)
+	const ESafeLockResult Result = S.TryUnlockStage(Row.Stage);
+	S.Pawn->ClientConfirmation(Result, Row.Stage);
+	if (Result == ESafeLockResult::Locked)
 	{
-		++Row.Stage; Row.StageTime = Time; S.Travel = 0; S.LastDirection = 0;
-		Pawn->ClientConfirmation(true);
+		++Row.Stage;
+		Row.StageTime = Time;
 		Rank();
 		if (Row.Stage == 3) { Finalize(I); return; }
 	}
 	else
 	{
-		Row.Deadline -= 3;
-		Pawn->ClientConfirmation(false);
+		Row.Deadline -= SafeRules::MissPenaltySeconds;
 		if (Time >= Row.Deadline) { Row.Status = ESafeStatus::Failed; S.Rotation = 0; }
 	}
 	ForceNetUpdate();
@@ -167,25 +155,40 @@ void ASafeRaceManager::Pulse()
 {
 	if (Phase == ESafeRacePhase::WaitingForPlayers)
 	{
-		if (!Cast<ASafeRaceGameMode>(GetWorld()->GetAuthGameMode())) return;
-		TArray<AChaosCarnivalPlayerState*> Participants;
-		for (TActorIterator<ASafeCrackingPawn> It(GetWorld()); It; ++It)
-			if (auto* PS = It->GetPlayerState<AChaosCarnivalPlayerState>()) Participants.Add(PS);
-		if (Participants.Num() == 4 && !IsRunning()) { bStandalone = true; StartMinigame(Participants); }
+		TryStartStandaloneRace();
 		return;
 	}
 	if (Phase >= ESafeRacePhase::Finished) return;
 	const double Time = Now();
 	if (Phase == ESafeRacePhase::Countdown && Time >= StartTime)
 	{
-		Phase = ESafeRacePhase::Active;
-		for (int32 I = 0; I < 4; ++I)
-		{
-			if (Standings[I].Status == ESafeStatus::Ready) Standings[I].Status = ESafeStatus::Cracking;
-			Secrets[I].IntegratedAt = Time;
-		}
-		ForceNetUpdate();
+		ActivateRace(Time);
 	}
+	UpdateCompetitors(Time);
+}
+
+void ASafeRaceManager::TryStartStandaloneRace()
+{
+	if (!Cast<ASafeRaceGameMode>(GetWorld()->GetAuthGameMode())) return;
+	TArray<AChaosCarnivalPlayerState*> Participants;
+	for (TActorIterator<ASafeCrackingPawn> It(GetWorld()); It; ++It)
+		if (auto* PS = It->GetPlayerState<AChaosCarnivalPlayerState>()) Participants.Add(PS);
+	if (Participants.Num() == 4 && !IsRunning()) { bStandalone = true; StartMinigame(Participants); }
+}
+
+void ASafeRaceManager::ActivateRace(double Time)
+{
+	Phase = ESafeRacePhase::Active;
+	for (int32 I = 0; I < 4; ++I)
+	{
+		if (Standings[I].Status == ESafeStatus::Ready) Standings[I].Status = ESafeStatus::Cracking;
+		Secrets[I].IntegratedAt = Time;
+	}
+	ForceNetUpdate();
+}
+
+void ASafeRaceManager::UpdateCompetitors(double Time)
+{
 	int32 Active = 0;
 	for (int32 I = 0; I < Standings.Num(); ++I)
 	{
@@ -199,8 +202,9 @@ void ASafeRaceManager::Pulse()
 		}
 		if (Phase != ESafeRacePhase::Active) continue;
 		if (Time >= Row.Deadline) { Row.Status = ESafeStatus::Failed; S.Rotation = 0; ForceNetUpdate(); continue; }
-		++Active; Integrate(I, Time);
-		S.Pawn->ClientFeedback(S.Dial, SafeRules::Distance(S.Dial, S.Targets[Row.Stage]) <= 4.f);
+		++Active;
+		S.AdvanceDial(Time);
+		S.Pawn->ClientFeedback(S.Dial, S.GetProximity(Row.Stage));
 	}
 	if (Phase == ESafeRacePhase::Active && Active == 0) Finalize(INDEX_NONE);
 }
