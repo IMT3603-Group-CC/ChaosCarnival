@@ -7,6 +7,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Settings/ChaosCarnivalSettings.h"
 
+#define LOCTEXT_NAMESPACE "TurnManager"
+
 /**
  * Removes a player from the match. Ends the game if only one player is left.
  * @param PlayerIndex The player to eliminate
@@ -90,6 +92,87 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 	}
 
 	return true;
+}
+
+/**
+ * A player left the game. During the match they forfeit: they are eliminated, so their turns are skipped,
+ * the turn passes on if it was theirs, and the last player left wins. Before the first turn, the board
+ * stops waiting for them, so the players who are here can start.
+ * @param Player The controller of the player who is leaving. Its PlayerState is still valid during this call.
+ */
+void ATurnManager::HandlePlayerLeft(APlayerController* Player)
+{
+	if (!HasAuthority() || !Player)
+	{
+		return;
+	}
+
+	const AChaosCarnivalPlayerState* LeavingState = Player->GetPlayerState<AChaosCarnivalPlayerState>();
+	const int32 Index = RegisteredPlayers.IndexOfByKey(Player);
+
+	if (CurrentPhase == ETurnPhase::NotStarted)
+	{
+		// Someone who was only watching never had a seat.
+		if (LeavingState && LeavingState->IsOnlyASpectator())
+		{
+			return;
+		}
+
+		if (Index != INDEX_NONE)
+		{
+			RegisteredPlayers.RemoveAt(Index);
+
+			// Renumber the players after them, so the turn indices stay 0 to PlayerCount - 1.
+			for (int32 Later = Index; Later < RegisteredPlayers.Num(); ++Later)
+			{
+				if (AChaosCarnivalPlayerState* PS = GetBoardPlayerState(Later))
+				{
+					PS->BoardPlayerIndex = Later;
+				}
+			}
+		}
+
+		// The player was expected (registered or still on their way), so wait for one player fewer.
+		PlayerCount = FMath::Max(1, PlayerCount - 1);
+		UpdatePlayerStatuses();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("TurnManager: a player left before the first turn. Playing with %d players, %d registered."),
+			PlayerCount,
+			RegisteredPlayers.Num()
+		);
+
+		if (RegisteredPlayers.Num() > 0 && RegisteredPlayers.Num() == PlayerCount)
+		{
+			StartTurn();
+		}
+		return;
+	}
+
+	// Not in the turn order: they were only watching.
+	if (Index == INDEX_NONE)
+	{
+		return;
+	}
+
+	if (!isGameOver())
+	{
+		const FText Label = GetPlayerLabel(Index);
+		UE_LOG(LogTemp, Warning, TEXT("Player %d (%s) left the game."), Index + 1, *Label.ToString());
+
+		ReportSabotage(nullptr, nullptr, FText::Format(LOCTEXT("PlayerLeft", "{0} left the game."), Label));
+
+		// A player who was already knocked out stays out; everyone else forfeits the same way.
+		if (!IsPlayerEliminated(Index))
+		{
+			EliminatePlayer(Index);
+		}
+	}
+
+	// Keep the seat, so the other players' turn indices don't change, but stop talking to the leaving controller.
+	RegisteredPlayers[Index] = nullptr;
 }
 
 /**
@@ -290,3 +373,5 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 		StartTurn();
 	}
 }
+
+#undef LOCTEXT_NAMESPACE

@@ -24,7 +24,8 @@ namespace
 		TArray<AChaosCarnivalPlayerState*> List;
 		for (AChaosCarnivalPlayerState* Player : Players)
 		{
-			if (Player)
+			// IsValid also skips a player who left: their PlayerState is destroyed, but not cleared until garbage collection.
+			if (IsValid(Player))
 			{
 				List.Add(Player);
 			}
@@ -286,6 +287,73 @@ void AMinigameManager::SetPlayerReady(AChaosCarnivalPlayerState* Player)
 	OnRep_ReadyUp();
 
 	if (ReadyPlayers.Num() >= ReadyUpPlayerCount)
+	{
+		FinishReadyUp();
+	}
+}
+
+/**
+ * Takes a player who left the game out of the ready-up and the minigame, and removes their parked board pawn.
+ * @param Player The player who is leaving. Still in the GameState's player list during this call.
+ */
+void AMinigameManager::HandlePlayerLeft(AChaosCarnivalPlayerState* Player)
+{
+	if (!HasAuthority() || !Player)
+	{
+		return;
+	}
+
+	StartingPlayers.Remove(Player);
+
+	// Their board pawn is parked, hidden, while they are away. Nobody will come back for it.
+	for (int32 Index = BoardPlayers.Num() - 1; Index >= 0; --Index)
+	{
+		if (BoardPlayers[Index].Player == Player)
+		{
+			if (APawn* BoardPawn = BoardPlayers[Index].BoardPawn)
+			{
+				BoardPawn->Destroy();
+			}
+			BoardPlayers.RemoveAt(Index);
+		}
+	}
+
+	if (ReadyUpMinigame)
+	{
+		ReadyPlayers.Remove(Player);
+
+		// The leaving player is still in the player list until their PlayerState is destroyed, so leave them out.
+		ReadyUpPlayerCount = UMatchWinnerLibrary::GetPlayersInMatch(this).FilterByPredicate(
+			[Player](const AChaosCarnivalPlayerState* Other) { return Other != Player; }).Num();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("%s left during the ready-up. %d/%d players ready."),
+			*Player->GetPlayerName(),
+			ReadyPlayers.Num(),
+			ReadyUpPlayerCount
+		);
+
+		ForceNetUpdate();
+		OnRep_ReadyUp();
+
+		// Start on the next frame, once the leaving player is gone from the player list, so they aren't moved in.
+		if (ReadyPlayers.Num() >= ReadyUpPlayerCount)
+		{
+			GetWorldTimerManager().SetTimerForNextTick(this, &AMinigameManager::FinishReadyUpIfEveryoneReady);
+		}
+	}
+
+	if (CurrentMinigame)
+	{
+		CurrentMinigame->RemovePlayer(Player);
+	}
+}
+
+void AMinigameManager::FinishReadyUpIfEveryoneReady()
+{
+	if (ReadyUpMinigame && ReadyPlayers.Num() >= ReadyUpPlayerCount)
 	{
 		FinishReadyUp();
 	}

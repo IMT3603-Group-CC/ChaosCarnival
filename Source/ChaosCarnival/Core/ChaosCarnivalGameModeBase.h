@@ -31,8 +31,8 @@ public:
 	int32 GetRequestedPlayerCount() const { return RequestedPlayerCount; }
 
 	/**
-	 * @brief Turns away players once the game has as many players as it was started with,
-	 * e.g. someone trying to join a LAN game by address after it has started. They see the reason on their main menu.
+	 * @brief Turns away players once the game has as many players as it was started with, while the board waits for
+	 * its players. They see the reason on their main menu. Once the first turn has started, anyone may join to watch.
 	 * @param Options The joining player's URL options.
 	 * @param Address The joining player's network address.
 	 * @param UniqueId The joining player's online id.
@@ -48,7 +48,15 @@ public:
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 
 	/**
+	 * @brief Called on the server when a player leaves. Takes them out of the turn order and any minigame,
+	 * so the game doesn't wait for them.
+	 * @param Exiting The controller of the player who is leaving. Its PlayerState is still valid here.
+	 */
+	virtual void Logout(AController* Exiting) override;
+
+	/**
 	 * @brief Called when a new player is ready to start. Registers them with the TurnManager.
+	 * A player who joins after the first turn has started only watches.
 	 * @param NewPlayer The controller of the player who is starting.
 	 */
 	virtual void HandleStartingNewPlayer_Implementation(
@@ -65,6 +73,12 @@ protected:
 
 private:
 	bool HasRoomForBoardPawn(AController* Player) const;
+
+	/** @brief The level's TurnManager, or null if the level has none. */
+	class ATurnManager* FindTurnManager() const;
+
+	/** @brief True once the TurnManager has started the first turn. Players joining after that only watch. */
+	bool HasMatchStarted() const;
 
 	/** @brief Player count from the launch options, or INDEX_NONE to keep the TurnManager's own value. */
 	int32 RequestedPlayerCount = INDEX_NONE;

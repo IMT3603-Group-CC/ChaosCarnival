@@ -11,6 +11,8 @@
 #include "Movement/BoardPawnMovementComponent.h"
 
 #include "TurnSystem/TurnManager.h"
+#include "Minigames/MinigameManager.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -68,12 +70,14 @@ void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString&
 /**
  * @brief Turns away players once the game has as many players as it was started with.
  * Only when a player count was given (a LAN game, or the player selection menu), so testing in the editor is unaffected.
+ * Once the first turn has started, nobody is turned away: a new player only watches (HandleStartingNewPlayer).
  */
 void AChaosCarnivalGameModeBase::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
 	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
 
-	if (ErrorMessage.IsEmpty() && RequestedPlayerCount != INDEX_NONE && GetNumPlayers() >= RequestedPlayerCount)
+	if (ErrorMessage.IsEmpty() && RequestedPlayerCount != INDEX_NONE && !HasMatchStarted()
+		&& GetNumPlayers() >= RequestedPlayerCount)
 	{
 		ErrorMessage = TEXT("The game is full.");
 	}
@@ -97,36 +101,79 @@ void AChaosCarnivalGameModeBase::PostLogin(APlayerController* NewPlayer)
 }
 
 /**
+ * @brief Takes the leaving player out of the turn order and out of any minigame, so nobody waits for them.
+ * The engine has already removed their pawn. Their PlayerState is destroyed after this returns.
+ * @param Exiting The controller of the player who is leaving.
+ */
+void AChaosCarnivalGameModeBase::Logout(AController* Exiting)
+{
+	Super::Logout(Exiting);
+
+	// Every controller is removed when the world shuts down; that is not a player leaving the match.
+	const UWorld* World = GetWorld();
+	if (!World || World->bIsTearingDown)
+	{
+		return;
+	}
+
+	APlayerController* LeavingPlayer = Cast<APlayerController>(Exiting);
+	if (!LeavingPlayer)
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("GameMode: %s left the game."),
+		LeavingPlayer->PlayerState ? *LeavingPlayer->PlayerState->GetPlayerName() : *LeavingPlayer->GetName());
+
+	if (AMinigameManager* Minigames = Cast<AMinigameManager>(
+		UGameplayStatics::GetActorOfClass(this, AMinigameManager::StaticClass())))
+	{
+		Minigames->HandlePlayerLeft(LeavingPlayer->GetPlayerState<AChaosCarnivalPlayerState>());
+	}
+
+	if (ATurnManager* Manager = FindTurnManager())
+	{
+		Manager->HandlePlayerLeft(LeavingPlayer);
+	}
+}
+
+/**
  * @brief Registers each starting player with the TurnManager, if one is in the level.
+ * A player who joins once the first turn has started, or when every board seat is taken, only watches:
+ * no pawn, no turns, and they are left out of minigames and the results.
  * @param NewPlayer The controller of the player who is starting.
  */
 void AChaosCarnivalGameModeBase::HandleStartingNewPlayer_Implementation(
 	APlayerController* NewPlayer)
 {
-	if (!HasRoomForBoardPawn(NewPlayer))
+	if (!HasRoomForBoardPawn(NewPlayer) || HasMatchStarted())
 	{
+		UE_LOG(LogTemp, Log, TEXT("GameMode: %s joins as a spectator."), *GetNameSafe(NewPlayer));
 		NewPlayer->StartSpectatingOnly();
 		return;
 	}
 	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
 
-	ATurnManager* Manager = Cast<ATurnManager>(
-		UGameplayStatics::GetActorOfClass(
-			this,
-			ATurnManager::StaticClass()
-		)
-	);
-
-	if (Manager)
+	if (ATurnManager* Manager = FindTurnManager())
 	{
 		Manager->RegisterPlayer(NewPlayer);
 	}
 }
 
+ATurnManager* AChaosCarnivalGameModeBase::FindTurnManager() const
+{
+	return Cast<ATurnManager>(UGameplayStatics::GetActorOfClass(this, ATurnManager::StaticClass()));
+}
+
+bool AChaosCarnivalGameModeBase::HasMatchStarted() const
+{
+	const ATurnManager* Manager = FindTurnManager();
+	return Manager && Manager->HasMatchStarted();
+}
+
 bool AChaosCarnivalGameModeBase::HasRoomForBoardPawn(AController* Player) const
 {
-	const ATurnManager* Manager = Cast<ATurnManager>(
-		UGameplayStatics::GetActorOfClass(this, ATurnManager::StaticClass()));
+	const ATurnManager* Manager = FindTurnManager();
 	if (!Manager) return true;
 	const int32 Limit = RequestedPlayerCount == INDEX_NONE
 		? Manager->GetPlayerCount() : FMath::Clamp(RequestedPlayerCount, 1, 4);

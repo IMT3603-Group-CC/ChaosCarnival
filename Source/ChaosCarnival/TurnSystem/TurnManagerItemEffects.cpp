@@ -388,6 +388,12 @@ void ATurnManager::ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalP
 
 	for (APlayerController* Player : RegisteredPlayers)
 	{
+		// Players who left (or are leaving right now) can't be sent anything.
+		if (!IsValid(Player) || Player->IsActorBeingDestroyed())
+		{
+			continue;
+		}
+
 		if (AChaosCarnivalPlayerController* CarnivalPlayer = Cast<AChaosCarnivalPlayerController>(Player))
 		{
 			CarnivalPlayer->ClientShowSabotageMessage(By, To, Message);

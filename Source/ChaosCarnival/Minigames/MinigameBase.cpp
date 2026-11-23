@@ -235,6 +235,37 @@ void AMinigameBase::MarkPlayerFinished(AChaosCarnivalPlayerState* Player)
 }
 
 /**
+ * Takes a player who left the game out of the minigame. Finishes the minigame if everyone still in it is done,
+ * the same rule as MarkPlayerFinished, or if nobody is left.
+ * @param Player The player who left
+ */
+void AMinigameBase::RemovePlayer(AChaosCarnivalPlayerState* Player)
+{
+	if (!bIsRunning || !Player || !Players.Contains(Player))
+	{
+		return;
+	}
+
+	Players.Remove(Player);
+	FinishedPlayers.Remove(Player);
+	Scores.Remove(Player);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("%s left %s. %d players still playing."),
+		*Player->GetPlayerName(),
+		*MinigameName.ToString(),
+		Players.Num()
+	);
+
+	if (Players.IsEmpty() || FinishedPlayers.Num() >= Players.Num())
+	{
+		FinishMinigame();
+	}
+}
+
+/**
  * @param Player Player to check
  * @return True if the player has been marked as done
  */
