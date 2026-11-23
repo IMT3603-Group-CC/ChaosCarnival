@@ -43,6 +43,13 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
 	TObjectPtr<AActor> CurrentTile = nullptr;
 
+	/**
+	 * @brief Server only: the tile the player last stepped off, so the board knows which way they walked into
+	 * CurrentTile. After a push back, a tile that leads to the new tile. Null before the player's first step. Not replicated.
+	 */
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> PreviousTile = nullptr;
+
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
 	int32 BoardPlayerIndex = INDEX_NONE;
 
