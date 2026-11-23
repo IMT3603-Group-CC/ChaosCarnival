@@ -8,6 +8,7 @@
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Engine/World.h"
+#include "Engine/Texture2D.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FChaosShopTest, "ChaosCarnival.Shop.CatalogAndTransactions",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -22,6 +23,7 @@ bool FChaosShopTest::RunTest(const FString& Parameters)
         Unique.Add(Item);
         TestTrue(TEXT("Positive price"), Item->Price > 0);
         TestFalse(TEXT("Description exists"), Item->Description.IsEmpty());
+        TestNotNull(*FString::Printf(TEXT("%s has an icon"), *Item->Name.ToString()), Item->Icon.LoadSynchronous());
     }
     TestEqual(TEXT("Unique inventory identities"), Unique.Num(), 8);
     UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
