@@ -11,11 +11,12 @@ class ULanGameRowWidget;
 class ULanMenuWidget;
 class ULobbyWidget;
 class USkeletalMesh;
+class UTexture2D;
 class UUserWidget;
 class UWorld;
 
 /**
- * @brief One character a player can be shown as: a model and the animations made for its skeleton.
+ * @brief One character a player can be shown as: a model, the animations made for its skeleton and a HUD portrait.
  */
 USTRUCT(BlueprintType)
 struct CHAOSCARNIVAL_API FPlayerCharacterOption
@@ -37,6 +38,10 @@ struct CHAOSCARNIVAL_API FPlayerCharacterOption
 	/** @brief Played while the player moves across the board. Must use the model's skeleton. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
 	TSoftObjectPtr<UAnimSequence> MovingAnimation;
+
+	/** @brief The face on the player's HUD card. Leave empty to show the player's initials instead. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	TSoftObjectPtr<UTexture2D> Portrait;
 };
 
 /**
