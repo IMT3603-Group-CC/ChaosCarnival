@@ -4,6 +4,7 @@
 bool FCarnivalHudPlayerData::operator==(const FCarnivalHudPlayerData& Other) const
 {
 	return PlayerId == Other.PlayerId
+		&& CharacterIndex == Other.CharacterIndex
 		&& Health == Other.Health
 		&& MaxHealth == Other.MaxHealth
 		&& Tickets == Other.Tickets
