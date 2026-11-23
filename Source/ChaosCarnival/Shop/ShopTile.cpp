@@ -41,12 +41,12 @@ void AShopTile::OpenShopFor(APlayerController* Player)
     if (!Shop) return;
     if (Player->IsLocalController())
     {
-        Shop->OpenShop();
+        Shop->OpenShop(this);
     }
     else if (Player->HasAuthority())
     {
         // A remote player's controller on the server: open it on their machine.
-        Shop->ClientOpenShop();
+        Shop->ClientOpenShop(this);
     }
 }
 

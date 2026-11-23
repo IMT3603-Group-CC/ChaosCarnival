@@ -37,12 +37,22 @@ namespace
 	constexpr int32 SlotChoiceDebugMessageKey = 9801;
 }
 
+#if !UE_BUILD_SHIPPING
+void AChaosCarnivalPlayerController::OpenShopForTesting()
+{
+	if (Shop)
+	{
+		Shop->OpenShop();
+	}
+}
+#endif
+
 void AChaosCarnivalPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 #if !UE_BUILD_SHIPPING
 	// Test shortcut that opens the shop anywhere. In the real game the shop only opens on a shop tile.
-	InputComponent->BindKey(EKeys::B, IE_Pressed, Shop.Get(), &UShopTransactionComponent::OpenShop);
+	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ThisClass::OpenShopForTesting);
 #endif
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ThisClass::ToggleMapView);

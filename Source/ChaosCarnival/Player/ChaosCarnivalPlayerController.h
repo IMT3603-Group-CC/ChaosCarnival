@@ -221,6 +221,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category="UI Input")
 	void RefreshUIInputMode();
 
+#if !UE_BUILD_SHIPPING
+	/** Test shortcut (B): opens the shop anywhere, framing the player's current tile. */
+	void OpenShopForTesting();
+#endif
+
 	/**
 	 * @brief Opens or closes the pause menu (Esc). Closes the settings screen first if it is open.
 	 * Does nothing without a Pause Menu Panel Class in the project settings. Local player only.
