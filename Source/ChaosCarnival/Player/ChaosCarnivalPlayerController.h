@@ -247,7 +247,8 @@ public:
 
 	/**
 	 * @brief Switches this player's view to the map camera above the board (M), or back to their own camera.
-	 * Opens only during Item Choice and Ready For Slot. Any player can look; it only changes their own view.
+	 * Opens during Item Choice and Ready For Slot, and while this player chooses a fork or a slot value.
+	 * Any player can look; it only changes their own view.
 	 */
 	UFUNCTION(BlueprintCallable, Category="Map View")
 	void ToggleMapView();
@@ -320,8 +321,21 @@ private:
 	/** @brief The game state listened to while the map is shown, to close it when the phase moves on. */
 	TWeakObjectPtr<AChaosCarnivalGameState> MapViewGameState;
 
-	/** @brief True during Item Choice and Ready For Slot, the only phases the map view opens in. */
+	/** @brief True during Item Choice and Ready For Slot, the phases the map view always opens in. */
 	static bool CanShowMapInPhase(ETurnPhase Phase);
+
+	/** @brief True in the map phases, or while this player has a fork or slot value to choose. */
+	bool CanShowMap(ETurnPhase Phase) const;
+
+	/** @brief Closes the map view if it is open and no longer allowed, e.g. after the fork is chosen. */
+	void CloseMapIfNotAllowed();
+
+	/** @brief Actor tag of the lights that only shine while the map view is open, e.g. a spot light on the map camera. */
+	UPROPERTY(EditDefaultsOnly, Category="Map View")
+	FName MapLightTag = TEXT("MapLight");
+
+	/** @brief Turns the lights tagged MapLightTag on or off, on this machine only. */
+	void SetMapLightsOn(bool bOn);
 
 	/** @brief Glides back to the camera used before the map (or the pawn) and stops listening for phase changes. */
 	void CloseMapView();
