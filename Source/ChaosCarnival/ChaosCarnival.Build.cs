@@ -25,6 +25,9 @@ public class ChaosCarnival : ModuleRules
 		// LAN multiplayer: sessions (finding and joining games on the network) and the host's network address
 		PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystem", "OnlineSubsystemUtils", "Sockets" });
 
+		// Online multiplayer: the online server's HTTP API, and the version setting that keeps different builds apart
+		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json", "EngineSettings" });
+
 		// Lets includes start from the module root, e.g. "PlayerResources/TicketPlayerState.h"
 		PublicIncludePaths.Add(ModuleDirectory);
 

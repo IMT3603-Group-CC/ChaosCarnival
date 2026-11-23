@@ -142,12 +142,28 @@ public:
 	UFUNCTION(BlueprintPure, Category = "LAN")
 	bool IsBusy() const { return bBusy; }
 
-	/** Shows the LAN screen, for example from the main menu's Multiplayer button. */
+	/** Shows the multiplayer screen with LAN games, for example from the main menu's Multiplayer button. */
 	UFUNCTION(BlueprintCallable, Category = "LAN")
 	void ShowLanMenu(APlayerController* PlayerController);
 
+	/**
+	 * Shows the multiplayer screen as it was last used, LAN or online. Use ShowLanMenu, or the online subsystem's
+	 * ShowOnlineMenu, to choose.
+	 */
+	void ShowMultiplayerMenu(APlayerController* PlayerController);
+
 	/** Hides the game from other players' lists and stops new players joining. Called by the lobby when the game starts. */
 	void CloseToNewPlayers();
+
+	/** Opens the lobby as a listen server, with this machine's player as the host. Used for LAN and online games. */
+	void OpenLobbyAsHost();
+
+	/**
+	 * Ends the session and goes back to the main menu. The LAN screen opens there and shows Reason, if any.
+	 *
+	 * @param Reason Why the player was sent back; empty if nothing went wrong
+	 */
+	void ReturnToMainMenu(const FText& Reason);
 
 	/**
 	 * Updates the number of players shown in other players' lists. Host only.
@@ -178,9 +194,6 @@ private:
 
 	/** Opens the LAN screen when the main menu loads after something went wrong. */
 	void HandlePostLoadMap(UWorld* LoadedWorld);
-
-	/** Ends the session and goes back to the main menu. The LAN screen opens there and shows Reason, if any. */
-	void ReturnToMainMenu(const FText& Reason);
 
 	/** Travels this machine's player to a host. */
 	void TravelToHost(const FString& Address);

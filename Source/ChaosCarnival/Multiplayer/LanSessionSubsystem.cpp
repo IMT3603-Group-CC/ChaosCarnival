@@ -2,6 +2,7 @@
 
 #include "Multiplayer/UI/LanMenuWidget.h"
 #include "Multiplayer/LobbyGameMode.h"
+#include "Multiplayer/OnlineSessionSubsystem.h"
 #include "Settings/ChaosCarnivalSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -266,7 +267,11 @@ void ULanSessionSubsystem::HandleCreateSessionComplete(FName SessionName, bool b
 	}
 
 	UE_LOG(LogLanSession, Log, TEXT("Hosting a LAN game as %s."), *PlayerName);
+	OpenLobbyAsHost();
+}
 
+void ULanSessionSubsystem::OpenLobbyAsHost()
+{
 	// "listen" makes this machine the server that the other players connect to.
 	UGameplayStatics::OpenLevelBySoftObjectPtr(
 		GetGameInstance(),
@@ -545,9 +550,22 @@ FText ULanSessionSubsystem::ConsumeLastError()
 }
 
 /**
- * Shows the LAN screen on top of whatever is on screen.
+ * Shows the multiplayer screen with LAN games.
  */
 void ULanSessionSubsystem::ShowLanMenu(APlayerController* PlayerController)
+{
+	if (UOnlineSessionSubsystem* Online = GetGameInstance()->GetSubsystem<UOnlineSessionSubsystem>())
+	{
+		Online->SetPrefersOnline(false);
+	}
+
+	ShowMultiplayerMenu(PlayerController);
+}
+
+/**
+ * Shows the multiplayer screen on top of whatever is on screen, as it was last used.
+ */
+void ULanSessionSubsystem::ShowMultiplayerMenu(APlayerController* PlayerController)
 {
 	if (!PlayerController)
 	{
@@ -572,6 +590,11 @@ void ULanSessionSubsystem::ShowLanMenu(APlayerController* PlayerController)
  */
 void ULanSessionSubsystem::CloseToNewPlayers()
 {
+	if (UOnlineSessionSubsystem* Online = GetGameInstance()->GetSubsystem<UOnlineSessionSubsystem>())
+	{
+		Online->CloseToNewPlayers();
+	}
+
 	const IOnlineSessionPtr Sessions = GetSessions();
 	FOnlineSessionSettings* Settings = Sessions ? Sessions->GetSessionSettings(NAME_GameSession) : nullptr;
 	if (!Settings)
@@ -587,6 +610,11 @@ void ULanSessionSubsystem::CloseToNewPlayers()
 
 void ULanSessionSubsystem::UpdateAdvertisedPlayerCount(int32 Players)
 {
+	if (UOnlineSessionSubsystem* Online = GetGameInstance()->GetSubsystem<UOnlineSessionSubsystem>())
+	{
+		Online->UpdateAdvertisedPlayerCount(Players);
+	}
+
 	const IOnlineSessionPtr Sessions = GetSessions();
 	FOnlineSessionSettings* Settings = Sessions ? Sessions->GetSessionSettings(NAME_GameSession) : nullptr;
 	if (!Settings)
@@ -606,12 +634,18 @@ IOnlineSessionPtr ULanSessionSubsystem::GetSessions() const
 }
 
 /**
- * Destroys the session this machine is in, if any, then runs Next.
+ * Destroys the session this machine is in, if any, and ends any online game it hosts, then runs Next.
  *
  * @param Next What to do once the old session is gone
  */
 void ULanSessionSubsystem::DestroySessionThen(TFunction<void()> Next)
 {
+	// An online game this machine hosts ends too: it is hosting, joining or leaving something else now.
+	if (UOnlineSessionSubsystem* Online = GetGameInstance()->GetSubsystem<UOnlineSessionSubsystem>())
+	{
+		Online->EndHosting();
+	}
+
 	const IOnlineSessionPtr Sessions = GetSessions();
 	if (!Sessions || !Sessions->GetNamedSession(NAME_GameSession))
 	{
@@ -715,7 +749,7 @@ void ULanSessionSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	{
 		if (WeakWorld.IsValid())
 		{
-			ShowLanMenu(WeakWorld->GetFirstPlayerController());
+			ShowMultiplayerMenu(WeakWorld->GetFirstPlayerController());
 		}
 	}));
 }

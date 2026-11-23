@@ -7,12 +7,18 @@
 #include "LanMenuWidget.generated.h"
 
 class UButton;
+class UCheckBox;
 class UEditableTextBox;
+class UOnlineSessionSubsystem;
 class UPanelWidget;
 class UTextBlock;
 
 /**
  * The LAN screen: type a name, host a game, or join one from the list of games found on the network or by address.
+ *
+ * In online mode, Host, Refresh and the list use the online server instead of the local network, for playing with
+ * friends in other homes (see UOnlineSessionSubsystem). The main menu's Online button opens the screen in online
+ * mode; an optional OnlineToggle tick box lets players switch here too. Join by address always connects directly.
  *
  * Opened from the main menu's Multiplayer button, and by itself when a player is sent back to the main menu
  * because something went wrong, to say what. Make a Widget Blueprint child (WBP_LanMenu) with widgets named as below.
@@ -60,6 +66,10 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> BackButton;
 
+	/** Optional: checked to host and find games on the online server instead of the local network. Without it, the mode comes from the main menu button. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UCheckBox> OnlineToggle;
+
 private:
 	UFUNCTION()
 	void HandleHostClicked();
@@ -77,7 +87,24 @@ private:
 	void HandleNameCommitted(const FText& Text, ETextCommit::Type CommitMethod);
 
 	UFUNCTION()
-	void HandleGamesFound(const TArray<FLanGameInfo>& Games);
+	void HandleOnlineToggled(bool bIsChecked);
+
+	/** Shows LAN games, unless the screen is showing online games. */
+	UFUNCTION()
+	void HandleLanGamesFound(const TArray<FLanGameInfo>& Games);
+
+	/** Shows online games, if the screen is showing online games. */
+	UFUNCTION()
+	void HandleOnlineGamesFound(const TArray<FLanGameInfo>& Games);
+
+	/** Fills the list with one row per game. */
+	void ShowGames(const TArray<FLanGameInfo>& Games);
+
+	/** Looks for games on the network or the online server, whichever the screen is showing. */
+	void FindGames();
+
+	/** True if the screen is showing online games. */
+	bool IsOnline() const;
 
 	UFUNCTION()
 	void HandleStatusChanged(const FText& Status);
@@ -93,4 +120,5 @@ private:
 	void SaveName();
 
 	ULanSessionSubsystem* GetLan() const;
+	UOnlineSessionSubsystem* GetOnline() const;
 };
