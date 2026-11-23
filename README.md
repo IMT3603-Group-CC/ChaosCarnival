@@ -92,6 +92,25 @@ microphone access for desktop apps to be on in Windows privacy settings.
 To give the Windows build an icon, set **Project Settings → Platforms → Windows
 → Game Icon** and commit the generated `Build/Windows/Application.ico`.
 
+## Online play
+
+LAN games work without setup. To play with friends in other homes, run the
+[ChaosCarnival-Server](https://github.com/IMT3603-Group-CC/ChaosCarnival-Server)
+with Docker, then set its address in **Project Settings → Game → Chaos
+Carnival → Multiplayer → Online Server Address** (`OnlineServerAddress` in
+`Config/DefaultGame.ini`). The server lists games and relays their traffic, so
+no player has to open ports. The hosting player's PC still runs the game.
+
+The main menu's **Multiplayer** button opens the multiplayer screen with LAN
+games (`ShowLanMenu`). An **Online** button calling the online subsystem's
+`ShowOnlineMenu` opens the same screen with Host, Refresh and the game list
+using the server. An optional CheckBox named `OnlineToggle` in `WBP_LanMenu`
+lets players switch on the screen itself. Join by address always connects
+directly. For testing, use the console commands
+`online.host`, `online.find` and `online.join <n>`, and start the game with
+`-OnlineServer=host[:port]` to use another server. Only builds with the same
+**Project Version** see each other's games.
+
 ## Chaos shop
 
 Landing on a brown shop tile (a `BP_Tile` with the `ShopTile` tag) opens the

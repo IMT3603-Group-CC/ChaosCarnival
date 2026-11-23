@@ -136,4 +136,16 @@ public:
 	/** @brief The lobby screen. */
 	UPROPERTY(Config, EditAnywhere, Category="Multiplayer")
 	TSoftClassPtr<ULobbyWidget> LobbyWidgetClass;
+
+	/**
+	 * @brief The online server's host name or IP address (the ChaosCarnival-Server, run with Docker), without http://.
+	 * Online games are hosted and listed there, and their traffic goes through its relay.
+	 * Override it for one run with -OnlineServer=host[:port].
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer|Online")
+	FString OnlineServerAddress;
+
+	/** @brief The TCP port of the online server's HTTP API. Its UDP ports are given out by the server itself. */
+	UPROPERTY(Config, EditAnywhere, Category="Multiplayer|Online", meta=(ClampMin="1", ClampMax="65535"))
+	int32 OnlineApiPort = 8080;
 };
