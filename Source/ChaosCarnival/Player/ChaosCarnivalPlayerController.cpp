@@ -312,6 +312,14 @@ void AChaosCarnivalPlayerController::ClientClearSlotChoices_Implementation()
 	ClearPendingSlotChoices();
 }
 
+void AChaosCarnivalPlayerController::ClientShowSabotageMessage_Implementation(APlayerState* By, APlayerState* To, const FText& Message)
+{
+	if (AChaosCarnivalHUD* CarnivalHud = GetHUD<AChaosCarnivalHUD>())
+	{
+		CarnivalHud->ShowSabotageMessage(By, To, Message);
+	}
+}
+
 void AChaosCarnivalPlayerController::ServerChooseSlotValue_Implementation(int32 ReelIndex, int32 RequestId)
 {
 	if (ATurnManager* Manager = FindTurnManager())

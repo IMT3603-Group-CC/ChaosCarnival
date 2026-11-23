@@ -27,6 +27,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "ShopTransactionComponent.h"
 
+#define LOCTEXT_NAMESPACE "TurnManager"
+
 /**
  * Sets up the turn manager and initializes the first turn.
  */
@@ -1408,19 +1410,26 @@ void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActo
  */
 void ATurnManager::ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinition& Utility)
 {
+	const FText User = GetPlayerLabel(UserIndex);
+	FText Message;
 	switch (Utility.Effect)
 	{
 	case EUtilityEffect::ExtraSteps:
 		TurnBonusSteps += Utility.Magnitude;
+		Message = FText::Format(LOCTEXT("UsedExtraSteps", "{0} used the {1}: +{2} steps this turn."),
+			User, Utility.Name, Utility.Magnitude);
 		break;
 	case EUtilityEffect::Shield:
 		Shields.FindOrAdd(UserIndex) += Utility.Magnitude;
+		Message = FText::Format(LOCTEXT("UsedShield", "{0} used the {1}: their next hit is blocked."), User, Utility.Name);
 		break;
 	case EUtilityEffect::Reroll:
 		TurnExtraSpins += Utility.Magnitude;
+		Message = FText::Format(LOCTEXT("UsedReroll", "{0} used the {1}: they can spin again this turn."), User, Utility.Name);
 		break;
 	}
 	UE_LOG(LogTemp, Warning, TEXT("Player %d used %s."), UserIndex + 1, *Utility.Name.ToString());
+	ReportSabotage(GetBoardPlayerState(UserIndex), nullptr, Message);
 }
 
 bool ATurnManager::BlockHitWithShield(int32 PlayerIndex)
@@ -1460,6 +1469,8 @@ void ATurnManager::PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Player %d left a %s on %s."), OwnerIndex + 1, *Trap.Name.ToString(), *Tile->GetName());
+	ReportSabotage(GetBoardPlayerState(OwnerIndex), nullptr,
+		FText::Format(LOCTEXT("TrapPlaced", "{0} left a {1} on their tile."), GetPlayerLabel(OwnerIndex), Trap.Name));
 }
 
 /**
@@ -1493,9 +1504,15 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 	UE_LOG(LogTemp, Warning, TEXT("Player %d set off player %d's %s on %s."),
 		PlayerIndex + 1, Placed.OwnerIndex + 1, *Placed.Trap->Name.ToString(), *Tile->GetName());
 
+	const FText VictimName = GetPlayerLabel(PlayerIndex);
+	const FText OwnerName = GetPlayerLabel(Placed.OwnerIndex);
+	const FText& TrapName = Placed.Trap->Name;
+
 	// A shield blocks the trap, which is still used up.
 	if (BlockHitWithShield(PlayerIndex))
 	{
+		ReportSabotage(TrapOwner, Victim, FText::Format(LOCTEXT("TrapBlocked", "{0}'s shield blocked {1}'s {2}."),
+			VictimName, OwnerName, TrapName));
 		return;
 	}
 
@@ -1509,6 +1526,10 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 			Hit.SourceType = EDamageSourceType::Trap;
 			Hit.DamageCauser = Placed.Marker;
 			Hit.InstigatorPlayer = TrapOwner;
+			// Reported before the damage: a knockout ends the turn and is announced after this.
+			const int32 Damage = FMath::Min(Placed.Trap->Magnitude, Health->GetHealth());
+			ReportSabotage(TrapOwner, Victim, FText::Format(LOCTEXT("TrapDamage", "{0} stepped on {1}'s {2}: -{3} health."),
+				VictimName, OwnerName, TrapName, Damage));
 			// A knockout is handled by HandlePlayerDied.
 			Health->ApplyDamage(Hit);
 		}
@@ -1523,11 +1544,19 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 		{
 			To->AddTickets(Stolen);
 		}
+		ReportSabotage(TrapOwner, Victim, FText::Format(
+			LOCTEXT("TrapSteal", "{0} stepped on {1}'s {2}: {1} took {3} {3}|plural(one=ticket,other=tickets)."),
+			VictimName, OwnerName, TrapName, Stolen));
 		break;
 	}
 
 	case ETrapEffect::SkipTurn:
 		AddSkippedTurns(PlayerIndex, Placed.Trap->Magnitude);
+		ReportSabotage(TrapOwner, Victim, Placed.Trap->Magnitude == 1
+			? FText::Format(LOCTEXT("TrapSkipOne", "{0} stepped on {1}'s {2} and skips their next turn."),
+				VictimName, OwnerName, TrapName)
+			: FText::Format(LOCTEXT("TrapSkipMany", "{0} stepped on {1}'s {2} and skips their next {3} turns."),
+				VictimName, OwnerName, TrapName, Placed.Trap->Magnitude));
 		break;
 	}
 }
@@ -1559,6 +1588,8 @@ bool ATurnManager::ConsumeSkippedTurn(int32 PlayerIndex)
 		SkippedTurns.Remove(PlayerIndex);
 	}
 	UE_LOG(LogTemp, Warning, TEXT("Player %d skips this turn."), PlayerIndex + 1);
+	ReportSabotage(nullptr, GetBoardPlayerState(PlayerIndex),
+		FText::Format(LOCTEXT("SkipsTurn", "{0} is stuck and skips this turn."), GetPlayerLabel(PlayerIndex)));
 	return true;
 }
 
@@ -1568,8 +1599,17 @@ bool ATurnManager::ConsumeSkippedTurn(int32 PlayerIndex)
 void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim)
 {
 	AChaosCarnivalPlayerState* User = GetBoardPlayerState(UserIndex);
-	if (!IsValid(Victim) || !IsValid(User) || BlockHitWithShield(Victim->BoardPlayerIndex))
+	if (!IsValid(Victim) || !IsValid(User))
 	{
+		return;
+	}
+
+	const FText UserName = GetPlayerLabel(UserIndex);
+	const FText VictimName = GetPlayerLabel(Victim->BoardPlayerIndex);
+	if (BlockHitWithShield(Victim->BoardPlayerIndex))
+	{
+		ReportSabotage(User, Victim, FText::Format(LOCTEXT("WeaponBlocked", "{0}'s shield blocked {1}'s {2}."),
+			VictimName, UserName, Weapon.Name));
 		return;
 	}
 
@@ -1582,6 +1622,10 @@ void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinitio
 			Hit.Amount = Weapon.Magnitude;
 			Hit.SourceType = EDamageSourceType::Weapon;
 			Hit.InstigatorPlayer = User;
+			// Reported before the damage: a knockout ends the turn and is announced after this.
+			const int32 Damage = FMath::Min(Weapon.Magnitude, Health->GetHealth());
+			ReportSabotage(User, Victim, FText::Format(LOCTEXT("WeaponDamage", "{0} hit {1} with the {2}: -{3} health."),
+				UserName, VictimName, Weapon.Name, Damage));
 			// A knockout is handled by HandlePlayerDied.
 			const int32 Dealt = Health->ApplyDamage(Hit);
 			UE_LOG(LogTemp, Warning, TEXT("Player %d took %d damage."), Victim->BoardPlayerIndex + 1, Dealt);
@@ -1600,12 +1644,22 @@ void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinitio
 		}
 		UE_LOG(LogTemp, Warning, TEXT("Player %d stole %d tickets from player %d."),
 			UserIndex + 1, Stolen, Victim->BoardPlayerIndex + 1);
+		ReportSabotage(User, Victim, FText::Format(
+			LOCTEXT("WeaponSteal", "{0} stole {2} {2}|plural(one=ticket,other=tickets) from {1} with the {3}."),
+			UserName, VictimName, Stolen, Weapon.Name));
 		break;
 	}
 
 	case EWeaponEffect::PushBack:
-		PushPlayerBack(Victim->BoardPlayerIndex, Weapon.Magnitude);
+	{
+		const int32 Moved = PushPlayerBack(Victim->BoardPlayerIndex, Weapon.Magnitude);
+		ReportSabotage(User, Victim, Moved > 0
+			? FText::Format(LOCTEXT("WeaponPush", "{0} pushed {1} back {2} {2}|plural(one=tile,other=tiles) with the {3}."),
+				UserName, VictimName, Moved, Weapon.Name)
+			: FText::Format(LOCTEXT("WeaponPushAtStart", "{0} hit {1} with the {2}, but they're already at the start."),
+				UserName, VictimName, Weapon.Name));
 		break;
+	}
 	}
 }
 
@@ -1613,13 +1667,13 @@ void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinitio
  * Moves a player Steps tiles back along the board, stopping at the start. Where paths merge, one of the
  * paths leading in is picked at random.
  */
-void ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
+int32 ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 {
 	AChaosCarnivalPlayerState* PS = GetBoardPlayerState(PlayerIndex);
 	AActor* const StartingTile = PS ? PS->CurrentTile.Get() : nullptr;
 	if (!IsValid(StartingTile))
 	{
-		return;
+		return 0;
 	}
 
 	// Tiles only link forward, so look for the tiles that lead to the current one.
@@ -1646,7 +1700,7 @@ void ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 
 	if (Tile == StartingTile)
 	{
-		return;
+		return 0;
 	}
 
 	PS->CurrentTile = Tile;
@@ -1675,6 +1729,37 @@ void ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Player %d was pushed back %d tiles to %s."), PlayerIndex + 1, Moved, *Tile->GetName());
+	return Moved;
+}
+
+/**
+ * Sends the message to every player's machine, where the HUD shows it, and fires OnSabotageReported.
+ * By and To let each machine colour the message: red if it hit the local player, green if they caused it.
+ */
+void ATurnManager::ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalPlayerState* To, const FText& Message)
+{
+	if (Message.IsEmpty())
+	{
+		return;
+	}
+
+	for (APlayerController* Player : RegisteredPlayers)
+	{
+		if (AChaosCarnivalPlayerController* CarnivalPlayer = Cast<AChaosCarnivalPlayerController>(Player))
+		{
+			CarnivalPlayer->ClientShowSabotageMessage(By, To, Message);
+		}
+	}
+	OnSabotageReported.Broadcast(By, To, Message);
+}
+
+FText ATurnManager::GetPlayerLabel(int32 PlayerIndex) const
+{
+	const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(PlayerIndex);
+	const FString Name = PS ? PS->GetPlayerName() : FString();
+	return Name.IsEmpty()
+		? FText::Format(LOCTEXT("PlayerNumber", "Player {0}"), PlayerIndex + 1)
+		: FText::FromString(Name);
 }
 
 bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
@@ -1863,3 +1948,5 @@ bool ATurnManager::ChooseBoardPath(APlayerController* RequestingPlayer, int32 Ch
 		FMath::Max(0.05f, TileStepInterval), false);
 	return true;
 }
+
+#undef LOCTEXT_NAMESPACE
