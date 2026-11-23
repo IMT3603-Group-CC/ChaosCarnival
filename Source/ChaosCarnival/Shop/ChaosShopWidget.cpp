@@ -6,6 +6,9 @@
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/SizeBox.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Components/UniformGridPanel.h"
@@ -29,10 +32,20 @@ void UChaosShopWidget::NativeOnInitialized()
 {
     Super::NativeOnInitialized();
     SetIsFocusable(true);
+    // A panel on the right; the rest of the screen shows the shop through the shop camera.
+    UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>();
+    WidgetTree->RootWidget = Root;
+    USizeBox* PanelBox = WidgetTree->ConstructWidget<USizeBox>();
+    PanelBox->SetWidthOverride(PanelWidth);
+    UOverlaySlot* PanelSlot = Root->AddChildToOverlay(PanelBox);
+    PanelSlot->SetHorizontalAlignment(HAlign_Right);
+    PanelSlot->SetVerticalAlignment(VAlign_Fill);
+    PanelSlot->SetPadding(FMargin(0, 24, 24, 24));
+    Panel = PanelBox;
     UBorder* Background = WidgetTree->ConstructWidget<UBorder>();
-    Background->SetBrushColor(FLinearColor(0.035f, 0.015f, 0.065f, 0.98f));
+    Background->SetBrushColor(FLinearColor(0.035f, 0.015f, 0.065f, 0.93f));
     Background->SetPadding(FMargin(32));
-    WidgetTree->RootWidget = Background;
+    PanelBox->SetContent(Background);
     UVerticalBox* Layout = WidgetTree->ConstructWidget<UVerticalBox>();
     Background->SetContent(Layout);
 
@@ -86,22 +99,78 @@ void UChaosShopWidget::NativeOnInitialized()
 
 void UChaosShopWidget::SetShop(UShopTransactionComponent* InShop)
 {
-    if (Shop) Shop->OnPurchaseResult.RemoveDynamic(this, &UChaosShopWidget::PurchaseResult);
+    Unbind();
     Shop = InShop;
-    if (Shop) Shop->OnPurchaseResult.AddDynamic(this, &UChaosShopWidget::PurchaseResult);
+    if (Shop)
+    {
+        Shop->OnPurchaseResult.AddDynamic(this, &UChaosShopWidget::PurchaseResult);
+        BoundTickets = Shop->GetTickets();
+        BoundInventory = Shop->GetInventory();
+    }
+    // Updates come from the components (on clients through replication), not every frame.
+    if (BoundTickets.IsValid()) BoundTickets->OnTicketsChanged.AddUniqueDynamic(this, &UChaosShopWidget::HandleTicketsChanged);
+    if (BoundInventory.IsValid()) BoundInventory->OnInventoryChanged.AddUniqueDynamic(this, &UChaosShopWidget::HandleInventoryChanged);
     for (UChaosShopBuyButton* Button : BuyButtons) Button->Configure(Shop, Button->Item);
+    Refresh();
 }
 
-void UChaosShopWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+void UChaosShopWidget::Refresh()
 {
-    Super::NativeTick(Geometry, DeltaTime);
-    const UTicketComponent* Tickets = Shop ? Shop->GetTickets() : nullptr;
-    const UInventoryComponent* Inventory = Shop ? Shop->GetInventory() : nullptr;
+    const UTicketComponent* Tickets = BoundTickets.Get();
+    const UInventoryComponent* Inventory = BoundInventory.Get();
     Balance->SetText(FText::Format(NSLOCTEXT("Shop", "Balance", "Your tickets: {0}"), FText::AsNumber(Tickets ? Tickets->GetTickets() : 0)));
     for (UChaosShopBuyButton* Button : BuyButtons)
     {
         Button->SetIsEnabled(Tickets && Inventory && Tickets->CanAfford(Button->Item->Price) && Inventory->CanAddItem(Button->Item, 1));
     }
+}
+
+void UChaosShopWidget::PlayIntro()
+{
+    IntroElapsed = 0.f;
+    bPlayingIntro = true;
+    Panel->SetRenderTranslation(FVector2D(PanelWidth + 48.f, 0));
+    Panel->SetRenderOpacity(0.f);
+}
+
+void UChaosShopWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+    Super::NativeTick(Geometry, DeltaTime);
+    if (!bPlayingIntro) return;
+    IntroElapsed += DeltaTime;
+    const float Alpha = FMath::Clamp(IntroElapsed / IntroSeconds, 0.f, 1.f);
+    const float Eased = FMath::InterpEaseOut(0.f, 1.f, Alpha, 3.f);
+    Panel->SetRenderTranslation(FVector2D((1.f - Eased) * (PanelWidth + 48.f), 0));
+    Panel->SetRenderOpacity(Eased);
+    bPlayingIntro = Alpha < 1.f;
+}
+
+bool UChaosShopWidget::CanBuy(const UItemDefinition* Item) const
+{
+    for (const UChaosShopBuyButton* Button : BuyButtons)
+    {
+        if (Button->Item == Item) return Button->GetIsEnabled();
+    }
+    return false;
+}
+
+void UChaosShopWidget::HandleTicketsChanged(int32 NewTickets, int32 Delta)
+{
+    Refresh();
+}
+
+void UChaosShopWidget::HandleInventoryChanged()
+{
+    Refresh();
+}
+
+void UChaosShopWidget::Unbind()
+{
+    if (Shop) Shop->OnPurchaseResult.RemoveDynamic(this, &UChaosShopWidget::PurchaseResult);
+    if (BoundTickets.IsValid()) BoundTickets->OnTicketsChanged.RemoveDynamic(this, &UChaosShopWidget::HandleTicketsChanged);
+    if (BoundInventory.IsValid()) BoundInventory->OnInventoryChanged.RemoveDynamic(this, &UChaosShopWidget::HandleInventoryChanged);
+    BoundTickets.Reset();
+    BoundInventory.Reset();
 }
 
 void UChaosShopWidget::PurchaseResult(bool bSuccess, const FText& Message)
@@ -112,7 +181,7 @@ void UChaosShopWidget::PurchaseResult(bool bSuccess, const FText& Message)
 
 void UChaosShopWidget::NativeDestruct()
 {
-    if (Shop) Shop->OnPurchaseResult.RemoveDynamic(this, &UChaosShopWidget::PurchaseResult);
+    Unbind();
     Super::NativeDestruct();
 }
 

@@ -2,12 +2,15 @@
 #include "Misc/AutomationTest.h"
 #include "Shop/ChaosShopCatalog.h"
 #include "Shop/ShopTile.h"
+#include "Shop/ChaosShopWidget.h"
 #include "ShopTransactionComponent.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Engine/World.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FChaosShopTest, "ChaosCarnival.Shop.CatalogAndTransactions",
@@ -46,6 +49,34 @@ bool FChaosShopTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Null rejected"), PC->Shop->TryPurchase(nullptr));
     TestFalse(TEXT("Noncatalog asset rejected"), PC->Shop->TryPurchase(NewObject<UItemDefinition>()));
     TestEqual(TEXT("Invalid items cost nothing"), Tickets->GetTickets(), After);
+
+    // The open shop updates itself when the tickets or inventory change, without ticking.
+    // A widget only builds itself for a local player, like in the game.
+    ULocalPlayer* LocalPlayer = NewObject<ULocalPlayer>(GEngine);
+    PC->Player = LocalPlayer;
+    LocalPlayer->PlayerController = PC;
+    World->AddController(PC);   // This test world never initializes its actors, so it doesn't know the controller yet.
+    UChaosShopWidget* Widget = CreateWidget<UChaosShopWidget>(PC, UChaosShopWidget::StaticClass());
+    if (TestNotNull(TEXT("Shop widget"), Widget) && TestNotNull(TEXT("Shop widget built its buttons"), Widget->GetRootWidget()))
+    {
+        Widget->SetShop(PC->Shop);
+        TestEqual(TEXT("A stack the player has room for can be bought"), Widget->CanBuy(Items[0]), Tickets->CanAfford(Items[0]->Price));
+        TestFalse(TEXT("A new item can't be bought with a full inventory"), Widget->CanBuy(Items[1]));
+        Tickets->SpendTickets(Tickets->GetTickets());
+        TestFalse(TEXT("Spending the tickets disables buying"), Widget->CanBuy(Items[0]));
+        Tickets->AddTickets(100);
+        TestTrue(TEXT("Getting tickets enables buying"), Widget->CanBuy(Items[0]));
+        PC->Inventory->RemoveItem(Items[0], PC->Inventory->GetItemCount(Items[0]));
+        TestTrue(TEXT("Freeing a slot enables new items"), Widget->CanBuy(Items[1]));
+        PC->Inventory->AddItem(Items[2]);
+        TestFalse(TEXT("Filling the slot disables new items"), Widget->CanBuy(Items[1]));
+        Widget->SetShop(nullptr);
+        Tickets->AddTickets(1);
+        TestFalse(TEXT("A closed shop stops listening"), Tickets->OnTicketsChanged.IsBound());
+        PC->Inventory->RemoveItem(Items[2]);
+    }
+    PC->Player = nullptr;
+    LocalPlayer->PlayerController = nullptr;
     AShopTile* Tile = World->SpawnActor<AShopTile>();
     TestEqual(TEXT("Shop tile has eight rows"), Tile->AvailableItems.Num(), 8);
     TestFalse(TEXT("Unknown legacy name rejected"), Tile->PurchaseItem(PC, TEXT("Fake"), 1));

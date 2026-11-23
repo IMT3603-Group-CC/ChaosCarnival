@@ -3,6 +3,12 @@
 #include "Items/ItemDefinition.h"
 #include "Shop/ChaosShopCatalog.h"
 #include "Shop/ChaosShopWidget.h"
+#include "Shop/ShopCamera.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "TimerManager.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Player/ChaosCarnivalPlayerController.h"
@@ -72,16 +78,34 @@ void UShopTransactionComponent::ClientPurchaseResult_Implementation(bool bSucces
     OnPurchaseResult.Broadcast(bSuccess, Message);
 }
 
-void UShopTransactionComponent::OpenShop()
+void UShopTransactionComponent::OpenShop(const AActor* ShopTile)
 {
     APlayerController* PC = Cast<APlayerController>(GetOwner());
     if (!PC || !PC->IsLocalController()) return;
-    if (ShopWidget && ShopWidget->IsInViewport()) return;
+    if (ShopWidget) return;
     ShopWidget = CreateWidget<UChaosShopWidget>(PC, UChaosShopWidget::StaticClass());
     if (!ShopWidget) return;
     ShopWidget->SetShop(this);
-    ShopWidget->AddToViewport(50);
     bPreviousMouseCursor = PC->bShowMouseCursor;
+
+    // The menu slides in when the camera has (nearly) reached the shop, so the flight can be seen.
+    if (StartShopCamera(*PC, ShopTile) && GetWorld())
+    {
+        GetWorld()->GetTimerManager().SetTimer(ShowWidgetTimer, this, &UShopTransactionComponent::ShowShopWidget,
+            CameraBlendTime * 0.8f, false);
+    }
+    else
+    {
+        ShowShopWidget();
+    }
+}
+
+void UShopTransactionComponent::ShowShopWidget()
+{
+    APlayerController* PC = Cast<APlayerController>(GetOwner());
+    if (!PC || !ShopWidget || ShopWidget->IsInViewport()) return;
+    ShopWidget->AddToViewport(50);
+    ShopWidget->PlayIntro();
     if (AChaosCarnivalPlayerController* ChaosPC = Cast<AChaosCarnivalPlayerController>(PC))
     {
         ChaosPC->AddUIInputRequest(this);
@@ -93,21 +117,126 @@ void UShopTransactionComponent::OpenShop()
     PC->SetInputMode(InputMode);
 }
 
-void UShopTransactionComponent::ClientOpenShop_Implementation()
+void UShopTransactionComponent::ClientOpenShop_Implementation(const AActor* ShopTile)
 {
-    OpenShop();
+    OpenShop(ShopTile);
+}
+
+bool UShopTransactionComponent::StartShopCamera(APlayerController& PC, const AActor* ShopTile)
+{
+    UWorld* World = GetWorld();
+    if (!World || CameraBlendTime <= 0.f) return false;
+
+    if (!ShopTile)
+    {
+        const AChaosCarnivalPlayerState* PS = PC.GetPlayerState<AChaosCarnivalPlayerState>();
+        ShopTile = PS ? PS->CurrentTile.Get() : nullptr;
+    }
+    APawn* Pawn = PC.GetPawn();
+    if (!ShopTile && !Pawn) return false;
+    const FVector ShopLocation = ShopTile ? ShopTile->GetActorLocation() : Pawn->GetActorLocation();
+
+    if (AShopCamera* Old = ShopCamera.Get())
+    {
+        Old->Destroy();
+    }
+    else
+    {
+        // Reopened while still flying back from the last shop: go back to the pawn afterwards, not that camera.
+        AActor* Current = PC.GetViewTarget();
+        ViewBeforeShop = Cast<AShopCamera>(Current) ? Pawn : Current;
+    }
+    FreezeViewArm(ViewBeforeShop.Get());
+
+    FActorSpawnParameters Spawn;
+    Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    Spawn.ObjectFlags |= RF_Transient;
+    AShopCamera* Camera = World->SpawnActor<AShopCamera>(AShopCamera::StaticClass(), FTransform::Identity, Spawn);
+    if (!Camera) return false;
+
+    AActor* Stall = AShopCamera::FindNearestStall(World, ShopLocation, StallSearchRadius, StallClass.LoadSynchronous());
+    const FVector ViewFrom = PC.PlayerCameraManager ? PC.PlayerCameraManager->GetCameraLocation() : ShopLocation;
+    Camera->Frame(ShopTile, Stall, ViewFrom, {Pawn});
+    ShopCamera = Camera;
+    PC.SetViewTargetWithBlend(Camera, CameraBlendTime, VTBlend_EaseInOut, 2.f);
+    return true;
+}
+
+void UShopTransactionComponent::StopShopCamera()
+{
+    AShopCamera* Camera = ShopCamera.Get();
+    if (!Camera) return;
+    ShopCamera.Reset();
+
+    APlayerController* PC = Cast<APlayerController>(GetOwner());
+    AActor* BackTo = ViewBeforeShop.Get();
+    ViewBeforeShop.Reset();
+    if (!BackTo && PC) BackTo = PC->GetPawn();
+    // Also when closed during the flight in, while the view is still on its way to the shop camera.
+    if (PC && BackTo)
+    {
+        PC->SetViewTargetWithBlend(BackTo, CameraReturnTime, VTBlend_EaseInOut, 2.f);
+    }
+    // Kept until the view has left it, so the flight back starts from the shop.
+    Camera->SetLifeSpan(CameraReturnTime + 0.2f);
+
+    // The view arrives where it left; after that the camera arm may glide after the pawn again.
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().SetTimer(UnfreezeArmTimer, this, &UShopTransactionComponent::UnfreezeViewArm,
+            FMath::Max(CameraReturnTime, 0.01f), false);
+    }
+    else
+    {
+        UnfreezeViewArm();
+    }
+}
+
+void UShopTransactionComponent::FreezeViewArm(AActor* View)
+{
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(UnfreezeArmTimer);
+    }
+    // Still frozen from a shop closed a moment ago: keep that spot.
+    if (FrozenArm.IsValid()) return;
+
+    USpringArmComponent* Arm = View ? View->FindComponentByClass<USpringArmComponent>() : nullptr;
+    if (Arm && Arm->IsComponentTickEnabled())
+    {
+        Arm->SetComponentTickEnabled(false);
+        FrozenArm = Arm;
+    }
+}
+
+void UShopTransactionComponent::UnfreezeViewArm()
+{
+    if (USpringArmComponent* Arm = FrozenArm.Get())
+    {
+        Arm->SetComponentTickEnabled(true);
+    }
+    FrozenArm.Reset();
+}
+
+void UShopTransactionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    UnfreezeViewArm();
+    Super::EndPlay(EndPlayReason);
 }
 
 bool UShopTransactionComponent::IsShopOpen() const
 {
-    return ShopWidget && ShopWidget->IsInViewport();
+    // Also while the camera is still flying to the shop, so Esc (the pause key) can cancel it.
+    return ShopWidget != nullptr;
 }
 
 void UShopTransactionComponent::CloseShop()
 {
+    if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(ShowWidgetTimer);
     if (!ShopWidget) return;
     ShopWidget->RemoveFromParent();
     ShopWidget = nullptr;
+    StopShopCamera();
     if (AChaosCarnivalPlayerController* ChaosPC = Cast<AChaosCarnivalPlayerController>(GetOwner()))
     {
         // Back to whatever the open HUD panels need, e.g. the cursor for the End turn button.

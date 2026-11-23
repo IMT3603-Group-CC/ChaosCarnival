@@ -112,7 +112,7 @@ void ATurnManager::OnMovementFinished()
 		UShopTransactionComponent* Shop = IsValid(PC) ? PC->FindComponentByClass<UShopTransactionComponent>() : nullptr;
 		if (Shop)
 		{
-			Shop->ClientOpenShop();
+			Shop->ClientOpenShop(LandingTile);
 
 			UE_LOG(
 				LogTemp,
