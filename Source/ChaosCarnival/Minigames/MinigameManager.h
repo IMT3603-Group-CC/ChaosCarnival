@@ -167,11 +167,21 @@ public:
 	 */
 	void SetPlayerReady(AChaosCarnivalPlayerState* Player);
 
+	/**
+	 * Server only: a player left the game (called from the GameMode's Logout, while their PlayerState is still valid).
+	 * Stops the ready-up and the minigame from waiting for them, and removes their parked board pawn,
+	 * so it doesn't come back onto the board when the others return.
+	 *
+	 * @param Player The player who is leaving
+	 */
+	void HandlePlayerLeft(AChaosCarnivalPlayerState* Player);
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
 	friend class FMinigamePickListTest;
 	friend class FMinigameCurtainTest;
+	friend class FPlayerLeaveTest;
 
 	/** The minigames to pick from. Each level needs one minigame actor (a subclass of MinigameBase). */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
@@ -229,6 +239,9 @@ private:
 
 	/** Closes the ready-up screen and starts the minigame. */
 	void FinishReadyUp();
+
+	/** Starts the minigame if the ready-up is still open and every player still in it is ready. */
+	void FinishReadyUpIfEveryoneReady();
 
 	/** Finds the minigame in the loaded level and starts it behind the curtain. */
 	void StartLoadedMinigame();

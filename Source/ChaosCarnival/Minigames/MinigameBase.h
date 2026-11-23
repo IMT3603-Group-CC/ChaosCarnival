@@ -66,6 +66,15 @@ public:
 	void MarkPlayerFinished(AChaosCarnivalPlayerState* Player);
 
 	/**
+	 * Takes a player who left the game out of the minigame: they get no result, and nobody waits for them.
+	 * The minigame finishes if every player still in it is done, or nobody is left.
+	 *
+	 * @param Player The player who left
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Minigame")
+	void RemovePlayer(AChaosCarnivalPlayerState* Player);
+
+	/**
 	 * True if the player has been marked as done.
 	 *
 	 * @param Player Player to check
