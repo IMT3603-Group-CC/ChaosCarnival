@@ -6,6 +6,7 @@
 #include "ChaosCarnivalHUD.generated.h"
 
 class UCarnivalHudWidget;
+class USabotageFeedWidget;
 
 /**
  * @brief Creates the UMG HUD widget (player cards) and the interactive HUD panels for the local player.
@@ -32,6 +33,13 @@ public:
 	 * @brief C++ version of FindPanelByClass, e.g. GetPanel<UInventoryPanelWidget>().
 	 * @return The panel of class T, or null if none was created.
 	 */
+	/**
+	 * @brief Shows what an item did on the sabotage feed, coloured for this player: red if it hit them, green if they caused it.
+	 * @param By The player who caused it, or null.
+	 * @param To The player it happened to, or null.
+	 */
+	void ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message);
+
 	template <typename T>
 	T* GetPanel() const
 	{
@@ -52,6 +60,13 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCarnivalHudWidget> HudWidget;
+
+	/** @brief Lists what items did to whom, at the top of the screen. Built in code, so it needs no Widget Blueprint. */
+	UPROPERTY(Transient)
+	TObjectPtr<USabotageFeedWidget> SabotageFeed;
+
+	/** @brief Z-order of the sabotage feed: above the panels, below the shop (50) so it doesn't cover it. */
+	static constexpr int32 SabotageFeedZOrder = 20;
 
 	/** @brief The panels created from the project settings, in settings order. */
 	UPROPERTY(Transient)

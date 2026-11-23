@@ -101,6 +101,15 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGameOver);
 
 /**
+ * Fired on the server when an item hits, helps or traps a player. Every player is also sent the message to show.
+ *
+ * @param By The player who caused it, or null (e.g. a turn skipped because of glue)
+ * @param To The player it happened to, or null (e.g. a trap left on a tile)
+ * @param Message What happened, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -2 health"
+ */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FSabotageReported, AChaosCarnivalPlayerState*, AChaosCarnivalPlayerState*, const FText&);
+
+/**
  * Delegate fired when a player is eliminated and removed from the turn order.
  *
  * @param PlayerIndex The index of the eliminated player
@@ -226,6 +235,9 @@ public:
 	/** Fired when a player is eliminated. Bind to this for spectator setup and HUD updates. */
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
 	FPlayerEliminated OnPlayerEliminated;
+
+	/** Fired when an item hits, helps or traps a player (server only). */
+	FSabotageReported OnSabotageReported;
 
 	/**
 	 * True if PlayerIndex is the player whose turn it is.
@@ -356,8 +368,8 @@ private:
 	/** Hits Victim with Weapon: damage, tickets stolen for the user, or pushed back along the board. */
 	void ApplyWeaponEffect(int32 UserIndex, const class UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim);
 
-	/** Moves a player Steps tiles back along the board, stopping at the start tile. */
-	void PushPlayerBack(int32 PlayerIndex, int32 Steps);
+	/** Moves a player Steps tiles back along the board, stopping at the start tile. Returns how many tiles they moved. */
+	int32 PushPlayerBack(int32 PlayerIndex, int32 Steps);
 
 	/** Leaves Trap on Tile until a rival lands there, showing its TrapActor if it has one. */
 	void PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor* Tile);
@@ -376,6 +388,12 @@ private:
 
 	/** Uses one of this turn's extra spins: drops the offered values and spins the reels again. */
 	bool SpinSlotAgain();
+
+	/** Tells every player what an item did, so they see who caused it and who it hit. Fires OnSabotageReported. */
+	void ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalPlayerState* To, const FText& Message);
+
+	/** The name shown for a player in sabotage messages: their player name, or "Player N" if they have none. */
+	FText GetPlayerLabel(int32 PlayerIndex) const;
 	void EndTurn();
 	void EndRound();
 	void StartNextRound();

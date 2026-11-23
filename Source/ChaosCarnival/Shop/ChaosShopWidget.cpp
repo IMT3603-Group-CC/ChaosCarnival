@@ -1,5 +1,6 @@
 #include "Shop/ChaosShopWidget.h"
 #include "Shop/ChaosShopCatalog.h"
+#include "UI/ItemIcon.h"
 #include "ShopTransactionComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
@@ -78,12 +79,12 @@ void UChaosShopWidget::NativeOnInitialized()
         Label->SetText(FText::Format(NSLOCTEXT("Shop", "Card", "{0}   |   {1} tickets\n{2}\n{3}\nBUY"),
             Item->Name, FText::AsNumber(Item->Price), UEnum::GetDisplayValueAsText(Item->Type), Item->Description));
         Label->SetAutoWrapText(true);
-        Label->SetMinDesiredWidth(280);
+        Label->SetMinDesiredWidth(240);
         FSlateFontInfo Font = Label->GetFont();
         Font.Size = 18;
         Label->SetFont(Font);
         Label->SetMargin(FMargin(16));
-        Button->SetContent(Label);
+        Button->SetContent(ItemIconUI::WithIcon(*WidgetTree, Item, Label, 88));
         Grid->AddChildToUniformGrid(Button, Index / 2, Index % 2);
         BuyButtons.Add(Button);
     }

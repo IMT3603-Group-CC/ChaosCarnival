@@ -1,7 +1,9 @@
 #include "ChaosCarnivalHUD.h"
 #include "CarnivalHudWidget.h"
+#include "UI/SabotageFeed/SabotageFeedWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 
 /**
  * @brief Loads the HUD widget class and adds the widget to the screen, then adds the HUD panels.
@@ -32,6 +34,26 @@ void AChaosCarnivalHUD::BeginPlay()
 	}
 
 	CreatePanels(PC);
+
+	SabotageFeed = CreateWidget<USabotageFeedWidget>(PC, USabotageFeedWidget::StaticClass());
+	if (SabotageFeed)
+	{
+		SabotageFeed->AddToViewport(SabotageFeedZOrder);
+	}
+}
+
+void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message)
+{
+	if (!SabotageFeed)
+	{
+		return;
+	}
+
+	const APlayerState* Local = GetOwningPlayerController() ? GetOwningPlayerController()->PlayerState.Get() : nullptr;
+	const ESabotageMessageTone Tone = Local && To == Local ? ESabotageMessageTone::HitYou
+		: Local && By == Local ? ESabotageMessageTone::ByYou
+		: ESabotageMessageTone::Others;
+	SabotageFeed->AddMessage(Message, Tone);
 }
 
 void AChaosCarnivalHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -44,6 +66,12 @@ void AChaosCarnivalHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 	}
 	Panels.Reset();
+
+	if (SabotageFeed)
+	{
+		SabotageFeed->RemoveFromParent();
+		SabotageFeed = nullptr;
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
