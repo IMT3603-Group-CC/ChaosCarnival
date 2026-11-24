@@ -26,6 +26,7 @@ ACrackableSafe::ACrackableSafe()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Bevel(TEXT("/Game/Minigames/SafeCracking/Art/SM_SafeBevel.SM_SafeBevel"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Game/Minigames/SafeCracking/Art/M_SafePaint.M_SafePaint"));
 	Paint = Material.Object;
+	/** Builds a collision-free mesh part in its parent's space and optionally registers it for station paint. */
 	auto Part = [&](const TCHAR* Name, USceneComponent* Parent, FVector Position, FVector Size, bool Round, bool Color, FRotator Rotation = FRotator::ZeroRotator)
 	{
 		auto* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(Name);
