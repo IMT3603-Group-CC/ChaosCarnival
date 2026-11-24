@@ -1,6 +1,7 @@
 #include "ChaosCarnivalPlayerController.h"
 #include "TurnSystem/TurnManager.h"
 #include "Minigames/MinigameManager.h"
+#include "Minigames/SafeCracking/SafeCrackingPawn.h"
 #include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UI/ChaosCarnivalHUD.h"
@@ -443,6 +444,7 @@ void AChaosCarnivalPlayerController::RefreshUIInputMode()
 
 void AChaosCarnivalPlayerController::TogglePauseMenu()
 {
+	if (const auto* SafePawn = Cast<ASafeCrackingPawn>(GetPawn()); SafePawn && SafePawn->BlocksPause()) return;
 	if (!IsLocalController())
 	{
 		return;
