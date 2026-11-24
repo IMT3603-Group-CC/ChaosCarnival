@@ -257,6 +257,22 @@ public:
 	UFUNCTION(BlueprintPure, Category="Map View")
 	bool IsShowingMap() const { return bShowingMap; }
 
+	/**
+	 * @brief The fewest tiles this player must move to land on a shop tile, down any path at a fork.
+	 * The tile they stand on does not count, so on a shop it gives the distance to the next one.
+	 * Works on any machine. Cached until the player's tile changes, so it is cheap to bind in a widget.
+	 * @return The number of tiles, or INDEX_NONE if the player's tile is unknown or no shop lies ahead.
+	 */
+	UFUNCTION(BlueprintPure, Category="Map View")
+	int32 GetTilesToNextShop() const;
+
+	/**
+	 * @brief GetTilesToNextShop as text for the HUD: "Next shop: 3 tiles", or "No shop ahead".
+	 * @return Empty if the player's tile is not known yet.
+	 */
+	UFUNCTION(BlueprintPure, Category="Map View")
+	FText GetTilesToNextShopText() const;
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -283,7 +299,10 @@ private:
 	/** @brief Forgets the pending slot values, removes the warning message and fires OnSlotChoicesCleared if any were pending. */
 	void ClearPendingSlotChoices();
 
-	/** @brief Server: the match's TurnManager, or null if the level has none. */
+	/**
+	 * @brief The match's TurnManager, or null if the level has none. It is placed in the level, so clients find it too,
+	 * but only the server's runs the turns.
+	 */
 	ATurnManager* FindTurnManager() const;
 
 	/** @brief Server: this player's board index from their PlayerState, or INDEX_NONE. Never taken from the client. */
@@ -317,6 +336,12 @@ private:
 
 	/** @brief What the player looked through before the map, e.g. their pawn or the slot machine camera. */
 	TWeakObjectPtr<AActor> ViewTargetBeforeMap;
+
+	/** @brief The tile CachedTilesToNextShop was worked out from. GetTilesToNextShop works it out again when the player's tile changes. */
+	mutable TWeakObjectPtr<AActor> TilesToNextShopFrom;
+
+	/** @brief GetTilesToNextShop's result for TilesToNextShopFrom. */
+	mutable int32 CachedTilesToNextShop = INDEX_NONE;
 
 	/** @brief The game state listened to while the map is shown, to close it when the phase moves on. */
 	TWeakObjectPtr<AChaosCarnivalGameState> MapViewGameState;

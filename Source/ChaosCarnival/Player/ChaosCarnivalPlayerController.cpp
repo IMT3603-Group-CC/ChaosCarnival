@@ -21,6 +21,8 @@
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemUseComponent.h"
 
+#define LOCTEXT_NAMESPACE "ChaosCarnivalPlayerController"
+
 AChaosCarnivalPlayerController::AChaosCarnivalPlayerController()
 {
 	Shop = CreateDefaultSubobject<UShopTransactionComponent>(TEXT("ChaosShop"));
@@ -573,6 +575,46 @@ void AChaosCarnivalPlayerController::HandleTurnStateChangedForMap(ETurnPhase Pha
 	}
 }
 
+int32 AChaosCarnivalPlayerController::GetTilesToNextShop() const
+{
+	const AChaosCarnivalPlayerState* ChaosPlayerState = GetPlayerState<AChaosCarnivalPlayerState>();
+	AActor* Tile = ChaosPlayerState ? ChaosPlayerState->CurrentTile.Get() : nullptr;
+	if (!IsValid(Tile))
+	{
+		return INDEX_NONE;
+	}
+
+	if (TilesToNextShopFrom.Get() == Tile)
+	{
+		return CachedTilesToNextShop;
+	}
+
+	// Not cached without a manager: on a client the level may still be loading it.
+	const ATurnManager* TurnManager = FindTurnManager();
+	if (!TurnManager)
+	{
+		return INDEX_NONE;
+	}
+
+	CachedTilesToNextShop = FBoardTileLinks::GetStepsToNextTileWithTag(Tile, TurnManager->GetShopTileTag());
+	TilesToNextShopFrom = Tile;
+	return CachedTilesToNextShop;
+}
+
+FText AChaosCarnivalPlayerController::GetTilesToNextShopText() const
+{
+	const AChaosCarnivalPlayerState* ChaosPlayerState = GetPlayerState<AChaosCarnivalPlayerState>();
+	if (!ChaosPlayerState || !IsValid(ChaosPlayerState->CurrentTile.Get()))
+	{
+		return FText::GetEmpty();
+	}
+
+	const int32 Tiles = GetTilesToNextShop();
+	if (Tiles == INDEX_NONE)
+	{
+		return LOCTEXT("NoShopAhead", "No shop ahead");
+	}
+	return FText::Format(LOCTEXT("TilesToNextShop", "Next shop: {0} {0}|plural(one=tile,other=tiles)"), Tiles);
 void AChaosCarnivalPlayerController::SetMapLightsOn(bool bOn)
 {
 	TArray<AActor*> MapLights;
@@ -640,3 +682,5 @@ void AChaosCarnivalPlayerController::ApplyUIInputMode(bool bUIInput)
 
 	bUIInputModeActive = bUIInput;
 }
+
+#undef LOCTEXT_NAMESPACE

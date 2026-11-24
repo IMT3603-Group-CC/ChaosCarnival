@@ -145,4 +145,36 @@ TArray<AActor*> FBoardTileLinks::GetNextTiles(AActor* Tile)
 	return Choices;
 }
 
+int32 FBoardTileLinks::GetStepsToNextTileWithTag(AActor* From, FName Tag)
+{
+	if (!IsValid(From) || Tag.IsNone())
+	{
+		return INDEX_NONE;
+	}
+
+	// Breadth first, one ring of tiles per step. From is not marked as visited, so a loop back to it is found.
+	TSet<AActor*> Visited;
+	TArray<AActor*> Ring = GetNextTiles(From);
+	for (int32 Steps = 1; !Ring.IsEmpty(); ++Steps)
+	{
+		TArray<AActor*> NextRing;
+		for (AActor* Tile : Ring)
+		{
+			bool bAlreadyVisited = false;
+			Visited.Add(Tile, &bAlreadyVisited);
+			if (bAlreadyVisited)
+			{
+				continue;
+			}
+			if (Tile->ActorHasTag(Tag))
+			{
+				return Steps;
+			}
+			NextRing.Append(GetNextTiles(Tile));
+		}
+		Ring = MoveTemp(NextRing);
+	}
+	return INDEX_NONE;
+}
+
 #undef LOCTEXT_NAMESPACE

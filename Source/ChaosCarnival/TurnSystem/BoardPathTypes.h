@@ -109,4 +109,15 @@ struct CHAOSCARNIVAL_API FBoardTileLinks
 	 * Empty if Tile is null or is the end of a path.
 	 */
 	static TArray<AActor*> GetNextTiles(AActor* Tile);
+
+	/**
+	 * @brief The fewest steps from a tile to a tile with an actor tag, walking forward along the links.
+	 * At a fork it takes the nearest such tile down any path. From itself does not count, so standing on
+	 * a shop gives the distance to the next one; on a board that loops back to From, From counts when reached again.
+	 * @param From The tile to start from, e.g. the player's current tile.
+	 * @param Tag The actor tag to look for, e.g. ATurnManager::GetShopTileTag().
+	 * @return The number of steps (1 is the next tile), or INDEX_NONE if From is null, Tag is None
+	 * or no tile ahead has the tag.
+	 */
+	static int32 GetStepsToNextTileWithTag(AActor* From, FName Tag);
 };

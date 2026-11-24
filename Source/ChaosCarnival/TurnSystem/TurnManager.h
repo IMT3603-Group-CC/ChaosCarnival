@@ -335,6 +335,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	bool HasSlotMachine() const;
 
+	/** The actor tag that marks shop tiles. The manager is placed in the level, so clients can read it too. */
+	UFUNCTION(BlueprintPure, Category = "Turn")
+	FName GetShopTileTag() const { return ShopTileTag; }
+
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Board")
 	TObjectPtr<AActor> StartTile = nullptr;
