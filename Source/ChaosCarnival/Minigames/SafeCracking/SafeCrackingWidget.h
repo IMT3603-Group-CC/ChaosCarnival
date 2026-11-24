@@ -53,18 +53,16 @@ private:
 	/** Displays the local deadline and freezes the clock at the recorded finish time. */
 	void UpdateClock(const ASafeRaceManager& Race, const FSafeStanding* Local);
 	/** Displays the predicted reading, proximity cue and required turn for the current lock. */
-	void UpdateDialDisplay(const ASafeCrackingPawn& Pawn, const FSafeStanding* Local);
+	void UpdateStage(const FSafeStanding* Local);
 	/** Selects the phase prompt, transient lock feedback and final result. */
 	void UpdatePrompt(const ASafeRaceManager& Race, const ASafeCrackingPawn& Pawn, const FSafeStanding* Local);
 	/** Updates the ranking explanation and moves leaderboard rows toward their ranked positions. */
 	void UpdateStandings(const ASafeRaceManager& Race, int32 LocalSlot, float Delta);
 	UPROPERTY() TObjectPtr<UTextBlock> Timer;
 	UPROPERTY() TObjectPtr<UTextBlock> Stage;
-	UPROPERTY() TObjectPtr<UTextBlock> Number;
 	UPROPERTY() TObjectPtr<UTextBlock> Prompt;
 	UPROPERTY() TObjectPtr<UTextBlock> Result;
 	UPROPERTY() TObjectPtr<UTextBlock> LeaderboardNote;
-	UPROPERTY() TObjectPtr<UCombinationDial> Dial;
 	UPROPERTY() TArray<TObjectPtr<USafeLeaderboardEntry>> Rows;
 	UPROPERTY() TObjectPtr<UCanvasPanel> Canvas;
 };

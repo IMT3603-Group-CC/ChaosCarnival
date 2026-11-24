@@ -128,13 +128,6 @@ void USafeCrackingWidget::NativeOnInitialized()
 		auto* Row = CreateWidget<USafeLeaderboardEntry>(GetOwningPlayer(),USafeLeaderboardEntry::StaticClass());
 		SafeUI::Place(Canvas,Row,{1135.f,255.f+I*130},{410,116}); Rows.Add(Row);
 	}
-	// The centered instrument remains legible against any station color.
-	auto* DialPlate = WidgetTree->ConstructWidget<UBorder>();
-	DialPlate->SetBrush(FSlateRoundedBoxBrush(FLinearColor(.018f,.036f,.043f,.94f),190.f));
-	SafeUI::Place(Canvas,DialPlate,{55,275},{380,380});
-	Dial = CreateWidget<UCombinationDial>(GetOwningPlayer(),UCombinationDial::StaticClass());
-	SafeUI::Place(Canvas,Dial,{55,275},{380,380});
-	Number = SafeUI::Text(WidgetTree,Canvas,TEXT("00"),66,{189,407},{160,90});
 	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT(""),18,{66,216},{365,40});
 	Prompt = SafeUI::Text(WidgetTree,Canvas,TEXT("Waiting for four players"),21,{120,708},{990,50});
 	Result = SafeUI::Text(WidgetTree,Canvas,TEXT(""),30,{440,146},{660,70},SafeUI::Gold); Result->SetAutoWrapText(true);
@@ -149,7 +142,7 @@ void USafeCrackingWidget::NativeTick(const FGeometry& Geometry, float Delta)
 	if (!Race || !Timer) return;
 	const FSafeStanding* Local = Race->Standings.IsValidIndex(Pawn->Slot)? &Race->Standings[Pawn->Slot] : nullptr;
 	UpdateClock(*Race, Local);
-	UpdateDialDisplay(*Pawn, Local);
+	UpdateStage(Local);
 	UpdatePrompt(*Race, *Pawn, Local);
 	UpdateStandings(*Race, Pawn->Slot, Delta);
 }
@@ -163,10 +156,8 @@ void USafeCrackingWidget::UpdateClock(const ASafeRaceManager& Race, const FSafeS
 	Timer->SetColorAndOpacity(Left<=10?FLinearColor(1,.24f,.15f):SafeUI::Cream);
 }
 
-void USafeCrackingWidget::UpdateDialDisplay(const ASafeCrackingPawn& Pawn, const FSafeStanding* Local)
+void USafeCrackingWidget::UpdateStage(const FSafeStanding* Local)
 {
-	Number->SetText(FText::FromString(FString::Printf(TEXT("%02d"),FMath::RoundToInt(Pawn.VisualDial)%100)));
-	Dial->Number = Pawn.VisualDial; Dial->Proximity = Pawn.Proximity;
 	const int32 Completed = Local?Local->Stage:0;
 	Stage->SetText(FText::FromString(FString::Printf(TEXT("LOCK %d / 3     %s"),FMath::Min(Completed+1,3),SafeRules::Direction(FMath::Min(Completed, 2)) < 0 ?TEXT("TURN LEFT"):TEXT("TURN RIGHT"))));
 }
@@ -179,7 +170,7 @@ void USafeCrackingWidget::UpdatePrompt(const ASafeRaceManager& Race, const ASafe
 	case ESafeRacePhase::WaitingForPlayers: Message=TEXT("Waiting for four players"); break;
 	case ESafeRacePhase::Countdown: Message=FString::Printf(TEXT("%d"),FMath::Max(1,FMath::CeilToInt(Race.StartTime-Race.Now()))); break;
 	case ESafeRacePhase::Active:
-		Message=Local && Local->Status==ESafeStatus::Failed?TEXT("TIME UP. Watch the remaining players."):TEXT("Press ENTER on the loudest click or thickest pointer.");
+		Message=Local && Local->Status==ESafeStatus::Failed?TEXT("TIME UP. Watch the remaining players."):TEXT("Press ENTER on the loudest click.");
 		if (Race.Now()-Race.StartTime<.8f) Message=TEXT("GO!");
 		if (Pawn.FeedbackUntil>GetWorld()->GetTimeSeconds()) Message=Pawn.Feedback;
 		break;
