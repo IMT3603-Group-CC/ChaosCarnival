@@ -220,7 +220,7 @@ protected:
 
 	/**
 	 * What each placement gets: the first entry is for 1st place, the second for 2nd, and so on. Placements past the end get nothing.
-	 * By default 1st to 4th place get 10, 5, 3 and 1 Tickets, and 1st place also gets a Joker Card.
+	 * By default 1st to 4th place get 10, 7, 4 and 0 Tickets, and 1st place also gets a Joker Card.
 	 */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
 	TArray<FMinigameReward> PlacementRewards;

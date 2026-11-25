@@ -204,7 +204,7 @@ private:
 
 	/** How long the end of a minigame stays on screen before the curtain closes to go back to the board. */
 	UPROPERTY(EditAnywhere, Category = "Minigame|Curtain", meta = (ClampMin = "0", Units = "s"))
-	float FinishHoldTime = 1.0f;
+	float FinishHoldTime = 6.0f;
 
 	/**
 	 * The curtain that closes on every player's screen while a minigame loads and while players move between the
@@ -279,8 +279,7 @@ private:
 	/** Gives each player a minigame pawn at their spawn point and has them control it. */
 	TArray<AChaosCarnivalPlayerState*> MovePlayersIntoMinigame(const TArray<AChaosCarnivalPlayerState*>& Players);
 
-	/** Gives each player the reward for their placement in the minigame. */
-	void GiveRewards(const AMinigameBase& Minigame);
+
 
 	/**
 	 * Puts every player back in control of their board pawn where they left it, unloads the minigame and opens the

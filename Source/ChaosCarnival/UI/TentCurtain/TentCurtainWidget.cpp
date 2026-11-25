@@ -15,9 +15,9 @@
 namespace
 {
 	// The carnival palette, the same colours as the player characters' materials.
-	const FLinearColor Crimson(0.42f, 0.012f, 0.035f);
-	const FLinearColor AgedIvory(0.81f, 0.71f, 0.52f);
-	const FLinearColor TarnishedGold(0.69f, 0.35f, 0.065f);
+	const FLinearColor CurtainCrimson(0.42f, 0.012f, 0.035f);
+	const FLinearColor CurtainAgedIvory(0.81f, 0.71f, 0.52f);
+	const FLinearColor CurtainTarnishedGold(0.69f, 0.35f, 0.065f);
 	const FLinearColor MidnightPurple(0.13f, 0.023f, 0.25f);
 	const FLinearColor SeamShadow(0.035f, 0.008f, 0.06f);
 
@@ -136,7 +136,7 @@ UWidget* UTentCurtainWidget::BuildFlap(bool bLeft)
 		for (int32 Stripe = 0; Stripe < StripesPerFlap; ++Stripe)
 		{
 			UBorder* StripeFill = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-			StripeFill->SetBrushColor(Stripe % 2 == 0 ? Crimson : AgedIvory);
+			StripeFill->SetBrushColor(Stripe % 2 == 0 ? CurtainCrimson : CurtainAgedIvory);
 			UHorizontalBoxSlot* StripeSlot = Flap->AddChildToHorizontalBox(StripeFill);
 			StripeSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			StripeSlot->SetVerticalAlignment(VAlign_Fill);
@@ -148,11 +148,11 @@ UWidget* UTentCurtainWidget::BuildFlap(bool bLeft)
 	{
 		AddStripes();
 		AddFixed(SeamShadow, SeamShadowWidth);
-		AddFixed(TarnishedGold, TrimWidth);
+		AddFixed(CurtainTarnishedGold, TrimWidth);
 	}
 	else
 	{
-		AddFixed(TarnishedGold, TrimWidth);
+		AddFixed(CurtainTarnishedGold, TrimWidth);
 		AddFixed(SeamShadow, SeamShadowWidth);
 		AddStripes();
 	}
@@ -172,8 +172,8 @@ UWidget* UTentCurtainWidget::BuildValance()
 		Size->SetContent(Fill);
 		Box->AddChildToVerticalBox(Size)->SetHorizontalAlignment(HAlign_Fill);
 	};
-	AddBand(Crimson, BandHeight);
-	AddBand(TarnishedGold, RopeHeight);
+	AddBand(CurtainCrimson, BandHeight);
+	AddBand(CurtainTarnishedGold, RopeHeight);
 
 	// Scallops: rounded at the bottom, alternating colours, each trimmed in gold.
 	USizeBox* ScallopSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
@@ -184,8 +184,8 @@ UWidget* UTentCurtainWidget::BuildValance()
 	for (int32 Index = 0; Index < ScallopCount; ++Index)
 	{
 		UBorder* Scallop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Scallop->SetBrush(MakeRoundedBrush(Index % 2 == 0 ? Crimson : AgedIvory,
-			FVector4(0.0f, 0.0f, Radius, Radius), TarnishedGold, 3.0f));
+		Scallop->SetBrush(MakeRoundedBrush(Index % 2 == 0 ? CurtainCrimson : CurtainAgedIvory,
+			FVector4(0.0f, 0.0f, Radius, Radius), CurtainTarnishedGold, 3.0f));
 		UHorizontalBoxSlot* ScallopSlot = Scallops->AddChildToHorizontalBox(Scallop);
 		ScallopSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		ScallopSlot->SetVerticalAlignment(VAlign_Fill);
@@ -197,7 +197,7 @@ UWidget* UTentCurtainWidget::BuildValance()
 UWidget* UTentCurtainWidget::BuildSign()
 {
 	UBorder* Frame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Frame->SetBrush(MakeRoundedBrush(MidnightPurple, FVector4(28.0f, 28.0f, 28.0f, 28.0f), TarnishedGold, 6.0f));
+	Frame->SetBrush(MakeRoundedBrush(MidnightPurple, FVector4(28.0f, 28.0f, 28.0f, 28.0f), CurtainTarnishedGold, 6.0f));
 	Frame->SetPadding(FMargin(56.0f, 28.0f, 56.0f, 32.0f));
 	Frame->SetHorizontalAlignment(HAlign_Center);
 	Frame->SetVerticalAlignment(VAlign_Center);
@@ -207,7 +207,7 @@ UWidget* UTentCurtainWidget::BuildSign()
 	Font.Size = 60;
 	Font.TypefaceFontName = TEXT("Bold");
 	TitleText->SetFont(Font);
-	TitleText->SetColorAndOpacity(FSlateColor(AgedIvory));
+	TitleText->SetColorAndOpacity(FSlateColor(CurtainAgedIvory));
 	TitleText->SetShadowOffset(FVector2D(3.0f, 3.0f));
 	TitleText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f));
 	TitleText->SetJustification(ETextJustify::Center);

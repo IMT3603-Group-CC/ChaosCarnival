@@ -25,7 +25,7 @@ struct FMinigameResult
 	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
 	bool bHasScore = false;
 
-	/** 1 for first place. Tied players share a placement (1, 1, 3). */
+	/** 1 for first place. Equal scores are ordered by starting position. */
 	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
 	int32 Placement = 0;
 };
@@ -45,4 +45,19 @@ struct FMinigameReward
 	/** Joker Cards to give. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Minigame", meta = (ClampMin = "0"))
 	int32 JokerCards = 0;
+};
+
+USTRUCT()
+struct FMinigameStanding
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FString Name;
+
+	UPROPERTY()
+	int32 Place = 0;
+
+	UPROPERTY()
+	FMinigameReward Reward;
 };

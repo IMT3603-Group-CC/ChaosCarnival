@@ -1,4 +1,7 @@
 #include "ChaosCarnivalPlayerController.h"
+#include "Results/MinigameResultsScreen.h"
+#include "TimerManager.h"
+
 #include "TurnSystem/TurnManager.h"
 #include "Minigames/MinigameManager.h"
 #include "Minigames/SafeCracking/SafeCrackingPawn.h"
@@ -688,3 +691,26 @@ void AChaosCarnivalPlayerController::ApplyUIInputMode(bool bUIInput)
 }
 
 #undef LOCTEXT_NAMESPACE
+
+
+void AChaosCarnivalPlayerController::ClientShowMinigameResults_Implementation(const FText& Title, const TArray<FMinigameStanding>& Standings)
+{
+	DismissMinigameResults();
+	if (!IsLocalPlayerController() || !GetLocalPlayer()) return;
+	MinigameResultsScreen = CreateWidget<UMinigameResultsScreen>(this);
+	if (!MinigameResultsScreen) return;
+	MinigameResultsScreen->Title = Title;
+	MinigameResultsScreen->Standings = Standings;
+	MinigameResultsScreen->SetVisibility(ESlateVisibility::HitTestInvisible);
+	MinigameResultsScreen->AddToPlayerScreen(95);
+	GetWorldTimerManager().SetTimer(ResultsTimer, this, &ThisClass::DismissMinigameResults, 6.f, false);
+}
+
+void AChaosCarnivalPlayerController::DismissMinigameResults()
+{
+	if (MinigameResultsScreen)
+	{
+		MinigameResultsScreen->RemoveFromParent();
+		MinigameResultsScreen = nullptr;
+	}
+}

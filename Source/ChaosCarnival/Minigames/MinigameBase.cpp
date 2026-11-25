@@ -4,6 +4,10 @@
 #include "Components/SceneComponent.h"
 #include "GameFramework/Pawn.h"
 #include "TimerManager.h"
+#include "Player/ChaosCarnivalPlayerController.h"
+#include "Player/PlayerResources/TicketComponent.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -19,13 +23,13 @@ AMinigameBase::AMinigameBase()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
 
-	// Placeholder Tickets for 1st to 4th place. The reward amounts are not decided yet (GDD 2.2.2).
-	for (const int32 Tickets : {10, 5, 3, 1})
+	// Tokens use the board ticket balance.
+	for (const int32 Tickets : {10, 7, 4, 0})
 	{
 		PlacementRewards.AddDefaulted_GetRef().Tickets = Tickets;
 	}
 
-	// The winner of every minigame also gets a Joker Card (team decision). Players tied for 1st place all get one.
+	// The winner of every minigame also gets a Joker Card (team decision).
 	PlacementRewards[0].JokerCards = 1;
 }
 
@@ -99,6 +103,30 @@ void AMinigameBase::FinishMinigame()
 
 	RecordResults();
 
+	if (HasAuthority())
+	{
+		TArray<FMinigameStanding> Standings;
+		for (const FMinigameResult& Result : Results)
+		{
+			if (!IsValid(Result.Player)) continue;
+			const FMinigameReward Reward = GetRewardForPlacement(Result.Placement);
+			Result.Player->GetTicketComponent()->AddTickets(Reward.Tickets);
+			Result.Player->GetJokerCardComponent()->AddJokerCards(Reward.JokerCards);
+			FMinigameStanding& Row = Standings.AddDefaulted_GetRef();
+			Row.Name = Result.Player->GetPlayerName();
+			Row.Place = Result.Placement;
+			Row.Reward = Reward;
+		}
+		if (!Standings.IsEmpty())
+		{
+			for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+			{
+				if (auto* Controller = Cast<AChaosCarnivalPlayerController>(It->Get()))
+					Controller->ClientShowMinigameResults(MinigameName, Standings);
+			}
+		}
+	}
+
 	OnMinigameFinished();
 	OnFinished.Broadcast(this);
 }
@@ -157,7 +185,7 @@ FMinigameReward AMinigameBase::GetRewardForPlacement(int32 Placement) const
 }
 
 /**
- * Turns the scores into placements, best first. Tied players share a placement (1, 1, 3),
+ * Turns the scores into placements, best first. Equal scores keep participant order,
  * and players without a score are placed last.
  */
 void AMinigameBase::RecordResults()
@@ -186,14 +214,7 @@ void AMinigameBase::RecordResults()
 	for (int32 Index = 0; Index < Results.Num(); Index++)
 	{
 		FMinigameResult& Result = Results[Index];
-		const FMinigameResult* Previous = Index > 0 ? &Results[Index - 1] : nullptr;
-
-		// A tie with the player above shares their placement.
-		const bool bTied = Previous
-			&& Previous->bHasScore == Result.bHasScore
-			&& (!Result.bHasScore || Previous->Score == Result.Score);
-
-		Result.Placement = bTied ? Previous->Placement : Index + 1;
+		Result.Placement = Index + 1;
 
 		UE_LOG(
 			LogTemp,

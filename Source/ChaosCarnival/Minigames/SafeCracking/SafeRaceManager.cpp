@@ -20,7 +20,6 @@ ASafeRaceManager::ASafeRaceManager()
 	Controls = FText::FromString(TEXT("A / Left or D / Right: turn dial\nEnter: confirm"));
 	Instructions = FText::FromString(FString::Printf(TEXT("Follow the turn direction for each lock. Press Enter on the loudest click. A miss costs %d seconds. First to lock three numbers wins."), SafeRules::MissPenaltySeconds));
 	PawnClass = ASafeCrackingPawn::StaticClass();
-	PlacementRewards.SetNum(1);
 	for (int32 I = 0; I < 4; ++I) SpawnPoints.Add(FTransform(FRotator::ZeroRotator, FVector(-260, (I - 1.5) * 450, 100)));
 }
 
@@ -223,15 +222,6 @@ void ASafeRaceManager::Finalize(int32 Slot)
 		auto& Row = Standings[I]; Secrets[I].Rotation = 0;
 		if (Row.Status == ESafeStatus::Cracking || Row.Status == ESafeStatus::Ready || Row.Status == ESafeStatus::Waiting) Row.Status = ESafeStatus::Finished;
 		if (Participants.IsValidIndex(I)) SetScore(Participants[I], 5 - Row.Rank);
-	}
-	if (bStandalone && Slot != INDEX_NONE)
-	{
-		if (auto* PS = Secrets[Slot].Pawn->GetPlayerState<AChaosCarnivalPlayerState>())
-		{
-			const auto Reward = GetRewardForPlacement(1);
-			PS->GetTicketComponent()->AddTickets(Reward.Tickets);
-			PS->GetJokerCardComponent()->AddJokerCards(Reward.JokerCards);
-		}
 	}
 	ForceNetUpdate();
 	GetWorldTimerManager().ClearTimer(PulseTimer);

@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "TurnSystem/BoardPathTypes.h"
 #include "TurnSystem/SlotChoiceTypes.h"
+#include "Minigames/MinigameTypes.h"
 #include "ChaosCarnivalPlayerController.generated.h"
 
 class AChaosCarnivalGameState;
@@ -36,6 +37,17 @@ class CHAOSCARNIVAL_API AChaosCarnivalPlayerController : public APlayerControlle
 
 public:
 	AChaosCarnivalPlayerController();
+
+	UFUNCTION(Client, Reliable)
+	void ClientShowMinigameResults(const FText& Title, const TArray<FMinigameStanding>& Standings);
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<class UMinigameResultsScreen> MinigameResultsScreen;
+	FTimerHandle ResultsTimer;
+	void DismissMinigameResults();
+
+public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shop")
 	TObjectPtr<class UShopTransactionComponent> Shop;
