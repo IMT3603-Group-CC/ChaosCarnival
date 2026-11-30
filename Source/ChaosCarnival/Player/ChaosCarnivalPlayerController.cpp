@@ -617,6 +617,8 @@ FText AChaosCarnivalPlayerController::GetTilesToNextShopText() const
 		return LOCTEXT("NoShopAhead", "No shop ahead");
 	}
 	return FText::Format(LOCTEXT("TilesToNextShop", "Next shop: {0} {0}|plural(one=tile,other=tiles)"), Tiles);
+}
+
 void AChaosCarnivalPlayerController::SetMapLightsOn(bool bOn)
 {
 	TArray<AActor*> MapLights;

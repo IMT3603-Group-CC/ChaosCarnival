@@ -332,7 +332,7 @@ void AMinigameManager::HandlePlayerLeft(AChaosCarnivalPlayerState* Player)
 		}
 	}
 
-	if (ReadyUpMinigame)
+	if (IsWaitingForReady())
 	{
 		ReadyPlayers.Remove(Player);
 
@@ -367,7 +367,7 @@ void AMinigameManager::HandlePlayerLeft(AChaosCarnivalPlayerState* Player)
 
 void AMinigameManager::FinishReadyUpIfEveryoneReady()
 {
-	if (ReadyUpMinigame && ReadyPlayers.Num() >= ReadyUpPlayerCount)
+	if (IsWaitingForReady() && ReadyPlayers.Num() >= ReadyUpPlayerCount)
 	{
 		FinishReadyUp();
 	}
