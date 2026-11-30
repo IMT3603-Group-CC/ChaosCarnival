@@ -153,7 +153,6 @@ bool FPlayerLeaveTest::RunTest(const FString& Parameters)
 		}
 
 		// Ready-up: two of three ready, then the third leaves.
-		Minigames->ReadyUpMinigame = Minigame;
 		Minigames->ReadyUpPlayerCount = 3;
 		Minigames->SetPlayerReady(States[0]);
 		Minigames->SetPlayerReady(States[1]);
@@ -162,7 +161,7 @@ bool FPlayerLeaveTest::RunTest(const FString& Parameters)
 		Minigames->HandlePlayerLeft(States[2]);
 		TestEqual(TEXT("The ready-up only waits for the players still here"), Minigames->GetReadyUpPlayerCount(), 2);
 		TestEqual(TEXT("Everyone still here is ready"), Minigames->GetReadyPlayerCount(), Minigames->GetReadyUpPlayerCount());
-		Minigames->ReadyUpMinigame = nullptr;
+		Minigames->ReadyUpPlayerCount = 0;
 
 		// A minigame where player 1 is done and player 2 leaves: nobody is left to wait for.
 		APawn* ParkedPawn = World->SpawnActor<ACharacter>(ACharacter::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Spawn);

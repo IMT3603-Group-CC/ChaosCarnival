@@ -210,7 +210,7 @@ void ASafeCrackingPawn::Tick(float Delta)
 	{
 		if (bCameraSafe) RestoreLocal();
 		Race = nullptr;
-		for (TActorIterator<ASafeRaceManager> It(GetWorld()); It; ++It) { Race = *It; break; }
+		if (TActorIterator<ASafeRaceManager> It(GetWorld()); It) Race = *It;
 	}
 	if (!IsValid(Race)) return;
 	if (Race->Phase == ESafeRacePhase::CleaningUp) { RestoreLocal(); return; }
