@@ -25,7 +25,7 @@ struct FMinigameResult
 	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
 	bool bHasScore = false;
 
-	/** 1 for first place. Equal scores are ordered by starting position. */
+	/** Equal scores share a placement, e.g. 1st, 2nd, 2nd, 4th. */
 	UPROPERTY(BlueprintReadOnly, Category = "Minigame")
 	int32 Placement = 0;
 };

@@ -185,7 +185,7 @@ FMinigameReward AMinigameBase::GetRewardForPlacement(int32 Placement) const
 }
 
 /**
- * Turns the scores into placements, best first. Equal scores keep participant order,
+ * Turns the scores into placements, best first. Equal scores share a placement,
  * and players without a score are placed last.
  */
 void AMinigameBase::RecordResults()
@@ -215,6 +215,14 @@ void AMinigameBase::RecordResults()
 	{
 		FMinigameResult& Result = Results[Index];
 		Result.Placement = Index + 1;
+		if (Index > 0)
+		{
+			const FMinigameResult& Above = Results[Index - 1];
+			if (Result.bHasScore == Above.bHasScore && Result.Score == Above.Score)
+			{
+				Result.Placement = Above.Placement;
+			}
+		}
 
 		UE_LOG(
 			LogTemp,
