@@ -702,7 +702,9 @@ void AChaosCarnivalPlayerController::ClientShowMinigameResults_Implementation(co
 	MinigameResultsScreen->Title = Title;
 	MinigameResultsScreen->Standings = Standings;
 	MinigameResultsScreen->SetVisibility(ESlateVisibility::HitTestInvisible);
-	MinigameResultsScreen->AddToPlayerScreen(95);
+	// Above the minigame HUDs (150) and below the transition curtain (170).
+	constexpr int32 ResultsZOrder = 160;
+	MinigameResultsScreen->AddToViewport(ResultsZOrder);
 	GetWorldTimerManager().SetTimer(ResultsTimer, this, &ThisClass::DismissMinigameResults, 6.f, false);
 }
 

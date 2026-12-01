@@ -63,7 +63,7 @@ public:
 
 	/** Above every HUD, minigame and shop widget. */
 	UPROPERTY(EditAnywhere, Category = "Curtain")
-	int32 ZOrder = 100;
+	int32 ZOrder = 170;
 
 private:
 	/** Starts the curtain moving on the server and sends the new state to every player's machine. */
