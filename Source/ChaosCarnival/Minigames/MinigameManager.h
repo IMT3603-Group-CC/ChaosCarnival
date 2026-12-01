@@ -82,7 +82,7 @@ struct FLoadedMinigameLevel
 };
 
 /**
- * Moves players from the board into a minigame, gives the rewards when it finishes, and returns them to the board.
+ * Moves players between the board and a minigame and coordinates the ready-up and curtain transitions.
  *
  * Put it in the board level and select it in the TurnManager's MinigameManager setting.
  * Each minigame is its own level with an AMinigameBase actor in it. The level is loaded into
@@ -272,7 +272,7 @@ private:
 	/** True once every other player's machine has the minigame level loaded and visible. */
 	bool HaveClientsLoadedMinigame() const;
 
-	/** Called when the minigame finishes. */
+	/** Schedules the closing curtain after FinishHoldTime so players can read their results before returning to the board. */
 	UFUNCTION()
 	void HandleMinigameFinished(AMinigameBase* Minigame);
 

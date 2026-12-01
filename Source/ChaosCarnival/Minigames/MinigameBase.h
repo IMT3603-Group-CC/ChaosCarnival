@@ -39,6 +39,7 @@ class CHAOSCARNIVAL_API AMinigameBase : public AActor
 	GENERATED_BODY()
 
 public:
+	/** Creates the spawn-point root and sets the default ticket and Joker Card rewards by placement. */
 	AMinigameBase();
 
 	/**
@@ -51,7 +52,8 @@ public:
 
 	/**
 	 * Ends the minigame, for example when its goal is reached. Does nothing if it is not running.
-	 * Also called when the time limit runs out or every player has finished.
+	 * Records placements. On authority, awards each player their placement reward and sends the standings
+	 * to player controllers before invoking OnMinigameFinished and broadcasting OnFinished.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Minigame")
 	void FinishMinigame();
@@ -253,7 +255,8 @@ private:
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Minigame")
 	TArray<FMinigameResult> Results;
 
-	/** Turns the scores into placements and logs them. */
+	/** Sorts by the configured score direction. Equal scores share the preceding placement (1, 2, 2, 4).
+	 * Players without a recorded score share the last group, after all scored players. */
 	void RecordResults();
 
 	bool bIsRunning = false;

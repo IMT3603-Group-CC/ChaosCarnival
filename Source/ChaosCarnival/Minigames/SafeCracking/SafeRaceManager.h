@@ -14,7 +14,7 @@ class CHAOSCARNIVAL_API ASafeRaceManager : public AMinigameBase
 {
 	GENERATED_BODY()
 public:
-	/** Configures the four-station race, its player instructions and the fallback spawn positions. */
+	/** Configures the replicated four-station race, its pawn and fallback spawns. The race manages its own deadlines. */
 	ASafeRaceManager();
 	/** Places the player facing their assigned safe, using the base spawn transform when the station is unavailable. */
 	virtual FTransform GetSpawnTransform(int32 PlayerIndex) const override;
@@ -55,7 +55,11 @@ private:
 	void Pulse();
 	/** Writes one-based ranks into the existing slot-indexed standings. */
 	void Rank();
-	/** Commits the result once, scores participants and schedules cleanup. INDEX_NONE ends the race without a winner. */
+	/**
+	 * On the server, locks the standings once and converts ranks to scores for FinishMinigame.
+	 * Cleanup calls FinishMinigame after the seven-second results hold.
+	 * @param Slot Winning station index, or INDEX_NONE to finish without awarding placement rewards.
+	 */
 	void Finalize(int32 Slot);
 	/** Releases station controls and hands the final results back to the minigame framework. */
 	void Cleanup();

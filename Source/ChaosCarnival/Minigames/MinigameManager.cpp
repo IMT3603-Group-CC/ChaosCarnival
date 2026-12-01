@@ -524,7 +524,7 @@ void AMinigameManager::BeginMinigame()
 }
 
 /**
- * Called when the minigame finishes.
+ * Holds the results before starting the return transition. A zero hold starts the curtain on the next tick.
  * @param Minigame The minigame that finished
  */
 void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)

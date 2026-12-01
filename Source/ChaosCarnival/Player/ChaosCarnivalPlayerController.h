@@ -38,6 +38,11 @@ class CHAOSCARNIVAL_API AChaosCarnivalPlayerController : public APlayerControlle
 public:
 	AChaosCarnivalPlayerController();
 
+	/**
+	 * Sends the completed standings to this controller's owning client.
+	 * @param Title Display name of the minigame.
+	 * @param Standings Server-ranked rows with player names, placements and rewards.
+	 */
 	UFUNCTION(Client, Reliable)
 	void ClientShowMinigameResults(const FText& Title, const TArray<FMinigameStanding>& Standings);
 
@@ -45,6 +50,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<class UMinigameResultsScreen> MinigameResultsScreen;
 	FTimerHandle ResultsTimer;
+	/** Removes the local results widget and releases its reference. Safe to call when no results are showing. */
 	void DismissMinigameResults();
 
 public:

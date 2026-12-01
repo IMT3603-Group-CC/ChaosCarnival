@@ -693,6 +693,7 @@ void AChaosCarnivalPlayerController::ApplyUIInputMode(bool bUIInput)
 #undef LOCTEXT_NAMESPACE
 
 
+/** Replaces any previous results on the local viewport and schedules dismissal after six seconds. */
 void AChaosCarnivalPlayerController::ClientShowMinigameResults_Implementation(const FText& Title, const TArray<FMinigameStanding>& Standings)
 {
 	DismissMinigameResults();

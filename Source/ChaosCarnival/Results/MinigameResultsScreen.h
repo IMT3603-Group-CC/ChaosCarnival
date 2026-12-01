@@ -14,5 +14,6 @@ public:
 	TArray<FMinigameStanding> Standings;
 
 protected:
+	/** Builds the Slate results panel in the supplied standings order, highlighting each first-place row. */
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 };

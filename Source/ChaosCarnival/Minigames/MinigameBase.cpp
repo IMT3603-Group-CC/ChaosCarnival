@@ -82,7 +82,7 @@ void AMinigameBase::StartMinigame(const TArray<AChaosCarnivalPlayerState*>& InPl
 }
 
 /**
- * Ends the minigame and tells the listeners. Does nothing if it is not running.
+ * Marks the run finished before awarding rewards so repeated finish calls cannot pay players twice.
  */
 void AMinigameBase::FinishMinigame()
 {
