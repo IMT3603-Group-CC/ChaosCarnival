@@ -10,6 +10,8 @@ void UResultWidget::SetStandings(const TArray<FString>& Lines)
 	WidgetTree->RootWidget = Panel;
 	Panel->SetBrushColor(FLinearColor(0.045f, 0.016f, 0.038f, 0.97f));
 	Panel->SetPadding(FMargin(36.f, 20.f));
+	Panel->SetHorizontalAlignment(HAlign_Center);
+	Panel->SetVerticalAlignment(VAlign_Center);
 	UVerticalBox* List = WidgetTree->ConstructWidget<UVerticalBox>();
 	Panel->SetContent(List);
 

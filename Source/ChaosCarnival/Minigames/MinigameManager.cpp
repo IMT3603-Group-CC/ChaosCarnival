@@ -583,10 +583,11 @@ void AMinigameManager::MulticastSetStandings_Implementation(const TArray<FString
 		auto* Widget = CreateWidget<UResultWidget>(Controller, UResultWidget::StaticClass());
 		if (!Widget) continue;
 		Widget->SetStandings(Lines);
-		Widget->AddToPlayerScreen(100);
-		Widget->SetAnchorsInViewport(FAnchors(0.5f, 0.5f));
-		Widget->SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
+		// Show one full-viewport result above the player and minigame HUDs.
+		constexpr int32 ResultsZOrder = 200;
+		Widget->AddToViewport(ResultsZOrder);
 		StandingsWidgets.Add(Widget);
+		break;
 	}
 }
 
