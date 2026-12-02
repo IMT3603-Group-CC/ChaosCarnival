@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Minigames/MinigameTypes.h"
 #include "GameFramework/Actor.h"
 #include "MinigameManager.generated.h"
 
@@ -181,7 +182,7 @@ public:
 private:
 	/** Displays the server's final rows on each local player's screen. An empty array dismisses the panels. */
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastSetStandings(const TArray<FString>& Lines);
+	void MulticastSetStandings(const TArray<FMinigameStanding>& Standings);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<class UResultWidget>> StandingsWidgets;

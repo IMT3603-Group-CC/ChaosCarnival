@@ -538,21 +538,23 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 	);
 
 	// GiveRewards uses the same placement lookup, so tied players see the same payout.
-	TArray<FString> Lines;
+	TArray<FMinigameStanding> Standings;
 	for (const FMinigameResult& Result : Minigame->GetResults())
 	{
-		const FString Name = IsValid(Result.Player) ? Result.Player->GetPlayerName() : TEXT("Unknown player");
-		const FMinigameReward Reward = Minigame->GetRewardForPlacement(Result.Placement);
-		FString Payout = FString::Printf(TEXT("%d %s"), Reward.Tickets,
-			Reward.Tickets == 1 ? TEXT("ticket") : TEXT("tickets"));
-		if (Reward.JokerCards > 0)
+		auto& Row = Standings.AddDefaulted_GetRef();
+		Row.Placement = Result.Placement;
+		Row.Reward = Minigame->GetRewardForPlacement(Result.Placement);
+		if (IsValid(Result.Player))
 		{
-			Payout += FString::Printf(TEXT(" + %d %s"), Reward.JokerCards,
-				Reward.JokerCards == 1 ? TEXT("Joker Card") : TEXT("Joker Cards"));
+			Row.PlayerName = Result.Player->GetPlayerName();
+			Row.CharacterIndex = Result.Player->GetCharacterIndex();
 		}
-		Lines.Add(FString::Printf(TEXT("%d.    %s    |    %s"), Result.Placement, *Name, *Payout));
+		else
+		{
+			Row.PlayerName = TEXT("Unknown player");
+		}
 	}
-	MulticastSetStandings(Lines);
+	MulticastSetStandings(Standings);
 	GiveRewards(*Minigame);
 
 	// Leave the end of the minigame on screen for a moment, then close the curtain and go back behind it.
@@ -567,14 +569,14 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 	}
 }
 
-void AMinigameManager::MulticastSetStandings_Implementation(const TArray<FString>& Lines)
+void AMinigameManager::MulticastSetStandings_Implementation(const TArray<FMinigameStanding>& Standings)
 {
 	for (UResultWidget* Widget : StandingsWidgets)
 	{
 		Widget->RemoveFromParent();
 	}
 	StandingsWidgets.Reset();
-	if (Lines.IsEmpty()) return;
+	if (Standings.IsEmpty()) return;
 
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -582,7 +584,7 @@ void AMinigameManager::MulticastSetStandings_Implementation(const TArray<FString
 		if (!Controller || !Controller->GetLocalPlayer()) continue;
 		auto* Widget = CreateWidget<UResultWidget>(Controller, UResultWidget::StaticClass());
 		if (!Widget) continue;
-		Widget->SetStandings(Lines);
+		Widget->SetStandings(Standings);
 		// Show one full-viewport result above the player and minigame HUDs.
 		constexpr int32 ResultsZOrder = 200;
 		Widget->AddToViewport(ResultsZOrder);
