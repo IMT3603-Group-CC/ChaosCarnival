@@ -4,6 +4,9 @@
 #include "Components/ActorComponent.h"
 #include "BoardPawnMovementComponent.generated.h"
 
+class UMaterialInterface;
+class UStaticMesh;
+class UStaticMeshComponent;
 class UAnimSequence;
 class USkeletalMeshComponent;
 
@@ -22,6 +25,12 @@ struct FBoardPawnTravel
 	double StartTime = 0.0;
 	UPROPERTY()
 	float Duration = 0.0f;
+	UPROPERTY()
+	bool bPortal = false;
+	UPROPERTY()
+	FVector EntranceGate = FVector::ZeroVector;
+	UPROPERTY()
+	FVector ExitGate = FVector::ZeroVector;
 };
 
 /** Server-authored tile travel, sampled locally so every player sees continuous movement. */
@@ -36,6 +45,9 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	void StartTravel(const FVector& Destination, float Duration);
 	void StopTravel(bool bComplete);
+	static constexpr float PortalDuration = 1.8f;
+	void StartPortalTravel(FVector EntranceGate, FVector ExitGate, const FVector& Destination);
+	bool IsPortalTravel() const { return Travel.bPortal; }
 
 	UFUNCTION(BlueprintPure, Category = "Board|Animation")
 	bool IsMoving() const { return Travel.Duration > 0.0f; }
@@ -53,12 +65,28 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	UFUNCTION()
 	void OnRep_Travel();
 	void UpdateAnimation(bool bMoving);
 	double GetServerTime() const;
+	void BeginPortalVisuals();
+	void ClearPortalVisuals();
+	void SamplePortal(float Alpha);
+	UStaticMeshComponent* CreateGateSurface(FVector Gate, FVector TowardTile, bool bExit);
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> PortalPlane;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> PortalMaterial;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> GateSurfaces;
+
+	FVector PortalMeshScale = FVector::OneVector;
+	bool bPortalVisualsActive = false;
+	bool bSampledExit = false;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Travel)
 	FBoardPawnTravel Travel;
