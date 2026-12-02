@@ -91,3 +91,9 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 	}
 	return false;
 }
+
+bool ATileManager::IsPortalEntrance(const AActor* Tile) const
+{
+	return IsValid(Tile) && Tile == Portal.EntranceTile && Tile != Portal.ExitTile &&
+		IsValid(Portal.ExitTile) && IsValid(Portal.EntranceGate) && IsValid(Portal.ExitGate);
+}

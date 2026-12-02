@@ -1,4 +1,5 @@
 #include "TurnManager.h"
+#include "Tiles/TileManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -201,9 +202,25 @@ void ATurnManager::CompleteTileStep()
 		FinishBoardMovement();
 		return;
 	}
-	if (UBoardPawnMovementComponent* Movement = MovingPawn->FindComponentByClass<UBoardPawnMovementComponent>())
+	UBoardPawnMovementComponent* Movement = MovingPawn->FindComponentByClass<UBoardPawnMovementComponent>();
+	const bool bExitingPortal = Movement && Movement->IsPortalTravel();
+	if (Movement) Movement->StopTravel(true);
+
+	// A roll pays for entering the west tile. The gate animation completes that same step at the exit.
+	if (!bExitingPortal && Movement && IsValid(TileManager) && TileManager->IsPortalEntrance(MovementDestination))
 	{
-		Movement->StopTravel(true);
+		PS->PreviousTile = PS->CurrentTile;
+		PS->CurrentTile = MovementDestination;
+		RefreshTilePositions(PS->PreviousTile);
+		RefreshTilePositions(PS->CurrentTile);
+		PS->ForceNetUpdate();
+		const FBoardPortal& Portal = TileManager->Portal;
+		MovementDestination = Portal.ExitTile;
+		Movement->StartPortalTravel(Portal.EntranceGate->GetActorLocation(), Portal.ExitGate->GetActorLocation(),
+			GetTileStandingLocation(Portal.ExitTile, ActivePlayerIndex));
+		GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::CompleteTileStep,
+			UBoardPawnMovementComponent::PortalDuration, false);
+		return;
 	}
 	// Remembered so the labels at the next fork know which way the player came in.
 	PS->PreviousTile = PS->CurrentTile;

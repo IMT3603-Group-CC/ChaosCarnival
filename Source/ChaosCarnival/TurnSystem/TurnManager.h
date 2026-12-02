@@ -461,6 +461,7 @@ private:
 	int32 PathChoiceRequestId = 0;
 
 	friend class FBoardTileMovementTest;
+	friend class FBoardPortalTest;
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;

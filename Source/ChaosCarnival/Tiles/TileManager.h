@@ -46,6 +46,22 @@ struct FBoardTileType
 	TArray<TObjectPtr<UBoardTileEffect>> Effects;
 };
 
+/** A forced one-way passage. All four references point to placed actors in the board level. */
+USTRUCT(BlueprintType)
+struct FBoardPortal
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditInstanceOnly, Category = "Portal")
+	TObjectPtr<AActor> EntranceTile;
+	UPROPERTY(EditInstanceOnly, Category = "Portal")
+	TObjectPtr<AActor> EntranceGate;
+	UPROPERTY(EditInstanceOnly, Category = "Portal")
+	TObjectPtr<AActor> ExitGate;
+	UPROPERTY(EditInstanceOnly, Category = "Portal")
+	TObjectPtr<AActor> ExitTile;
+};
+
 /** Configures additional landing effects for the board, grouped by tile tag. */
 UCLASS(Blueprintable)
 class CHAOSCARNIVAL_API ATileManager : public AActor
@@ -54,6 +70,11 @@ class CHAOSCARNIVAL_API ATileManager : public AActor
 
 public:
 	ATileManager();
+
+	UPROPERTY(EditInstanceOnly, Category = "Tiles|Portal")
+	FBoardPortal Portal;
+
+	bool IsPortalEntrance(const AActor* Tile) const;
 
 	/** Landing on a tile with this actor tag starts a minigame. Add it to a tile in the level, or to a tile Blueprint's defaults. */
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
