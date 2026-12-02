@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "TurnSystem/TurnManager.h"
+#include "Tiles/TileManager.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/PlayerResources/TicketComponent.h"
@@ -48,7 +49,8 @@ bool FShopTileTest::RunTest(const FString& Parameters)
 	}
 
 	ATurnManager* Manager = World->SpawnActor<ATurnManager>();
-	Tiles[1]->Tags.Add(Manager->ShopTileTag);
+	auto* TileManager = World->SpawnActor<ATileManager>();
+	Tiles[1]->Tags.Add(TileManager->ShopTileTag);
 	auto AdvanceTile = [&]()
 	{
 		Manager->StartNextTile();
@@ -88,6 +90,27 @@ bool FShopTileTest::RunTest(const FString& Parameters)
 	Manager->OnTileResolved();
 	TestEqual(TEXT("End Turn passes the turn on after shopping"), Manager->ActivePlayerIndex, 1);
 	TestEqual(TEXT("The next player gets item choice"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
+
+	// Add a second tile type to the shop and exercise its effects through a real landing.
+	if (TestTrue(TEXT("The board uses the placed TileManager"), Manager->TileManager == TileManager))
+	{
+		auto& BonusType = TileManager->TileTypes.AddDefaulted_GetRef();
+		BonusType.TileTag = TEXT("BonusTile");
+		Tiles[1]->Tags.Add(BonusType.TileTag);
+		for (int32 Amount : {MIN_int32, 7})
+		{
+			auto* Effect = NewObject<UBoardTicketEffect>(TileManager);
+			Effect->Amount = Amount;
+			BonusType.Effects.Add(Effect);
+		}
+		Manager->SkipItem(1);
+		Manager->ActivateSlot(1);
+		Manager->OnSlotResult(1);
+		AdvanceTile();
+		auto* SecondPlayer = Players[1]->GetPlayerState<AChaosCarnivalPlayerState>();
+		TestEqual(TEXT("Both effects run in order: empty balance, then give seven"), SecondPlayer->GetTicketComponent()->GetTickets(), 7);
+		TestEqual(TEXT("The shop still waits for the player"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
+	}
 
 	Manager->Destroy();
 	World->DestroyWorld(false);
