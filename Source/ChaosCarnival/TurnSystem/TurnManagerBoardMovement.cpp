@@ -64,6 +64,62 @@ FVector ATurnManager::GetHeadingIntoCurrentTile(int32 PlayerIndex) const
 	return IsValid(Pawn) ? FRotator(0.f, Pawn->GetActorRotation().Yaw, 0.f).Vector() : FVector::ZeroVector;
 }
 
+FVector ATurnManager::GetTileStandingLocation(AActor* Tile, int32 PlayerIndex) const
+{
+	FVector Location = Tile->GetActorLocation() + FVector(0, 0, PawnHeightOffset);
+	// Include the arriving player even before CurrentTile is updated.
+	int32 Occupants = 1;
+	int32 Position = 0;
+	for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
+	{
+		const auto* State = GetBoardPlayerState(Index);
+		if (Index != PlayerIndex && State && State->CurrentTile == Tile && IsValid(RegisteredPlayers[Index]->GetPawn()))
+		{
+			++Occupants;
+			if (Index < PlayerIndex) ++Position;
+		}
+	}
+	if (Occupants == 4)
+	{
+		Location.X += Position % 2 == 0 ? -50.f : 50.f;
+		Location.Y += Position < 2 ? -50.f : 50.f;
+	}
+	else if (Occupants == 3)
+	{
+		const FVector Triangle[] = {{0, -50, 0}, {-43.3, 25, 0}, {43.3, 25, 0}};
+		Location += Triangle[Position];
+	}
+	else
+	{
+		// Space the occupied seats evenly along a line through the tile center.
+		Location.X += (Position - (Occupants - 1) * 0.5f) * 65.f;
+	}
+	return Location;
+}
+
+void ATurnManager::RefreshTilePositions(AActor* Tile)
+{
+	if (!IsValid(Tile)) return;
+	for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
+	{
+		const auto* State = GetBoardPlayerState(Index);
+		if (!State || State->CurrentTile != Tile) continue;
+		APawn* Pawn = RegisteredPlayers[Index]->GetPawn();
+		if (!IsValid(Pawn) || Pawn == MovingPawn) continue;
+		auto* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+		const FVector Location = GetTileStandingLocation(Tile, Index);
+		if (!Pawn->GetActorLocation().Equals(Location))
+		{
+			Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+			// Publish the new resting position without changing the player's facing.
+			if (Movement)
+			{
+				Movement->StopTravel(false);
+			}
+		}
+	}
+}
+
 void ATurnManager::StartNextTile()
 {
 	if (IsValid(MovementDestination)) return;
@@ -123,12 +179,6 @@ void ATurnManager::StartNextTile()
 		return;
 	}
 
-	const FVector Offset(
-		(Index % 2 == 0 ? -50.0f : 50.0f),
-		(Index < 2 ? -50.0f : 50.0f),
-		PawnHeightOffset
-	);
-
 	UBoardPawnMovementComponent* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
 	if (!Movement)
 	{
@@ -137,7 +187,7 @@ void ATurnManager::StartNextTile()
 	}
 	MovingPawn = Pawn;
 	MovementDestination = Destination;
-	Movement->StartTravel(Destination->GetActorLocation() + Offset, TileStepInterval);
+	Movement->StartTravel(GetTileStandingLocation(Destination, Index), TileStepInterval);
 	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::CompleteTileStep,
 		FMath::Max(0.05f, TileStepInterval), false);
 }
@@ -160,6 +210,8 @@ void ATurnManager::CompleteTileStep()
 	PS->CurrentTile = MovementDestination;
 	MovementDestination = nullptr;
 	MovingPawn = nullptr;
+	RefreshTilePositions(PS->PreviousTile);
+	RefreshTilePositions(PS->CurrentTile);
 	PS->ForceNetUpdate();
 	--PendingMovementSteps;
 	if (PendingMovementSteps == 0)

@@ -132,6 +132,8 @@ void ATurnManager::HandlePlayerLeft(APlayerController* Player)
 			}
 		}
 
+		RefreshTilePositions(StartTile);
+
 		// The player was expected (registered or still on their way), so wait for one player fewer.
 		PlayerCount = FMath::Max(1, PlayerCount - 1);
 		UpdatePlayerStatuses();
@@ -173,6 +175,10 @@ void ATurnManager::HandlePlayerLeft(APlayerController* Player)
 
 	// Keep the seat, so the other players' turn indices don't change, but stop talking to the leaving controller.
 	RegisteredPlayers[Index] = nullptr;
+	if (LeavingState && CurrentPhase != ETurnPhase::PlayingMinigame)
+	{
+		RefreshTilePositions(LeavingState->CurrentTile);
+	}
 }
 
 /**
@@ -321,12 +327,6 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 
 	if (APawn* Pawn = NewPlayer->GetPawn())
 	{
-		const FVector Offset(
-			(Index % 2 == 0 ? -50.0f : 50.0f),
-			(Index < 2 ? -50.0f : 50.0f),
-			PawnHeightOffset
-		);
-
 		Pawn->SetReplicates(true);
 		// Keep board pawns on every machine while players are away in a minigame level, far from the board.
 		// Otherwise clients drop and recreate them, which resets their board camera to the pawn's current facing.
@@ -339,7 +339,7 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 			Movement->DisableMovement();
 		}
 		if (!Pawn->SetActorLocation(
-			StartTile->GetActorLocation() + Offset,
+			GetTileStandingLocation(StartTile, Index),
 			false,
 			nullptr,
 			ETeleportType::TeleportPhysics
@@ -360,6 +360,7 @@ void ATurnManager::RegisterPlayer(APlayerController* NewPlayer)
 	RegisteredPlayers.Add(NewPlayer);
 	PS->BoardPlayerIndex = Index;
 	PS->CurrentTile = StartTile;
+	RefreshTilePositions(StartTile);
 	PS->PreviousTile = nullptr;
 	AssignCharacter(PS);
 	RegisterPlayerState(PS);

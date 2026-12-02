@@ -417,6 +417,9 @@ private:
 	void StartNextRound();
 	void EndGame();
 	void StartNextTile();
+
+	FVector GetTileStandingLocation(AActor* Tile, int32 PlayerIndex) const;
+	void RefreshTilePositions(AActor* Tile);
 	void CompleteTileStep();
 	void FinishBoardMovement();
 

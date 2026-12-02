@@ -352,6 +352,15 @@ void ATurnManager::HandleMinigameEnded()
 		return;
 	}
 
+	// A player may have disconnected while the board pawns were parked.
+	for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
+	{
+		if (const auto* State = GetBoardPlayerState(Index))
+		{
+			RefreshTilePositions(State->CurrentTile);
+		}
+	}
+
 	if (bPlayingTileMinigame)
 	{
 		bPlayingTileMinigame = false;
