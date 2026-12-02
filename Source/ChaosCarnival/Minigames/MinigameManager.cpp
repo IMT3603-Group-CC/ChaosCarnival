@@ -1,4 +1,5 @@
 #include "MinigameManager.h"
+#include "UI/ResultWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
 
 #include "Minigames/MinigameBase.h"
@@ -536,6 +537,22 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 		*Minigame->GetMinigameName().ToString()
 	);
 
+	// GiveRewards uses the same placement lookup, so tied players see the same payout.
+	TArray<FString> Lines;
+	for (const FMinigameResult& Result : Minigame->GetResults())
+	{
+		const FString Name = IsValid(Result.Player) ? Result.Player->GetPlayerName() : TEXT("Unknown player");
+		const FMinigameReward Reward = Minigame->GetRewardForPlacement(Result.Placement);
+		FString Payout = FString::Printf(TEXT("%d %s"), Reward.Tickets,
+			Reward.Tickets == 1 ? TEXT("ticket") : TEXT("tickets"));
+		if (Reward.JokerCards > 0)
+		{
+			Payout += FString::Printf(TEXT(" + %d %s"), Reward.JokerCards,
+				Reward.JokerCards == 1 ? TEXT("Joker Card") : TEXT("Joker Cards"));
+		}
+		Lines.Add(FString::Printf(TEXT("%d.    %s    |    %s"), Result.Placement, *Name, *Payout));
+	}
+	MulticastSetStandings(Lines);
 	GiveRewards(*Minigame);
 
 	// Leave the end of the minigame on screen for a moment, then close the curtain and go back behind it.
@@ -550,8 +567,32 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 	}
 }
 
+void AMinigameManager::MulticastSetStandings_Implementation(const TArray<FString>& Lines)
+{
+	for (UResultWidget* Widget : StandingsWidgets)
+	{
+		Widget->RemoveFromParent();
+	}
+	StandingsWidgets.Reset();
+	if (Lines.IsEmpty()) return;
+
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* Controller = It->Get();
+		if (!Controller || !Controller->GetLocalPlayer()) continue;
+		auto* Widget = CreateWidget<UResultWidget>(Controller, UResultWidget::StaticClass());
+		if (!Widget) continue;
+		Widget->SetStandings(Lines);
+		Widget->AddToPlayerScreen(100);
+		Widget->SetAnchorsInViewport(FAnchors(0.5f, 0.5f));
+		Widget->SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
+		StandingsWidgets.Add(Widget);
+	}
+}
+
 void AMinigameManager::CloseCurtainForBoard()
 {
+	MulticastSetStandings({});
 	Curtain->Close(FText::GetEmpty());
 	Curtain->WhenClosed(FSimpleDelegate::CreateUObject(this, &AMinigameManager::ReturnPlayersToBoard));
 }
