@@ -22,6 +22,7 @@ Build/Windows/*
 
 # IDE caches and user preferences
 .vs/
+/.vsconfig
 .idea/
 .vscode/
 *.suo
@@ -72,7 +73,7 @@ Desktop.ini
 .codex/
 
 # Keep Content (including *_BuiltData.uasset), SourceArt, Config, Source,
-# .uproject/.uplugin descriptors, .vsconfig, and third-party dependencies.
+# .uproject/.uplugin descriptors, and third-party dependencies.
 # Binary-only plugins may need explicit exceptions for their Binaries folder.
 
 content/Casino_Free/*
