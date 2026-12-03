@@ -16,11 +16,11 @@ ASafeRaceManager::ASafeRaceManager()
 	bAlwaysRelevant = true;
 	TimeLimit = 0;
 	MinigameName = FText::FromString(TEXT("Crack the Safe"));
-	Intro = FText::FromString(TEXT("Four safes. One winner."));
+	Intro = FText::FromString(TEXT("Be the first to crack your safe."));
 	Controls = FText::FromString(TEXT("A / Left or D / Right: turn dial\nEnter: confirm"));
 	Instructions = FText::FromString(FString::Printf(TEXT("Follow the turn direction for each lock. Press Enter on the loudest click. A miss costs %d seconds. First to lock three numbers wins."), SafeRules::MissPenaltySeconds));
 	PawnClass = ASafeCrackingPawn::StaticClass();
-	for (int32 I = 0; I < 4; ++I) SpawnPoints.Add(FTransform(FRotator::ZeroRotator, FVector(-260, (I - 1.5) * 450, 100)));
+	for (int32 I = 0; I < SafeRules::MaxPlayers; ++I) SpawnPoints.Add(FTransform(FRotator::ZeroRotator, FVector(-260, (I - 1.5) * 450, 100)));
 }
 
 FTransform ASafeRaceManager::GetSpawnTransform(int32 PlayerIndex) const
@@ -54,7 +54,7 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 {
 	if (!HasAuthority() || Phase != ESafeRacePhase::WaitingForPlayers) return;
 	const auto Participants = GetPlayers();
-	if (Participants.Num() != 4 || Safes.Num() != 4) { Finalize(INDEX_NONE); return; }
+	if (!SafeRules::SupportsPlayerCount(Participants.Num()) || Safes.Num() < Participants.Num()) { Finalize(INDEX_NONE); return; }
 	TSet<ASafeCrackingPawn*> Unique;
 	for (auto* Player : Participants)
 	{
@@ -68,7 +68,7 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 	const int32 Legs[3] = {FMath::RandRange(22, 35), FMath::RandRange(22, 35), FMath::RandRange(22, 35)};
 	const int32 Offset = FMath::RandRange(0, 99);
 	StartTime = Now() + 3;
-	for (int32 I = 0; I < 4; ++I)
+	for (int32 I = 0; I < Participants.Num(); ++I)
 	{
 		auto* Pawn = CastChecked<ASafeCrackingPawn>(Participants[I]->GetPawn());
 		FSafeStanding& Row = Standings.AddDefaulted_GetRef();
@@ -168,17 +168,18 @@ void ASafeRaceManager::Pulse()
 
 void ASafeRaceManager::TryStartStandaloneRace()
 {
-	if (!Cast<ASafeRaceGameMode>(GetWorld()->GetAuthGameMode())) return;
+	const auto* Mode = GetWorld()->GetAuthGameMode<ASafeRaceGameMode>();
+	if (!Mode) return;
 	TArray<AChaosCarnivalPlayerState*> Participants;
 	for (TActorIterator<ASafeCrackingPawn> It(GetWorld()); It; ++It)
 		if (auto* PS = It->GetPlayerState<AChaosCarnivalPlayerState>()) Participants.Add(PS);
-	if (Participants.Num() == 4 && !IsRunning()) { bStandalone = true; StartMinigame(Participants); }
+	if (Participants.Num() == Mode->GetRacePlayerCount() && !IsRunning()) { bStandalone = true; StartMinigame(Participants); }
 }
 
 void ASafeRaceManager::ActivateRace(double Time)
 {
 	Phase = ESafeRacePhase::Active;
-	for (int32 I = 0; I < 4; ++I)
+	for (int32 I = 0; I < Standings.Num(); ++I)
 	{
 		if (Standings[I].Status == ESafeStatus::Ready) Standings[I].Status = ESafeStatus::Cracking;
 		Secrets[I].IntegratedAt = Time;

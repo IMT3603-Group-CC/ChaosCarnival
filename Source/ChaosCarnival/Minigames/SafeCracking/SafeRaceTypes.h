@@ -30,6 +30,9 @@ struct FSafeStanding
 
 namespace SafeRules
 {
+	constexpr int32 MinPlayers = 2;
+	constexpr int32 MaxPlayers = 4;
+	constexpr bool SupportsPlayerCount(int32 Count) { return Count >= MinPlayers && Count <= MaxPlayers; }
 	constexpr int32 MissPenaltySeconds = 3;
 	constexpr float LockTolerance = 2.f;
 	constexpr float NearTolerance = 4.f;

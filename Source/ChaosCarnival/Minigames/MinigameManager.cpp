@@ -3,6 +3,7 @@
 #include "Settings/ChaosCarnivalSettings.h"
 
 #include "Minigames/MinigameBase.h"
+#include "Minigames/SafeCracking/SafeRaceTypes.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerResources/JokerCardComponent.h"
@@ -168,11 +169,11 @@ TSoftObjectPtr<UWorld> AMinigameManager::TakeNextMinigameLevel(int32 PlayerCount
 		return Override;
 	}
 
-	// Crack the Safe needs a player at each of its four stations.
+	// Each safe racer needs an opponent and a station.
 	static const FSoftObjectPath SafeRace(TEXT("/Game/Minigames/SafeCracking/L_SafeCracking.L_SafeCracking"));
 	auto IsUnavailable = [PlayerCount](const TSoftObjectPtr<UWorld>& Level)
 	{
-		return Level.IsNull() || (PlayerCount != 4 && Level.ToSoftObjectPath() == SafeRace);
+		return Level.IsNull() || (!SafeRules::SupportsPlayerCount(PlayerCount) && Level.ToSoftObjectPath() == SafeRace);
 	};
 	RemainingMinigameLevels.RemoveAll(IsUnavailable);
 	if (RemainingMinigameLevels.IsEmpty())
