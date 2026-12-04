@@ -138,6 +138,7 @@ void URollercoasterWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 
 	const FRollercoasterView& View = CurrentComponent->GetView();
 	StatusText->SetText(GetStatusText(View));
+	StatusText->SetColorAndOpacity(FSlateColor(GetStatusColor(View)));
 
 	while (Rows.Num() < View.Rows.Num())
 	{
@@ -195,7 +196,15 @@ FText URollercoasterWidget::GetStatusText(const FRollercoasterView& View) const
 
 	if (Cart->IsRiding())
 	{
-		return LOCTEXT("Scream", "SCREAM!");
+		switch (View.Section)
+		{
+		case ERollercoasterSection::Drop:
+			return LOCTEXT("ScreamDrop", "SCREAM!!!");
+		case ERollercoasterSection::Climb:
+			return LOCTEXT("QuietClimb", "Shhh... going up! Screaming loses points");
+		default:
+			return LOCTEXT("Scream", "Scream!");
+		}
 	}
 
 	if (Cart->HasFinishedRide())
@@ -210,6 +219,28 @@ FText URollercoasterWidget::GetStatusText(const FRollercoasterView& View) const
 	}
 
 	return LOCTEXT("GetReady", "Get ready...");
+}
+
+/**
+ * @return Red while climbing (keep quiet), green on drops (scream), white otherwise
+ */
+FLinearColor URollercoasterWidget::GetStatusColor(const FRollercoasterView& View) const
+{
+	const ARollercoasterCart* Cart = View.Cart;
+	if (View.bFinished || !Cart || !Cart->IsRiding())
+	{
+		return FLinearColor::White;
+	}
+
+	switch (View.Section)
+	{
+	case ERollercoasterSection::Drop:
+		return QuietColor;
+	case ERollercoasterSection::Climb:
+		return LoudColor;
+	default:
+		return FLinearColor::White;
+	}
 }
 
 #undef LOCTEXT_NAMESPACE
