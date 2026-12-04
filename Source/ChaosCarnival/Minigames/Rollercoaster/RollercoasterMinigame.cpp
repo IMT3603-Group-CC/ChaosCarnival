@@ -53,9 +53,10 @@ ARollercoasterMinigame::ARollercoasterMinigame()
 	);
 	Instructions = LOCTEXT(
 		"Instructions",
-		"Scream into your microphone during the ride.\n"
-		"The louder you scream, and the longer, the more points you get.\n"
-		"Whoever screamed the most when the ride ends wins."
+		"Scream into your microphone on the way DOWN for points.\n"
+		"Keep quiet on the way UP: screaming on a climb loses points.\n"
+		"The louder and longer you scream, the more it counts.\n"
+		"Whoever has the most points when the ride ends wins."
 	);
 
 	// The ride ends the minigame, not a timer.
@@ -232,12 +233,58 @@ void ARollercoasterMinigame::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// Drops are worth the most, climbs cost points.
+	const float Weight = GetSectionWeight(GetCurrentSection());
+	if (Weight == 0.f)
+	{
+		return;
+	}
+
 	for (const TPair<TObjectPtr<AChaosCarnivalPlayerState>, float>& Entry : Loudness)
 	{
 		if (Entry.Value > 0.f)
 		{
-			AddScore(Entry.Key, Entry.Value * PointsPerSecond * DeltaSeconds);
+			AddScore(Entry.Key, Entry.Value * PointsPerSecond * Weight * DeltaSeconds);
 		}
+	}
+}
+
+/**
+ * @return Climb or Drop if the track where the cart is is steeper than SlopeThreshold, otherwise Level
+ */
+ERollercoasterSection ARollercoasterMinigame::GetCurrentSection() const
+{
+	if (!Cart || !Cart->IsRiding())
+	{
+		return ERollercoasterSection::Level;
+	}
+
+	const float Slope = Cart->GetTrackSlope();
+	if (Slope > SlopeThreshold)
+	{
+		return ERollercoasterSection::Climb;
+	}
+	if (Slope < -SlopeThreshold)
+	{
+		return ERollercoasterSection::Drop;
+	}
+	return ERollercoasterSection::Level;
+}
+
+/**
+ * @param Section The kind of track
+ * @return How many times PointsPerSecond a full-loudness scream earns there; negative on climbs
+ */
+float ARollercoasterMinigame::GetSectionWeight(ERollercoasterSection Section) const
+{
+	switch (Section)
+	{
+	case ERollercoasterSection::Drop:
+		return DropWeight;
+	case ERollercoasterSection::Climb:
+		return -ClimbPenaltyWeight;
+	default:
+		return LevelWeight;
 	}
 }
 
