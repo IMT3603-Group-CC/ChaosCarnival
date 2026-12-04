@@ -116,7 +116,6 @@ void ADuckShooter::ServerShoot_Implementation(ADuckTarget* Duck)
 
 	if (!Duck)
 	{
-		++Misses;
 		++MissStreak;
 
 		if (MissStreak >= CurrentMinigame->GetMissesBeforePenalty())
@@ -191,7 +190,6 @@ void ADuckShooter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 	DOREPLIFETIME(ADuckShooter, Score);
 	DOREPLIFETIME(ADuckShooter, EndTime);
-	DOREPLIFETIME(ADuckShooter, Misses);
 	DOREPLIFETIME(ADuckShooter, MissStreak);
 }
 
