@@ -19,10 +19,10 @@ ADuckShootingMinigame::ADuckShootingMinigame()
 		"Left mouse button: shoot"
 	);
 	Instructions = LOCTEXT(
-		"Instructions",
-		"Shoot as many ducks as you can before time runs out.\n"
-		"Everyone shoots at the same ducks, so be quick. A shot duck pops and comes back a moment later.\n"
-		"Golden ducks are worth more. The most points wins."
+			"Instructions",
+			"Shoot as many ducks as you can before time runs out.\n"
+			"Everyone shoots at the same ducks, so be quick. A shot duck pops and comes back a moment later.\n"
+			"Golden ducks are worth more. Miss 3 shots in a row and you lose 1 point. The most points wins."
 	);
 
 	TimeLimit = 30.f;
@@ -49,6 +49,22 @@ bool ADuckShootingMinigame::RegisterHit(AChaosCarnivalPlayerState* Player, ADuck
 	}
 
 	AddScore(Player, static_cast<float>(Duck->GetPoints()));
+	return true;
+}
+
+/**
+ * Takes points from a player who missed too many shots in a row. Their score can go below 0.
+ * @param Player The player who missed
+ * @return True if the points were taken
+ */
+bool ADuckShootingMinigame::RegisterMissPenalty(AChaosCarnivalPlayerState* Player)
+{
+	if (!IsRunning() || !GetPlayers().Contains(Player))
+	{
+		return false;
+	}
+
+	AddScore(Player, -static_cast<float>(MissPenalty));
 	return true;
 }
 

@@ -29,8 +29,30 @@ public:
 	 * @return true if the hit counted; false if the minigame isn't running, the player isn't in it, or the duck is already down
 	 */
 	bool RegisterHit(AChaosCarnivalPlayerState* Player, ADuckTarget* Duck);
+	
+	/**
+	* Server only: takes MissPenalty points from a player who missed MissesBeforePenalty shots in a row.
+	*
+	* @param Player The player who missed
+	* @return true if the points were taken; false if the minigame isn't running or the player isn't in it
+	*/
+	bool RegisterMissPenalty(AChaosCarnivalPlayerState* Player);
+
+	/** Gets how many misses in a row cost a player points. */
+	int32 GetMissesBeforePenalty() const { return MissesBeforePenalty; }
+
+	/** Gets how many points a player loses for missing too many shots in a row. */
+	int32 GetMissPenalty() const { return MissPenalty; }
 
 protected:
 	/** Connects each player's pawn to the minigame, so their hits count. */
 	virtual void OnMinigameStarted_Implementation() override;
+	
+	/** How many misses in a row cost a player points. */
+	UPROPERTY(EditAnywhere, Category = "Duck Shooting", meta = (ClampMin = "1"))
+	int32 MissesBeforePenalty = 3;
+
+	/** Points a player loses for missing MissesBeforePenalty shots in a row. */
+	UPROPERTY(EditAnywhere, Category = "Duck Shooting", meta = (ClampMin = "0"))
+	int32 MissPenalty = 1;
 };
