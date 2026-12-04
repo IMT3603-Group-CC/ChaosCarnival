@@ -1,7 +1,9 @@
 #include "MinigameManager.h"
+#include "UI/ResultWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
 
 #include "Minigames/MinigameBase.h"
+#include "Minigames/SafeCracking/SafeRaceTypes.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerResources/JokerCardComponent.h"
@@ -167,11 +169,11 @@ TSoftObjectPtr<UWorld> AMinigameManager::TakeNextMinigameLevel(int32 PlayerCount
 		return Override;
 	}
 
-	// Crack the Safe needs a player at each of its four stations.
+	// Each safe racer needs an opponent and a station.
 	static const FSoftObjectPath SafeRace(TEXT("/Game/Minigames/SafeCracking/L_SafeCracking.L_SafeCracking"));
 	auto IsUnavailable = [PlayerCount](const TSoftObjectPtr<UWorld>& Level)
 	{
-		return Level.IsNull() || (PlayerCount != 4 && Level.ToSoftObjectPath() == SafeRace);
+		return Level.IsNull() || (!SafeRules::SupportsPlayerCount(PlayerCount) && Level.ToSoftObjectPath() == SafeRace);
 	};
 	RemainingMinigameLevels.RemoveAll(IsUnavailable);
 	if (RemainingMinigameLevels.IsEmpty())
@@ -536,6 +538,24 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 		*Minigame->GetMinigameName().ToString()
 	);
 
+	// GiveRewards uses the same placement lookup, so tied players see the same payout.
+	TArray<FMinigameStanding> Standings;
+	for (const FMinigameResult& Result : Minigame->GetResults())
+	{
+		auto& Row = Standings.AddDefaulted_GetRef();
+		Row.Placement = Result.Placement;
+		Row.Reward = Minigame->GetRewardForPlacement(Result.Placement);
+		if (IsValid(Result.Player))
+		{
+			Row.PlayerName = Result.Player->GetPlayerName();
+			Row.CharacterIndex = Result.Player->GetCharacterIndex();
+		}
+		else
+		{
+			Row.PlayerName = TEXT("Unknown player");
+		}
+	}
+	MulticastSetStandings(Standings);
 	GiveRewards(*Minigame);
 
 	// Leave the end of the minigame on screen for a moment, then close the curtain and go back behind it.
@@ -550,8 +570,33 @@ void AMinigameManager::HandleMinigameFinished(AMinigameBase* Minigame)
 	}
 }
 
+void AMinigameManager::MulticastSetStandings_Implementation(const TArray<FMinigameStanding>& Standings)
+{
+	for (UResultWidget* Widget : StandingsWidgets)
+	{
+		Widget->RemoveFromParent();
+	}
+	StandingsWidgets.Reset();
+	if (Standings.IsEmpty()) return;
+
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* Controller = It->Get();
+		if (!Controller || !Controller->GetLocalPlayer()) continue;
+		auto* Widget = CreateWidget<UResultWidget>(Controller, UResultWidget::StaticClass());
+		if (!Widget) continue;
+		Widget->SetStandings(Standings);
+		// Show one full-viewport result above the player and minigame HUDs.
+		constexpr int32 ResultsZOrder = 200;
+		Widget->AddToViewport(ResultsZOrder);
+		StandingsWidgets.Add(Widget);
+		break;
+	}
+}
+
 void AMinigameManager::CloseCurtainForBoard()
 {
+	MulticastSetStandings({});
 	Curtain->Close(FText::GetEmpty());
 	Curtain->WhenClosed(FSimpleDelegate::CreateUObject(this, &AMinigameManager::ReturnPlayersToBoard));
 }

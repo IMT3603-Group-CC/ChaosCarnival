@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Minigames/MinigameTypes.h"
 #include "GameFramework/Actor.h"
 #include "MinigameManager.generated.h"
 
@@ -179,6 +180,13 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	/** Displays the server's final rows on each local player's screen. An empty array dismisses the panels. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastSetStandings(const TArray<FMinigameStanding>& Standings);
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<class UResultWidget>> StandingsWidgets;
+
 	friend class FMinigamePickListTest;
 	friend class FMinigameCurtainTest;
 	friend class FPlayerLeaveTest;
@@ -204,7 +212,7 @@ private:
 
 	/** How long the end of a minigame stays on screen before the curtain closes to go back to the board. */
 	UPROPERTY(EditAnywhere, Category = "Minigame|Curtain", meta = (ClampMin = "0", Units = "s"))
-	float FinishHoldTime = 1.0f;
+	float FinishHoldTime = 4.0f;
 
 	/**
 	 * The curtain that closes on every player's screen while a minigame loads and while players move between the

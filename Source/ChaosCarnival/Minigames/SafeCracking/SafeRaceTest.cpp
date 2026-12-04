@@ -72,6 +72,20 @@ bool FSafeRaceAuthorityTest::RunTest(const FString& Parameters)
 		auto* Safe=World->SpawnActor<ACrackableSafe>(FVector(0,I*450,0),FRotator::ZeroRotator,Spawn);
 		Safe->Station=I; Race->Safes.Add(Safe);
 	}
+	for (int32 Count = 2; Count <= 3; ++Count)
+	{
+		auto* SmallerRace = World->SpawnActor<ASafeRaceManager>();
+		SmallerRace->Safes = Race->Safes;
+		TArray<AChaosCarnivalPlayerState*> Roster(Participants.GetData(), Count);
+		SmallerRace->StartMinigame(Roster);
+		TestEqual(TEXT("Only session players enter the standings"), SmallerRace->Standings.Num(), Count);
+		SmallerRace->StartTime = SmallerRace->Now();
+		SmallerRace->Pulse();
+		TestEqual(TEXT("Smaller race starts"), SmallerRace->Phase, ESafeRacePhase::Active);
+		SmallerRace->Finalize(INDEX_NONE);
+		SmallerRace->Cleanup();
+		TestEqual(TEXT("Results match the session roster"), SmallerRace->GetResults().Num(), Count);
+	}
 	Race->StartMinigame(Participants);
 	TestEqual(TEXT("Countdown starts automatically for all four participants"),Race->Phase,ESafeRacePhase::Countdown);
 	TestNotEqual(TEXT("Combinations differ"),Race->Secrets[0].Targets[0],Race->Secrets[1].Targets[0]);

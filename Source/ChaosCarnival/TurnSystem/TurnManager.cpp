@@ -1,9 +1,11 @@
 #include "TurnManager.h"
+#include "Tiles/TileManager.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Player/PlayerStatus/PlayerStatusComponent.h"
 #include "Core/ChaosCarnivalGameModeBase.h"
 #include "Core/ChaosCarnivalGameState.h"
@@ -23,9 +25,27 @@ ATurnManager::ATurnManager()
 void ATurnManager::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!IsValid(TileManager))
+	{
+		TActorIterator<ATileManager> Placed(GetWorld());
+		if (Placed) TileManager = *Placed;
+	}
 	if (GetNetMode() == NM_Client)
 	{
 		return;
+	}
+
+	if (!IsValid(TileManager))
+	{
+		TileManager = GetWorld()->SpawnActor<ATileManager>();
+		if (TileManager)
+		{
+			TileManager->BlueTileTag = BlueTileTag;
+			TileManager->RedTileTag = RedTileTag;
+			TileManager->ShopTileTag = ShopTileTag;
+			TileManager->MinigameTileTag = MinigameTileTag;
+			TileManager->TileTicketAmount = TileTicketAmount;
+		}
 	}
 
 	ApplyRequestedPlayerCount();
@@ -350,6 +370,15 @@ void ATurnManager::HandleMinigameEnded()
 	if (CurrentPhase != ETurnPhase::PlayingMinigame)
 	{
 		return;
+	}
+
+	// A player may have disconnected while the board pawns were parked.
+	for (int32 Index = 0; Index < RegisteredPlayers.Num(); ++Index)
+	{
+		if (const auto* State = GetBoardPlayerState(Index))
+		{
+			RefreshTilePositions(State->CurrentTile);
+		}
 	}
 
 	if (bPlayingTileMinigame)

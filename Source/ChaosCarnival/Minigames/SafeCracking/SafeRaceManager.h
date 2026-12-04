@@ -38,12 +38,12 @@ public:
 	/** Keeps the session locked from countdown through the results display until cleanup begins. */
 	bool IsLocked() const { return Phase >= ESafeRacePhase::Countdown && Phase < ESafeRacePhase::CleaningUp; }
 protected:
-	/** Validates four distinct participants and four safes, then seeds equal-length combinations and a shared start time. */
+	/** Validates the participants and their stations, then seeds equal-length combinations and a shared start time. */
 	virtual void OnMinigameStarted_Implementation() override;
 private:
 	/** Applies the confirmation cooldown and updates the stage, penalty or winner for an accepted input. */
 	void ResolveConfirmation(int32 Slot, double Time);
-	/** Starts the standalone race when four pawns have player states. */
+	/** Starts the standalone race when the session roster is ready. */
 	void TryStartStandaloneRace();
 	/** Starts ready competitors and seeds their dial clocks at the end of the countdown. */
 	void ActivateRace(double Time);
@@ -63,7 +63,7 @@ private:
 	void Forfeit(int32 Slot);
 	/** Returns the participant's standings index, or INDEX_NONE when the pawn has no entry. */
 	int32 FindSlot(const ASafeCrackingPawn* Pawn) const;
-	FSafeSecret Secrets[4];
+	FSafeSecret Secrets[SafeRules::MaxPlayers];
 	FTimerHandle PulseTimer;
 	FTimerHandle CleanupTimer;
 	bool bStandalone = false;

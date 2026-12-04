@@ -46,3 +46,22 @@ struct FMinigameReward
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Minigame", meta = (ClampMin = "0"))
 	int32 JokerCards = 0;
 };
+
+/** Snapshot sent to the result screen so each client can resolve the portrait locally. */
+USTRUCT()
+struct FMinigameStanding
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FString PlayerName;
+
+	UPROPERTY()
+	int32 CharacterIndex = INDEX_NONE;
+
+	UPROPERTY()
+	int32 Placement = 0;
+
+	UPROPERTY()
+	FMinigameReward Reward;
+};

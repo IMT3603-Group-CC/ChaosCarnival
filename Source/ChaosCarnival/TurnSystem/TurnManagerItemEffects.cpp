@@ -1,5 +1,4 @@
 #include "TurnManager.h"
-#include "Movement/BoardPawnMovementComponent.h"
 #include "Player/Health/HealthComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -349,27 +348,8 @@ int32 ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 		}
 	}
 
-	// Same spot on the tile as in normal movement. Moved through the board component so every machine sees it.
-	APawn* Pawn = RegisteredPlayers.IsValidIndex(PlayerIndex) && IsValid(RegisteredPlayers[PlayerIndex])
-		? RegisteredPlayers[PlayerIndex]->GetPawn()
-		: nullptr;
-	if (IsValid(Pawn))
-	{
-		const FVector Location = Tile->GetActorLocation() + FVector(
-			(PlayerIndex % 2 == 0 ? -50.0f : 50.0f),
-			(PlayerIndex < 2 ? -50.0f : 50.0f),
-			PawnHeightOffset
-		);
-		if (UBoardPawnMovementComponent* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>())
-		{
-			Movement->StartTravel(Location, 0.05f);
-			Movement->StopTravel(true);
-		}
-		else
-		{
-			Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
-		}
-	}
+	RefreshTilePositions(StartingTile);
+	RefreshTilePositions(Tile);
 
 	UE_LOG(LogTemp, Warning, TEXT("Player %d was pushed back %d tiles to %s."), PlayerIndex + 1, Moved, *Tile->GetName());
 	return Moved;

@@ -118,18 +118,19 @@ void USafeCrackingWidget::NativeOnInitialized()
 	Panel({105,695},{990,65});
 	Panel({205,803},{1200,62});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("CRACK THE SAFE"),25,{56,42},{600,42},SafeUI::Gold);
-	SafeUI::Text(WidgetTree,Canvas,TEXT("FOUR SAFES. ONE WINNER."),13,{58,88},{500,30});
+	SafeUI::Text(WidgetTree,Canvas,TEXT("BE THE FIRST TO CRACK YOUR SAFE"),13,{58,88},{500,30});
 	Timer = SafeUI::Text(WidgetTree,Canvas,FString::Printf(TEXT("%04.1f"), SafeRules::Duration),52,{704,33},{230,75});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("SECONDS"),11,{727,108},{180,25});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("THE RACE"),25,{1135,176},{410,40},SafeUI::Gold);
 	LeaderboardNote = SafeUI::Text(WidgetTree,Canvas,TEXT("Ranks provisional until first lock"),12,{1137,215},{410,28});
-	for (int32 I=0; I<4; ++I)
+	for (int32 I=0; I<SafeRules::MaxPlayers; ++I)
 	{
 		auto* Row = CreateWidget<USafeLeaderboardEntry>(GetOwningPlayer(),USafeLeaderboardEntry::StaticClass());
 		SafeUI::Place(Canvas,Row,{1135.f,255.f+I*130},{410,116}); Rows.Add(Row);
+		Row->SetVisibility(ESlateVisibility::Collapsed);
 	}
 	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT(""),18,{66,216},{365,40});
-	Prompt = SafeUI::Text(WidgetTree,Canvas,TEXT("Waiting for four players"),21,{120,708},{990,50});
+	Prompt = SafeUI::Text(WidgetTree,Canvas,TEXT("Waiting for players"),21,{120,708},{990,50});
 	Result = SafeUI::Text(WidgetTree,Canvas,TEXT(""),30,{440,146},{660,70},SafeUI::Gold); Result->SetAutoWrapText(true);
 	SafeUI::Text(WidgetTree,Canvas,TEXT("A / LEFT   Rotate left       D / RIGHT   Rotate right       ENTER   Confirm"),17,{230,819},{1250,40});
 	SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -167,7 +168,7 @@ void USafeCrackingWidget::UpdatePrompt(const ASafeRaceManager& Race, const ASafe
 	FString Message;
 	switch(Race.Phase)
 	{
-	case ESafeRacePhase::WaitingForPlayers: Message=TEXT("Waiting for four players"); break;
+	case ESafeRacePhase::WaitingForPlayers: Message=TEXT("Waiting for players"); break;
 	case ESafeRacePhase::Countdown: Message=FString::Printf(TEXT("%d"),FMath::Max(1,FMath::CeilToInt(Race.StartTime-Race.Now()))); break;
 	case ESafeRacePhase::Active:
 		Message=Local && Local->Status==ESafeStatus::Failed?TEXT("TIME UP. Watch the remaining players."):TEXT("Press ENTER on the loudest click.");
@@ -189,6 +190,7 @@ void USafeCrackingWidget::UpdateStandings(const ASafeRaceManager& Race, int32 Lo
 	LeaderboardNote->SetText(FText::FromString(Race.Phase >= ESafeRacePhase::Finished ? TEXT("Final standings") : (Verified ? TEXT("Ranked by verified locks") : TEXT("Ranks provisional until first lock"))));
 	for (int32 I=0; I<Race.Standings.Num() && I<Rows.Num(); ++I)
 	{
+		Rows[I]->SetVisibility(ESlateVisibility::HitTestInvisible);
 		const auto& Row = Race.Standings[I]; Rows[I]->UpdateRow(Row,I==LocalSlot,Delta);
 		auto* RowSlot = Cast<UCanvasPanelSlot>(Rows[I]->Slot);
 		const FVector2D Position=RowSlot->GetPosition();

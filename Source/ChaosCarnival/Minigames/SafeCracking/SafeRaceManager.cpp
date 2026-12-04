@@ -16,12 +16,11 @@ ASafeRaceManager::ASafeRaceManager()
 	bAlwaysRelevant = true;
 	TimeLimit = 0;
 	MinigameName = FText::FromString(TEXT("Crack the Safe"));
-	Intro = FText::FromString(TEXT("Four safes. One winner."));
+	Intro = FText::FromString(TEXT("Be the first to crack your safe."));
 	Controls = FText::FromString(TEXT("A / Left or D / Right: turn dial\nEnter: confirm"));
 	Instructions = FText::FromString(FString::Printf(TEXT("Follow the turn direction for each lock. Press Enter on the loudest click. A miss costs %d seconds. First to lock three numbers wins."), SafeRules::MissPenaltySeconds));
 	PawnClass = ASafeCrackingPawn::StaticClass();
-	PlacementRewards.SetNum(1);
-	for (int32 I = 0; I < 4; ++I) SpawnPoints.Add(FTransform(FRotator::ZeroRotator, FVector(-260, (I - 1.5) * 450, 100)));
+	for (int32 I = 0; I < SafeRules::MaxPlayers; ++I) SpawnPoints.Add(FTransform(FRotator::ZeroRotator, FVector(-260, (I - 1.5) * 450, 100)));
 }
 
 FTransform ASafeRaceManager::GetSpawnTransform(int32 PlayerIndex) const
@@ -55,7 +54,7 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 {
 	if (!HasAuthority() || Phase != ESafeRacePhase::WaitingForPlayers) return;
 	const auto Participants = GetPlayers();
-	if (Participants.Num() != 4 || Safes.Num() != 4) { Finalize(INDEX_NONE); return; }
+	if (!SafeRules::SupportsPlayerCount(Participants.Num()) || Safes.Num() < Participants.Num()) { Finalize(INDEX_NONE); return; }
 	TSet<ASafeCrackingPawn*> Unique;
 	for (auto* Player : Participants)
 	{
@@ -69,7 +68,7 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 	const int32 Legs[3] = {FMath::RandRange(22, 35), FMath::RandRange(22, 35), FMath::RandRange(22, 35)};
 	const int32 Offset = FMath::RandRange(0, 99);
 	StartTime = Now() + 3;
-	for (int32 I = 0; I < 4; ++I)
+	for (int32 I = 0; I < Participants.Num(); ++I)
 	{
 		auto* Pawn = CastChecked<ASafeCrackingPawn>(Participants[I]->GetPawn());
 		FSafeStanding& Row = Standings.AddDefaulted_GetRef();
@@ -169,17 +168,18 @@ void ASafeRaceManager::Pulse()
 
 void ASafeRaceManager::TryStartStandaloneRace()
 {
-	if (!Cast<ASafeRaceGameMode>(GetWorld()->GetAuthGameMode())) return;
+	const auto* Mode = GetWorld()->GetAuthGameMode<ASafeRaceGameMode>();
+	if (!Mode) return;
 	TArray<AChaosCarnivalPlayerState*> Participants;
 	for (TActorIterator<ASafeCrackingPawn> It(GetWorld()); It; ++It)
 		if (auto* PS = It->GetPlayerState<AChaosCarnivalPlayerState>()) Participants.Add(PS);
-	if (Participants.Num() == 4 && !IsRunning()) { bStandalone = true; StartMinigame(Participants); }
+	if (Participants.Num() == Mode->GetRacePlayerCount() && !IsRunning()) { bStandalone = true; StartMinigame(Participants); }
 }
 
 void ASafeRaceManager::ActivateRace(double Time)
 {
 	Phase = ESafeRacePhase::Active;
-	for (int32 I = 0; I < 4; ++I)
+	for (int32 I = 0; I < Standings.Num(); ++I)
 	{
 		if (Standings[I].Status == ESafeStatus::Ready) Standings[I].Status = ESafeStatus::Cracking;
 		Secrets[I].IntegratedAt = Time;
@@ -214,6 +214,7 @@ void ASafeRaceManager::Finalize(int32 Slot)
 	if (!HasAuthority() || Phase >= ESafeRacePhase::Finished) return;
 	// Commit before rewards, callbacks or visuals: a second completion cannot enter this transaction.
 	FinishedTime = Now(); Phase = ESafeRacePhase::Finished; WinnerSlot = Slot;
+	// If nobody opens a safe, keep the final ranks for display but clear the race's payouts.
 	if (Slot != INDEX_NONE) { Standings[Slot].Status = ESafeStatus::Winner; Safes[Slot]->Open(); }
 	else PlacementRewards.Empty();
 	Rank();
@@ -223,12 +224,11 @@ void ASafeRaceManager::Finalize(int32 Slot)
 		auto& Row = Standings[I]; Secrets[I].Rotation = 0;
 		if (Row.Status == ESafeStatus::Cracking || Row.Status == ESafeStatus::Ready || Row.Status == ESafeStatus::Waiting) Row.Status = ESafeStatus::Finished;
 		if (Participants.IsValidIndex(I)) SetScore(Participants[I], 5 - Row.Rank);
-	}
-	if (bStandalone && Slot != INDEX_NONE)
-	{
-		if (auto* PS = Secrets[Slot].Pawn->GetPlayerState<AChaosCarnivalPlayerState>())
+		// Standalone races pay each player here. During a board game the minigame manager grants the rewards.
+		if (bStandalone && Slot != INDEX_NONE && Participants.IsValidIndex(I) && IsValid(Participants[I]))
 		{
-			const auto Reward = GetRewardForPlacement(1);
+			auto* PS = Participants[I];
+			const auto Reward = GetRewardForPlacement(Row.Rank);
 			PS->GetTicketComponent()->AddTickets(Reward.Tickets);
 			PS->GetJokerCardComponent()->AddJokerCards(Reward.JokerCards);
 		}

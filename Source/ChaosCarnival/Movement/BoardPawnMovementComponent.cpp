@@ -2,6 +2,8 @@
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
@@ -21,6 +23,10 @@ UBoardPawnMovementComponent::UBoardPawnMovementComponent()
 		TEXT("/Game/FAB/Animations/RPGHeroSquadAnimations/AnimalHero/InPlace/Anim_RunForwardBattle_IP_AnimalHero"));
 	IdleAnimation = Idle.Object;
 	MovingAnimation = Run.Object;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spiral(TEXT("/Game/Board/Portals/M_GateSpiral.M_GateSpiral"));
+	PortalPlane = Plane.Object;
+	PortalMaterial = Spiral.Object;
 }
 
 void UBoardPawnMovementComponent::BeginPlay()
@@ -77,6 +83,7 @@ double UBoardPawnMovementComponent::GetServerTime() const
 void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float Duration)
 {
 	if (!GetOwner()->HasAuthority()) return;
+	Travel.bPortal = false;
 	Travel.Start = GetOwner()->GetActorLocation();
 	Travel.Destination = Destination;
 	Travel.StartTime = GetServerTime();
@@ -90,7 +97,16 @@ void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float 
 void UBoardPawnMovementComponent::StopTravel(bool bComplete)
 {
 	if (!GetOwner()->HasAuthority()) return;
-	Travel.Destination = bComplete ? Travel.Destination : GetOwner()->GetActorLocation();
+	if (Travel.bPortal && bComplete)
+	{
+		// Finish at the exit even when a timer runs before the final animation tick.
+		SamplePortal(1.f);
+	}
+	if (!bComplete)
+	{
+		Travel.Destination = Travel.bPortal ? Travel.Start : GetOwner()->GetActorLocation();
+	}
+	Travel.bPortal = false;
 	Travel.Start = Travel.Destination;
 	Travel.Duration = 0.0f;
 	Travel.Facing = GetOwner()->GetActorRotation();
@@ -100,6 +116,14 @@ void UBoardPawnMovementComponent::StopTravel(bool bComplete)
 
 void UBoardPawnMovementComponent::OnRep_Travel()
 {
+	ClearPortalVisuals();
+	if (Travel.bPortal)
+	{
+		BeginPortalVisuals();
+		SamplePortal(FMath::Clamp(static_cast<float>((GetServerTime() - Travel.StartTime) / Travel.Duration), 0.f, 1.f));
+		UpdateAnimation(true);
+		return;
+	}
 	GetOwner()->SetActorLocationAndRotation(Travel.Duration > 0.0f ? Travel.Start : Travel.Destination,
 		Travel.Facing, false, nullptr, ETeleportType::TeleportPhysics);
 	UpdateAnimation(IsMoving());
@@ -111,7 +135,14 @@ void UBoardPawnMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (!IsMoving()) return;
 	const float Alpha = FMath::Clamp(static_cast<float>((GetServerTime() - Travel.StartTime) / Travel.Duration), 0.0f, 1.0f);
-	GetOwner()->SetActorLocation(FMath::Lerp(Travel.Start, Travel.Destination, Alpha), false);
+	if (Travel.bPortal)
+	{
+		SamplePortal(Alpha);
+	}
+	else
+	{
+		GetOwner()->SetActorLocation(FMath::Lerp(Travel.Start, Travel.Destination, Alpha), false);
+	}
 	UpdateAnimation(Alpha < 1.0f);
 }
 

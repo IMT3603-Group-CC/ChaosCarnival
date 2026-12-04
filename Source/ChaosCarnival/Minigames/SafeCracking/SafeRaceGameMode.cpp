@@ -14,10 +14,16 @@ ASafeRaceGameMode::ASafeRaceGameMode()
 	bPauseable = false;
 }
 
+int32 ASafeRaceGameMode::GetRacePlayerCount() const
+{
+	const int32 Requested = GetRequestedPlayerCount();
+	return Requested == INDEX_NONE ? SafeRules::MaxPlayers : FMath::Clamp(Requested, SafeRules::MinPlayers, SafeRules::MaxPlayers);
+}
+
 void ASafeRaceGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& ID, FString& Error)
 {
 	Super::PreLogin(Options, Address, ID, Error);
-	if (GetNumPlayers() >= 4) Error = TEXT("This safe race is full.");
+	if (GetNumPlayers() >= GetRacePlayerCount()) Error = TEXT("This safe race is full.");
 	for (TActorIterator<ASafeRaceManager> It(GetWorld()); It; ++It)
 		if (It->Phase != ESafeRacePhase::WaitingForPlayers) Error = TEXT("This safe race has already started.");
 }
@@ -26,7 +32,7 @@ void ASafeRaceGameMode::HandleStartingNewPlayer_Implementation(APlayerController
 {
 	int32 Competitors = 0;
 	for (TActorIterator<ASafeCrackingPawn> It(GetWorld()); It; ++It) if (It->GetController()) ++Competitors;
-	bool Closed = Competitors >= 4;
+	bool Closed = Competitors >= GetRacePlayerCount();
 	for (TActorIterator<ASafeRaceManager> It(GetWorld()); It; ++It) Closed |= It->Phase != ESafeRacePhase::WaitingForPlayers;
 	// PreLogin can overlap across connections; enforce capacity again before possession.
 	if (Closed) { NewPlayer->StartSpectatingOnly(); return; }

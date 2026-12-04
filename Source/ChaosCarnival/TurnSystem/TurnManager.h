@@ -5,6 +5,7 @@
 #include "TimerManager.h"
 #include "TurnManager.generated.h"
 
+class ATileManager;
 class USlotMachineMechanic;
 class AChaosCarnivalPlayerController;
 class AChaosCarnivalPlayerState;
@@ -337,7 +338,7 @@ public:
 
 	/** The actor tag that marks shop tiles. The manager is placed in the level, so clients can read it too. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
-	FName GetShopTileTag() const { return ShopTileTag; }
+	FName GetShopTileTag() const;
 
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Board")
@@ -417,6 +418,9 @@ private:
 	void StartNextRound();
 	void EndGame();
 	void StartNextTile();
+
+	FVector GetTileStandingLocation(AActor* Tile, int32 PlayerIndex) const;
+	void RefreshTilePositions(AActor* Tile);
 	void CompleteTileStep();
 	void FinishBoardMovement();
 
@@ -457,6 +461,7 @@ private:
 	int32 PathChoiceRequestId = 0;
 
 	friend class FBoardTileMovementTest;
+	friend class FBoardPortalTest;
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
@@ -519,6 +524,10 @@ private:
 	UFUNCTION()
 	void HandleMinigameEnded();
 
+	/** Optional board actor. If unset, use the placed TileManager or spawn one with the board defaults. */
+	UPROPERTY(EditInstanceOnly, Category = "Board")
+	TObjectPtr<ATileManager> TileManager;
+
 	/** Uses the player count from the launch options, if the GameMode was given one. */
 	void ApplyRequestedPlayerCount();
 
@@ -550,24 +559,20 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	TObjectPtr<AMinigameManager> MinigameManager;
 
-	/** Landing on a tile with this actor tag starts a minigame. Add it to a tile in the level, or to a tile Blueprint's defaults. */
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	// Serialized settings from boards saved before tile rules moved to ATileManager.
+	UPROPERTY()
 	FName MinigameTileTag = TEXT("MinigameTile");
 
-	/** Landing on a tile with this actor tag gives the player TileTicketAmount tickets. */
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY()
 	FName BlueTileTag = TEXT("BlueTile");
 
-	/** Landing on a tile with this actor tag takes TileTicketAmount tickets, or all the player has if they have fewer. */
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY()
 	FName RedTileTag = TEXT("RedTile");
 
-	/** Landing on a tile with this actor tag opens the shop for the player who landed there. */
-	UPROPERTY(EditAnywhere, Category = "Turn")
+	UPROPERTY()
 	FName ShopTileTag = TEXT("ShopTile");
 
-	/** How many tickets a blue tile gives and a red tile takes. */
-	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "0"))
+	UPROPERTY()
 	int32 TileTicketAmount = 3;
 
 	/** True while the minigame being played was started by a minigame tile, false for the end-of-round minigame. */
