@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Components/SplineMeshComponent.h"
 #include "RollercoasterTrack.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -18,8 +19,8 @@ class UStaticMesh;
  * (Alt-drag a point to add one). Rotate a point around the track direction to bank the track there.
  *
  * The track is built along the spline automatically: two rails, cross ties under them, and support pillars
- * down to the ground. Out of the box it uses the engine's basic shapes with the board map's carnival materials
- * (gold rails, iron ties, purple pillars); set your own meshes and materials under Look to restyle it.
+ * down to the ground. The meshes and materials are set in BP_RollercoasterTrack, under Look; place that, not this class.
+ * Every mesh is stretched to the sizes set here and centred by its bounds, so any mesh of the right shape works.
  * The spline itself runs along the middle, between the rails.
  *
  * The track only shows where the cart goes. It does not move anything itself; see ARollercoasterCart.
@@ -53,17 +54,17 @@ protected:
 
 	// Rails
 
-	/** The rail mesh, bent along the track. Leave empty for a cylinder. A custom mesh should point along its X axis. */
+	/** The rail mesh, bent along the track and stretched to RailRadius. For example the engine's Cylinder. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails")
 	TObjectPtr<UStaticMesh> RailMesh;
 
-	/** Material for the rails. Leave empty to use RailColor. */
+	/** The rail mesh's axis that runs along the track. Z for the engine's Cylinder. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails")
+	TEnumAsByte<ESplineMeshAxis::Type> RailMeshAxis = ESplineMeshAxis::X;
+
+	/** Material for the rails. Leave empty to use the mesh's own. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails")
 	TObjectPtr<UMaterialInterface> RailMaterial;
-
-	/** The rails' colour when no material is set. */
-	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails")
-	FLinearColor RailColor = FLinearColor(0.56f, 0.27f, 0.045f);
 
 	/** Distance between the two rails, centre to centre. Matches the wheels of SM_CoasterCart. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Rails", meta = (ClampMin = "0", Units = "cm"))
@@ -79,17 +80,13 @@ protected:
 
 	// Ties
 
-	/** The cross tie mesh. Leave empty for a box. A custom mesh should be centred, with X along the track and Y across it. */
+	/** The cross tie mesh, stretched to TieSize. X should run along the track and Y across it. For example the engine's Cube. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Ties")
 	TObjectPtr<UStaticMesh> TieMesh;
 
-	/** Material for the ties. Leave empty to use TieColor. */
+	/** Material for the ties. Leave empty to use the mesh's own. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Ties")
 	TObjectPtr<UMaterialInterface> TieMaterial;
-
-	/** The ties' colour when no material is set. */
-	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Ties")
-	FLinearColor TieColor = FLinearColor(0.025f, 0.035f, 0.045f);
 
 	/** Distance between ties along the track. 0 turns ties off. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Ties", meta = (ClampMin = "0", Units = "cm"))
@@ -101,17 +98,13 @@ protected:
 
 	// Pillars
 
-	/** The pillar mesh. Leave empty for a cylinder. A custom mesh should be centred and 100 cm tall along Z. */
+	/** The pillar mesh, stretched to PillarRadius and down to the ground. Should stand upright along Z. For example the engine's Cylinder. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Pillars")
 	TObjectPtr<UStaticMesh> PillarMesh;
 
-	/** Material for the pillars. Leave empty to use PillarColor. */
+	/** Material for the pillars. Leave empty to use the mesh's own. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Pillars")
 	TObjectPtr<UMaterialInterface> PillarMaterial;
-
-	/** The pillars' colour when no material is set. */
-	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Pillars")
-	FLinearColor PillarColor = FLinearColor(0.075f, 0.012f, 0.12f);
 
 	/** Distance between pillars along the track. 0 turns pillars off. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Look|Pillars", meta = (ClampMin = "0", Units = "cm"))
@@ -155,6 +148,17 @@ public:
 	UFUNCTION(CallInEditor, Category = "Rollercoaster")
 	void RebuildTrack();
 
+	/**
+	 * Copies the shape and position of Copy Shape From onto this track.
+	 * Use it to swap a placed track for another class (such as BP_RollercoasterTrack) without losing its shape.
+	 */
+	UFUNCTION(CallInEditor, Category = "Rollercoaster|Copy Shape")
+	void CopyShape();
+
+	/** The track whose shape Copy Shape copies. Not saved. */
+	UPROPERTY(EditInstanceOnly, Transient, Category = "Rollercoaster|Copy Shape")
+	TObjectPtr<ARollercoasterTrack> CopyShapeFrom;
+
 private:
 
 	/** Removes everything RebuildTrack made. */
@@ -179,16 +183,14 @@ private:
 	 * @param Material Its material, or nullptr for the mesh's own
 	 * @param ForwardAxis The mesh's axis that points along the track
 	 * @param CrossScale How much to scale the mesh across the track
+	 * @param CrossOffset How far to move the scaled mesh sideways and up, to centre it on the line
 	 * @param SideOffset How far right of the spline to lay it (negative is left)
 	 * @param PieceLength About how long each piece should be
 	 */
-	void AddBentMesh(UStaticMesh* Mesh, UMaterialInterface* Material, uint8 ForwardAxis, const FVector2D& CrossScale, float SideOffset, float PieceLength);
+	void AddBentMesh(UStaticMesh* Mesh, UMaterialInterface* Material, uint8 ForwardAxis, const FVector2D& CrossScale, const FVector2D& CrossOffset, float SideOffset, float PieceLength);
 
 	/** Makes an instanced mesh component for many copies of one mesh. */
 	UInstancedStaticMeshComponent* AddInstancedMesh(UStaticMesh* Mesh, UMaterialInterface* Material);
-
-	/** Gets the material to use: the custom one if set, otherwise the basic shape material in the given colour. */
-	UMaterialInterface* GetMaterial(UMaterialInterface* Custom, const FLinearColor& Color);
 
 	/** Applies the shared settings (collision, mobility) and registers a generated component. */
 	void FinishComponent(UPrimitiveComponent* Component);

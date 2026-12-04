@@ -57,9 +57,10 @@ struct FRollercoasterSceneryLayer
 
 /**
  * Natural surroundings for the rollercoaster: an island of ground under the track, water around it,
- * and trees, rocks, grass and flowers scattered over it, using the board map's forest pack.
+ * and trees, rocks, grass and flowers scattered over it.
+ * The meshes, materials and scatter layers are set in BP_RollercoasterScenery, using the board map's forest pack.
  *
- * Place it under the track and pick the Track. The island's top is at the actor's height, and by default
+ * Place BP_RollercoasterScenery under the track and pick the Track. The island's top is at the actor's height, and by default
  * it grows to fit the whole track. Everything is rebuilt whenever the actor, its settings or the track change,
  * and the same Seed always gives the same layout. Trees and rocks keep clear of the track.
  */
@@ -115,7 +116,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Scenery|Water")
 	bool bWater = true;
 
-	/** The water material. */
+	/** A flat mesh for the water, stretched to WaterSize. For example the engine's Plane. */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Water", meta = (EditCondition = "bWater"))
+	TObjectPtr<UStaticMesh> WaterMesh;
+
+	/** The water material. Leave empty to use the mesh's own. */
 	UPROPERTY(EditAnywhere, Category = "Scenery|Water", meta = (EditCondition = "bWater"))
 	TObjectPtr<UMaterialInterface> WaterMaterial;
 

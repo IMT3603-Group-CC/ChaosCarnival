@@ -7,16 +7,9 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
-	// The forest pack used by the board map.
-	const TCHAR* ForestMesh = TEXT("/Game/FAB/Maps/RPGTinyFantasyForest/Mesh/");
-
-	// The engine's flat plane, 100 cm square, used for the water.
-	const TCHAR* SceneryPlanePath = TEXT("/Engine/BasicShapes/Plane.Plane");
-
 	// Track points sampled to measure how far something is from it, and to fit the island to it.
 	constexpr float TrackSampleSpacing = 200.f;
 
@@ -25,61 +18,15 @@ namespace
 
 	// How far above and below the actor to look for the island's surface.
 	constexpr float GroundSearchHeight = 20000.f;
-
-	UStaticMesh* FindForestMesh(const TCHAR* Folder, const TCHAR* Name)
-	{
-		const FString Path = FString::Printf(TEXT("%s%s/%s.%s"), ForestMesh, Folder, Name, Name);
-		ConstructorHelpers::FObjectFinder<UStaticMesh> Finder(*Path);
-		return Finder.Succeeded() ? Finder.Object : nullptr;
-	}
-
-	FRollercoasterSceneryLayer MakeLayer(UStaticMesh* Mesh, int32 Count, FVector2D Scale, float Clearance, FVector2D Radius, bool bCollision,
-		int32 ClusterCount = 0, float ClusterRadius = 0.f)
-	{
-		FRollercoasterSceneryLayer Layer;
-		Layer.Mesh = Mesh;
-		Layer.Count = Count;
-		Layer.ScaleRange = Scale;
-		Layer.TrackClearance = Clearance;
-		Layer.RadiusRange = Radius;
-		Layer.bCollision = bCollision;
-		Layer.ClusterCount = ClusterCount;
-		Layer.ClusterRadius = ClusterRadius;
-		return Layer;
-	}
 }
 
 ARollercoasterScenery::ARollercoasterScenery()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
+	// The meshes, materials and scatter layers are set in BP_RollercoasterScenery.
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
-
-	GroundMesh = FindForestMesh(TEXT("LandMass"), TEXT("SM_LM100RND"));
-
-	// The board map's ocean, tinted purple for its night look.
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
-		TEXT("/Game/FAB/Materials/RPGTinyFantasyForest/MI_Ocean.MI_Ocean"));
-	WaterMaterial = Water.Succeeded() ? Water.Object : nullptr;
-
-	// Trees and rocks keep well clear of the track; grass and flowers can grow right up to it.
-	// Trees grow in groves with a few loners, grass in patches over a thin even cover, flowers in small clumps.
-	UStaticMesh* Tree = FindForestMesh(TEXT("TreePlant"), TEXT("SM_TreeB"));
-	UStaticMesh* Grass = FindForestMesh(TEXT("TreePlant"), TEXT("SM_GrassA"));
-	UStaticMesh* Flower = FindForestMesh(TEXT("TreePlant"), TEXT("SM_FlowerA"));
-	ScatterLayers = {
-		MakeLayer(Tree, 70, FVector2D(0.8f, 1.4f), 500.f, FVector2D(0.f, 0.92f), true, 7, 1400.f),
-		MakeLayer(Tree, 15, FVector2D(0.8f, 1.3f), 500.f, FVector2D(0.f, 0.92f), true),
-		MakeLayer(FindForestMesh(TEXT("BuildingUtilityDeco"), TEXT("SM_TreeStump")), 12, FVector2D(0.8f, 1.2f), 300.f, FVector2D(0.f, 0.9f), true),
-		MakeLayer(FindForestMesh(TEXT("Rock"), TEXT("SM_RockA")), 5, FVector2D(0.7f, 1.3f), 400.f, FVector2D(0.6f, 0.95f), true),
-		MakeLayer(FindForestMesh(TEXT("Rock"), TEXT("SM_RockF")), 5, FVector2D(0.7f, 1.3f), 400.f, FVector2D(0.6f, 0.95f), true),
-		MakeLayer(FindForestMesh(TEXT("Rock"), TEXT("SM_RockG")), 4, FVector2D(0.7f, 1.3f), 400.f, FVector2D(0.6f, 0.95f), true),
-		MakeLayer(FindForestMesh(TEXT("Rock"), TEXT("SM_RockL")), 3, FVector2D(0.7f, 1.3f), 400.f, FVector2D(0.6f, 0.95f), true),
-		MakeLayer(Grass, 1200, FVector2D(0.8f, 1.6f), 0.f, FVector2D(0.f, 0.97f), false, 35, 800.f),
-		MakeLayer(Grass, 400, FVector2D(0.7f, 1.3f), 0.f, FVector2D(0.f, 0.97f), false),
-		MakeLayer(Flower, 350, FVector2D(0.8f, 1.3f), 0.f, FVector2D(0.f, 0.95f), false, 40, 350.f),
-	};
 }
 
 void ARollercoasterScenery::OnConstruction(const FTransform& Transform)
@@ -166,6 +113,7 @@ void ARollercoasterScenery::BuildGround(float Radius)
 {
 	if (!GroundMesh)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: no Ground Mesh is set. Place BP_RollercoasterScenery instead of the C++ class."), *GetName());
 		return;
 	}
 
@@ -202,22 +150,33 @@ void ARollercoasterScenery::BuildWater(float Radius)
 		return;
 	}
 
-	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, SceneryPlanePath);
-	if (!Plane)
+	if (!WaterMesh)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: no Water Mesh is set, so there is no water."), *GetName());
+		return;
+	}
+
+	const FBox Bounds = WaterMesh->GetBoundingBox();
+	const FVector Size = Bounds.GetSize();
+	if (Size.X <= KINDA_SMALL_NUMBER || Size.Y <= KINDA_SMALL_NUMBER)
 	{
 		return;
 	}
 
+	// Stretch the mesh to the water's width, with its middle under the actor and its top at the water's depth.
 	const float Width = Radius * 2.f * WaterSize;
+	const FVector Scale(Width / Size.X, Width / Size.Y, 1.f);
+	const FVector Centre = Bounds.GetCenter();
+	const FVector Offset(-Centre.X * Scale.X, -Centre.Y * Scale.Y, -WaterDepth - Bounds.Max.Z);
 
 	UStaticMeshComponent* Water = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
-	Water->SetStaticMesh(Plane);
+	Water->SetStaticMesh(WaterMesh);
 	if (WaterMaterial)
 	{
 		Water->SetMaterial(0, WaterMaterial);
 	}
-	Water->SetRelativeLocation(FVector(0.f, 0.f, -WaterDepth));
-	Water->SetRelativeScale3D(FVector(Width / 100.f, Width / 100.f, 1.f));
+	Water->SetRelativeLocation(Offset);
+	Water->SetRelativeScale3D(Scale);
 	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Water->SetCastShadow(false);
 	FinishComponent(Water);
