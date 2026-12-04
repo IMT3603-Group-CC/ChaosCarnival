@@ -9,13 +9,13 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Engine.h"
+#include "UI/CarnivalPalette.h"
 
 namespace
 {
-	// The carnival palette, the same as the tent curtain and the player characters.
-	const FLinearColor AgedIvory(0.81f, 0.71f, 0.52f);
-	const FLinearColor TarnishedGold(0.69f, 0.35f, 0.065f);
-	const FLinearColor Crimson(0.42f, 0.012f, 0.035f);
+	using CarnivalPalette::AgedIvory;
+	using CarnivalPalette::TarnishedGold;
+	using CarnivalPalette::Crimson;
 
 	void StyleText(UTextBlock* Text, int32 Size, const FLinearColor& Color)
 	{

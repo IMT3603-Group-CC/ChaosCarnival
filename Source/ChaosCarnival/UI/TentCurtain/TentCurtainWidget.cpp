@@ -11,14 +11,14 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Styling/SlateBrush.h"
+#include "UI/CarnivalPalette.h"
 
 namespace
 {
-	// The carnival palette, the same colours as the player characters' materials.
-	const FLinearColor Crimson(0.42f, 0.012f, 0.035f);
-	const FLinearColor AgedIvory(0.81f, 0.71f, 0.52f);
-	const FLinearColor TarnishedGold(0.69f, 0.35f, 0.065f);
-	const FLinearColor MidnightPurple(0.13f, 0.023f, 0.25f);
+	using CarnivalPalette::Crimson;
+	using CarnivalPalette::AgedIvory;
+	using CarnivalPalette::TarnishedGold;
+	using CarnivalPalette::MidnightPurple;
 	const FLinearColor SeamShadow(0.035f, 0.008f, 0.06f);
 
 	constexpr int32 StripesPerFlap = 7;
