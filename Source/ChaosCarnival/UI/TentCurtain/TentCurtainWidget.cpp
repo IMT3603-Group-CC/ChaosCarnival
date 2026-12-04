@@ -1,5 +1,6 @@
 #include "UI/TentCurtain/TentCurtainWidget.h"
 
+#include "UI/CarnivalPalette.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -15,9 +16,9 @@
 namespace
 {
 	// The carnival palette, the same colours as the player characters' materials.
-	const FLinearColor Crimson(0.42f, 0.012f, 0.035f);
-	const FLinearColor AgedIvory(0.81f, 0.71f, 0.52f);
-	const FLinearColor TarnishedGold(0.69f, 0.35f, 0.065f);
+	using CarnivalPalette::Crimson;
+	using CarnivalPalette::AgedIvory;
+	using CarnivalPalette::TarnishedGold;
 	const FLinearColor MidnightPurple(0.13f, 0.023f, 0.25f);
 	const FLinearColor SeamShadow(0.035f, 0.008f, 0.06f);
 
