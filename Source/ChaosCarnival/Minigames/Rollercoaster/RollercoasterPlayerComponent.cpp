@@ -51,6 +51,7 @@ void URollercoasterPlayerComponent::UpdateView()
 	FRollercoasterView NewView;
 	NewView.Cart = CurrentMinigame->GetCart();
 	NewView.bFinished = !CurrentMinigame->IsRunning();
+	NewView.Section = CurrentMinigame->GetCurrentSection();
 
 	for (const AChaosCarnivalPlayerState* Other : CurrentMinigame->GetPlayers())
 	{

@@ -73,6 +73,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
 	float GetDistanceAlongTrack() const { return CurrentDistance; }
 
+	/**
+	 * Gets how steep the track is where the cart is: the up part of the track's direction,
+	 * from 1 (straight up) through 0 (level) to -1 (straight down). 0 if there is no track.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
+	float GetTrackSlope() const;
+
 	/** Gets the cart's speed along the track, in cm/s. 0 when not moving. */
 	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
 	float GetCurrentSpeed() const;

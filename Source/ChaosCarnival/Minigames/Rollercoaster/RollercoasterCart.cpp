@@ -199,6 +199,20 @@ float ARollercoasterCart::GetCurrentSpeed() const
 }
 
 /**
+ * @return How steep the track is where the cart is, from 1 (straight up) to -1 (straight down)
+ */
+float ARollercoasterCart::GetTrackSlope() const
+{
+	const USplineComponent* Spline = Track ? Track->GetSpline() : nullptr;
+	if (!Spline)
+	{
+		return 0.f;
+	}
+
+	return Spline->GetDirectionAtDistanceAlongSpline(CurrentDistance, ESplineCoordinateSpace::World).Z;
+}
+
+/**
  * @param SeatIndex 0 for the first seat
  * @return The seat's transform relative to the cart, or identity if there is no such seat
  */
