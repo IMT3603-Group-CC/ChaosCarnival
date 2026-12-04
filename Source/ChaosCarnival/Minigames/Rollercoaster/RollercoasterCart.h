@@ -5,7 +5,9 @@
 #include "RollercoasterCart.generated.h"
 
 class ARollercoasterTrack;
+class UAudioComponent;
 class UCameraComponent;
+class USoundBase;
 class USpringArmComponent;
 class UStaticMeshComponent;
 
@@ -26,6 +28,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRollercoasterRideFinished, ARollerc
  * Multiplayer: the server calls StartRide, and only the start time is sent to the other machines.
  * Each machine moves its own copy of the cart from that time, so every player sees the same ride without
  * the cart's position being sent every frame.
+ *
+ * Sounds follow the ride on every machine: a rumble and wind that grow with speed, a clack for every tooth of
+ * the chain lift, a click at every rail joint, a squeal through hard turns, and the release and brakes at
+ * the start and end. They are worked out from the cart's own movement, so nothing extra is sent.
  *
  * Place it in the level and pick its Track. It snaps to the start of the track in the editor.
  */
@@ -83,6 +89,17 @@ public:
 	/** Gets the cart's speed along the track, in cm/s. 0 when not moving. */
 	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
 	float GetCurrentSpeed() const;
+
+	/** True while the chain lift is pulling the cart up a climb it couldn't make on its own. */
+	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
+	bool IsOnChainLift() const;
+
+	/**
+	 * Gets how hard the cart is being pushed sideways by the turn it is in, in g (1 g is the pull of gravity).
+	 * 0 on straight track and when not moving.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
+	float GetLateralG() const;
 
 	/** Gets the track the cart rides on. */
 	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
@@ -158,6 +175,74 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster", meta = (MakeEditWidget))
 	TArray<FTransform> Seats;
 
+	// Sound
+
+	/**
+	 * Volume of all the ride sounds together. Kept low by default: Scream Coaster scores screams through
+	 * the microphone, and a player without headphones shouldn't score from the ride's own noise.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound", meta = (ClampMin = "0", ClampMax = "2"))
+	float RideVolume = 0.5f;
+
+	/** Wheels rolling on the rails, looped. Louder and higher the faster the cart goes. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound")
+	TSoftObjectPtr<USoundBase> RumbleSound;
+
+	/** The rumble's volume at top speed, before RideVolume. It is about a third of this at the chain lift's speed. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound", meta = (ClampMin = "0", ClampMax = "3"))
+	float RumbleVolume = 1.4f;
+
+	/** Air rushing past, looped. Only heard at speed. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound")
+	TSoftObjectPtr<USoundBase> WindSound;
+
+	/** Wheels squealing, looped. Heard through hard turns. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound")
+	TSoftObjectPtr<USoundBase> ScreechSound;
+
+	/** One tooth of the chain lift catching the cart. Played every LiftClackSpacing while on the lift. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound")
+	TSoftObjectPtr<USoundBase> LiftClackSound;
+
+	/** A wheel going over a rail joint. Played every RailClickSpacing off the lift. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound")
+	TSoftObjectPtr<USoundBase> RailClickSound;
+
+	/** Played as the cart leaves the station. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound")
+	TSoftObjectPtr<USoundBase> ReleaseSound;
+
+	/** Played as the cart brakes at the end of the track. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound")
+	TSoftObjectPtr<USoundBase> BrakeSound;
+
+	/** Track between chain lift clacks. Smaller clacks faster: at the default MinSpeed, 160 cm is 5 a second. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound", meta = (ClampMin = "1", Units = "cm"))
+	float LiftClackSpacing = 160.f;
+
+	/** Track between rail joints. Each joint clicks under the front wheels, then the back ones. 0 turns them off. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound", meta = (ClampMin = "0", Units = "cm"))
+	float RailClickSpacing = 400.f;
+
+	/**
+	 * Distance from the cart's front wheels to its back wheels. The back wheels click over each joint this far
+	 * after the front ones, which makes the clickety-clack. Matches SM_CoasterCart's axles. 0 gives one click a joint.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound", meta = (ClampMin = "0", Units = "cm"))
+	float WheelBase = 100.f;
+
+	/**
+	 * The wheels start to squeal in turns harder than this (see GetLateralG).
+	 * The game's track has tight turns taken fast, far beyond a real coaster; at 5 g only the sharpest
+	 * eighth or so of it squeals. The cart logs how much of the track squeals when the game starts.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound", meta = (ClampMin = "0"))
+	float ScreechStartG = 5.f;
+
+	/** The squeal is loudest in turns this hard or harder. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Sound", meta = (ClampMin = "0"))
+	float ScreechFullG = 15.f;
+
 private:
 	/** Works out the ride's timing from the track. Called on every machine, so they all get the same ride. */
 	void BuildTimetable();
@@ -174,6 +259,34 @@ private:
 	/** Server time, the same on every machine. */
 	double GetServerTime() const;
 
+	/** Gets the timetable sample the cart is in: it is between this sample and the next. */
+	int32 GetSampleIndex() const;
+
+	/** Works out how hard the cart is turned sideways at a distance along the track, at a speed. In g. */
+	float GetLateralGAt(float Distance, float Speed) const;
+
+	/** True if this machine plays sounds: not on a dedicated server. */
+	bool ShouldPlaySounds() const;
+
+	/** Plays the release and starts the loops, silent until UpdateRideSounds sets their volume. */
+	void StartRideSounds();
+
+	/** Sets the loops to the cart's speed and the turn it is in, and plays clacks and clicks by distance. */
+	void UpdateRideSounds(float DeltaSeconds);
+
+	/**
+	 * Fades the loops out.
+	 *
+	 * @param bPlayBrakes Also play the brakes: true at the end of the track, false when the ride is reset
+	 */
+	void StopRideSounds(bool bPlayBrakes);
+
+	/** Starts a loop on one of the audio components. */
+	void StartLoop(UAudioComponent* Audio, const TSoftObjectPtr<USoundBase>& Sound);
+
+	/** Plays a one-shot sound to every local player, with a little random pitch so repeats don't sound identical. */
+	void PlayOneShot(const TSoftObjectPtr<USoundBase>& Sound, float Volume, float PitchSpread = 0.f);
+
 	UPROPERTY(VisibleAnywhere, Category = "Rollercoaster")
 	TObjectPtr<USceneComponent> Root;
 
@@ -186,12 +299,24 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Rollercoaster")
 	TObjectPtr<UCameraComponent> Camera;
 
+	UPROPERTY(VisibleAnywhere, Category = "Rollercoaster|Sound")
+	TObjectPtr<UAudioComponent> RumbleAudio;
+
+	UPROPERTY(VisibleAnywhere, Category = "Rollercoaster|Sound")
+	TObjectPtr<UAudioComponent> WindAudio;
+
+	UPROPERTY(VisibleAnywhere, Category = "Rollercoaster|Sound")
+	TObjectPtr<UAudioComponent> ScreechAudio;
+
 	/** When the cart starts (or started) moving, in server time. Negative before the ride starts. */
 	UPROPERTY(Replicated)
 	double RideStartTime = -1.0;
 
 	/** Time into the ride at each sample along the track, evenly spaced by SampleSpacing. */
 	TArray<float> SampleTimes;
+
+	/** Whether the chain lift pulls the cart from the sample before to this one. Same indexing as SampleTimes. */
+	TArray<bool> SampleOnLift;
 	float SampleSpacing = 50.f;
 	float RideDuration = 0.f;
 
@@ -200,4 +325,19 @@ private:
 	/** Local state, to notice when the ride starts and ends on this machine. */
 	bool bWasRiding = false;
 	bool bFinishedBroadcast = false;
+
+	/** The ride sounds, loaded at BeginPlay and kept here so they aren't unloaded between plays. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USoundBase>> LoadedSounds;
+
+	/** Local sound state. */
+	bool bRideSoundsPlaying = false;
+	bool bWasOnLift = false;
+	/** Where the last clack or click played, to space them out by distance. */
+	float LastSoundDistance = 0.f;
+
+	/** Where the back wheels reach the rail joint the front wheels last clicked over. Negative when none is due. */
+	float RearClickDistance = -1.f;
+	float SmoothedSpeed01 = 0.f;
+	float SmoothedScreech = 0.f;
 };
