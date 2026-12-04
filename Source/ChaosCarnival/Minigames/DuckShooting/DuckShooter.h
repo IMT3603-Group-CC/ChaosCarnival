@@ -38,10 +38,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
 	int32 GetScore() const { return Score; }
 
-	/** Gets how many shots this player has missed in total. */
-	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
-	int32 GetMisses() const { return Misses; }
-
 	/** Gets how many shots this player has missed in a row since their last hit or penalty. */
 	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
 	int32 GetMissStreak() const { return MissStreak; }
@@ -93,10 +89,6 @@ private:
 	/** The points this player has scored, sent to their machine so a HUD can show it. */
 	UPROPERTY(Replicated)
 	int32 Score = 0;
-
-	/** Every shot this player has missed, sent to their machine so a HUD can show it. */
-	UPROPERTY(Replicated)
-	int32 Misses = 0;
 
 	/** Misses in a row since the last hit or penalty, sent to their machine so a HUD can warn them. */
 	UPROPERTY(Replicated)
