@@ -8,10 +8,11 @@ UPlayerCharacterAnimComponent::UPlayerCharacterAnimComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 }
 
-void UPlayerCharacterAnimComponent::SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving)
+void UPlayerCharacterAnimComponent::SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving, UAnimSequence* Run)
 {
 	IdleAnimation = Idle;
 	MovingAnimation = Moving;
+	RunAnimation = Run;
 	PlayingAnimation = nullptr;
 	UpdateAnimation();
 }
@@ -33,8 +34,10 @@ void UPlayerCharacterAnimComponent::UpdateAnimation()
 	}
 
 	const float Speed = Character->GetVelocity().Size2D();
-	const bool bMoving = MovingAnimation && Speed > MovingSpeed;
-	UAnimSequence* Animation = bMoving ? MovingAnimation : IdleAnimation;
+	const bool bRunning = RunAnimation && Speed > RunSpeed;
+	const bool bWalking = !bRunning && MovingAnimation && Speed > MovingSpeed;
+
+	UAnimSequence* Animation = bRunning ? RunAnimation : bWalking ? MovingAnimation : IdleAnimation;
 	if (!Animation)
 	{
 		return;
@@ -44,5 +47,16 @@ void UPlayerCharacterAnimComponent::UpdateAnimation()
 		Mesh->PlayAnimation(Animation, true);
 		PlayingAnimation = Animation;
 	}
-	Mesh->SetPlayRate(bMoving ? FMath::Clamp(Speed / WalkAnimationSpeed, 1.0f, MaxWalkPlayRate) : 1.0f);
+
+	// Speed the steps up or down to the pawn's speed, so the feet do not slide.
+	float PlayRate = 1.0f;
+	if (bRunning)
+	{
+		PlayRate = FMath::Min(Speed / RunAnimationSpeed, MaxRunPlayRate);
+	}
+	else if (bWalking)
+	{
+		PlayRate = FMath::Clamp(Speed / WalkAnimationSpeed, 1.0f, MaxWalkPlayRate);
+	}
+	Mesh->SetPlayRate(PlayRate);
 }

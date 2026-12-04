@@ -4,6 +4,7 @@
 #include "Minigames/ShrinkingCarousel/CarouselCharacter.h"
 #include "Minigames/ShrinkingCarousel/CarouselPlatform.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Settings/ChaosCarnivalSettings.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
@@ -319,10 +320,13 @@ void AShrinkingCarouselMinigame::HandlePlayerFellOff(ACarouselCharacter* FallenC
 
 /**
  * Starts the minigame with every player in the game. Used when the level is played on its own.
+ * Without the board nobody has a character yet, so each player gets a different one here, like on the board.
+ * Then the level shows the same models and animations as in the game, instead of the Blueprint's placeholder.
  */
 void AShrinkingCarouselMinigame::StartWithEveryone()
 {
 	TArray<AChaosCarnivalPlayerState*> Everyone;
+	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
 
 	if (const AGameStateBase* GameState = GetWorld()->GetGameState())
 	{
@@ -330,6 +334,11 @@ void AShrinkingCarouselMinigame::StartWithEveryone()
 		{
 			if (AChaosCarnivalPlayerState* Player = Cast<AChaosCarnivalPlayerState>(PlayerState))
 			{
+				if (Player->GetCharacterIndex() == INDEX_NONE && CharacterCount > 0)
+				{
+					Player->SetCharacterIndex(Everyone.Num() % CharacterCount);
+				}
+
 				Everyone.Add(Player);
 			}
 		}

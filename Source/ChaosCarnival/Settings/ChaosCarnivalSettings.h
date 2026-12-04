@@ -39,6 +39,13 @@ struct CHAOSCARNIVAL_API FPlayerCharacterOption
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
 	TSoftObjectPtr<UAnimSequence> MovingAnimation;
 
+	/**
+	 * @brief Played while a minigame pawn moves fast, like running on the Shrinking Carousel. Must use the model's skeleton.
+	 * Leave empty to keep walking at any speed.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	TSoftObjectPtr<UAnimSequence> RunAnimation;
+
 	/** @brief The face on the player's HUD card. Leave empty to show the player's initials instead. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
 	TSoftObjectPtr<UTexture2D> Portrait;

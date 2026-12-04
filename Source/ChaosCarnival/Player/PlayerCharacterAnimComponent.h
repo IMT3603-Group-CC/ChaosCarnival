@@ -7,7 +7,8 @@
 class UAnimSequence;
 
 /**
- * Plays a player character's idle while the pawn stands still and its walk while it moves, sped up to the pawn's speed.
+ * Plays a player character's idle while the pawn stands still, its walk while it moves and its run while it moves fast.
+ * The walk and run are sped up to the pawn's speed, so the feet keep up with the ground.
  * For pawns that move with CharacterMovement and have no Anim Blueprint, like the minigame pawns.
  * AChaosCarnivalPlayerState adds it on every machine when it shows the player's character on such a pawn.
  */
@@ -20,11 +21,12 @@ public:
 	UPlayerCharacterAnimComponent();
 
 	/**
-	 * Sets the animations to play and starts the right one now. Both must use the skeleton of the pawn's mesh.
+	 * Sets the animations to play and starts the right one now. All must use the skeleton of the pawn's mesh.
 	 * @param Idle Played while the pawn stands still.
 	 * @param Moving Played while the pawn moves.
+	 * @param Run Played while the pawn moves faster than RunSpeed. Without it, the pawn walks at any speed.
 	 */
-	void SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving);
+	void SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving, UAnimSequence* Run = nullptr);
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -40,6 +42,18 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0", Units = "cm/s"))
 	float MovingSpeed = 10.0f;
 
+	/** Above this speed the pawn runs instead of walking, if its character has a run. */
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0", Units = "cm/s"))
+	float RunSpeed = 200.0f;
+
+	/** Speed the run animation's steps are made for: the carnival characters' run matches about 283 cm/s. */
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "1", Units = "cm/s"))
+	float RunAnimationSpeed = 283.33f;
+
+	/** Fastest the run is played, for when a pawn flies across the ground, like after a shove. */
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "1"))
+	float MaxRunPlayRate = 2.0f;
+
 private:
 	/** Plays idle or walk to match how fast the pawn moves now. */
 	void UpdateAnimation();
@@ -49,6 +63,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> MovingAnimation;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> RunAnimation;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> PlayingAnimation;

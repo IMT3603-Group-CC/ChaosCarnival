@@ -34,9 +34,11 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 		USkeletalMesh* Mesh = Character.Mesh.LoadSynchronous();
 		UAnimSequence* Idle = Character.IdleAnimation.LoadSynchronous();
 		UAnimSequence* Moving = Character.MovingAnimation.LoadSynchronous();
+		UAnimSequence* Run = Character.RunAnimation.LoadSynchronous();
 		if (!TestNotNull(*FString::Printf(TEXT("%s has a model"), *Character.DisplayName.ToString()), Mesh) ||
 			!TestNotNull(TEXT("Character has an idle animation"), Idle) ||
-			!TestNotNull(TEXT("Character has a moving animation"), Moving))
+			!TestNotNull(TEXT("Character has a moving animation"), Moving) ||
+			!TestNotNull(TEXT("Character has a run animation"), Run))
 		{
 			return false;
 		}
@@ -44,6 +46,7 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 			Character.Portrait.LoadSynchronous());
 		TestEqual(TEXT("Idle uses the model's skeleton"), Idle->GetSkeleton(), Mesh->GetSkeleton());
 		TestEqual(TEXT("Moving uses the model's skeleton"), Moving->GetSkeleton(), Mesh->GetSkeleton());
+		TestEqual(TEXT("Run uses the model's skeleton"), Run->GetSkeleton(), Mesh->GetSkeleton());
 		// Without this flag the game draws the default grey material instead of the costume.
 		for (const FSkeletalMaterial& Slot : Mesh->GetMaterials())
 		{
@@ -159,14 +162,24 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 		UPlayerCharacterAnimComponent* MinigameAnimation = MinigamePawn->FindComponentByClass<UPlayerCharacterAnimComponent>();
 		if (TestNotNull(TEXT("Minigame pawn gets character animation"), MinigameAnimation))
 		{
-			MinigamePawn->GetCharacterMovement()->Velocity = FVector(500.0f, 0.0f, 0.0f);
+			MinigamePawn->GetCharacterMovement()->Velocity = FVector(100.0f, 0.0f, 0.0f);
 			MinigameAnimation->TickComponent(1.0f / 60.0f, LEVELTICK_All, nullptr);
 			Playing = MinigamePawn->GetMesh()->GetSingleNodeInstance();
 			if (TestNotNull(TEXT("Moving minigame pawn plays an animation"), Playing))
 			{
-				TestEqual(TEXT("Moving minigame pawn walks"), Playing->GetCurrentAsset(),
+				TestEqual(TEXT("Slow minigame pawn walks"), Playing->GetCurrentAsset(),
 					static_cast<UAnimationAsset*>(Character.MovingAnimation.Get()));
-				TestTrue(TEXT("Fast minigame pawn walks faster"), Playing->GetPlayRate() > 1.0f);
+				TestTrue(TEXT("Minigame pawn walks faster than the walk is made for"), Playing->GetPlayRate() > 1.0f);
+			}
+			MinigamePawn->GetCharacterMovement()->Velocity = FVector(500.0f, 0.0f, 0.0f);
+			MinigameAnimation->TickComponent(1.0f / 60.0f, LEVELTICK_All, nullptr);
+			Playing = MinigamePawn->GetMesh()->GetSingleNodeInstance();
+			if (TestNotNull(TEXT("Fast minigame pawn plays an animation"), Playing))
+			{
+				TestEqual(TEXT("Fast minigame pawn runs"), Playing->GetCurrentAsset(),
+					static_cast<UAnimationAsset*>(Character.RunAnimation.Get()));
+				TestTrue(TEXT("Minigame pawn runs faster than the run is made for"), Playing->GetPlayRate() > 1.0f);
+				TestTrue(TEXT("Minigame run loops"), Playing->IsLooping());
 			}
 			MinigamePawn->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 			MinigameAnimation->TickComponent(1.0f / 60.0f, LEVELTICK_All, nullptr);

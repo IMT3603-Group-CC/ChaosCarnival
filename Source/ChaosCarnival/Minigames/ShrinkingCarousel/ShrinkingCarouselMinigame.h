@@ -18,7 +18,7 @@ class APlayerState;
  * The countdown, the time left and the winner are sent to every player's machine for the minigame HUD.
  *
  * Put one in L_ShrinkingCarousel next to the carousel. The players get the carousel character (Pawn Class) at the spawn points.
- * When the level is played on its own, it starts by itself with everyone, to test it without the board.
+ * When the level is played on its own, it gives everyone a character and starts by itself, to test it without the board.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AShrinkingCarouselMinigame : public AMinigameBase
@@ -103,7 +103,7 @@ private:
 	UFUNCTION()
 	void HandlePlayerFellOff(ACarouselCharacter* FallenCharacter);
 
-	/** Starts the minigame with every player in the game. Used when the level is played on its own. */
+	/** Gives every player in the game a character and starts the minigame with them. Used when the level is played on its own. */
 	void StartWithEveryone();
 
 	/** Ends the countdown: starts the carousel. Players can move from now on. */
