@@ -38,8 +38,10 @@ bool ATurnManager::MoveActivePlayerAlongBoard(int32 Steps)
 	}
 
 	PendingMovementSteps = Steps;
+	// The first step may wait longer than the rest, e.g. for the camera to come back from the slot machine.
+	const float FirstStepDelay = MoveStartDelay > 0.0f ? MoveStartDelay : TileStepInterval;
 	GetWorldTimerManager().SetTimer(BoardMovementTimer, this, &ATurnManager::StartNextTile,
-		FMath::Max(0.05f, TileStepInterval), false);
+		FMath::Max(0.05f, FirstStepDelay), false);
 	return true;
 }
 

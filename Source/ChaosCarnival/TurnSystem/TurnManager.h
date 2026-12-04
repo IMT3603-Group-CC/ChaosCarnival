@@ -617,4 +617,12 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "0.05", Units = "s"))
 	float TileStepInterval = 0.35f;
+
+	/**
+	 * Seconds from the slot result to the first step, e.g. so the camera is back from the slot machine before the
+	 * pawn sets off (MP_Island's level Blueprint takes 0.7 s to the casino doors and 0.75 s back to the player).
+	 * 0 waits the usual TileStepInterval.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "0", Units = "s"))
+	float MoveStartDelay = 0.0f;
 };
