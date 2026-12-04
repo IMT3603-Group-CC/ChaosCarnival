@@ -38,6 +38,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
 	int32 GetScore() const { return Score; }
 
+	/** Gets how many shots this player has missed in total. */
+	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
+	int32 GetMisses() const { return Misses; }
+
+	/** Gets how many shots this player has missed in a row since their last hit or penalty. */
+	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
+	int32 GetMissStreak() const { return MissStreak; }
+
 	/** Gets the seconds left before the minigame ends, or 0 before it starts. Works on every machine. */
 	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
 	float GetTimeRemaining() const;
@@ -59,9 +67,9 @@ private:
 	void Shoot();
 
 	/**
-	 * Asks the server to count a hit.
+	 * Asks the server to count a shot.
 	 *
-	 * @param Duck The duck under the player's cursor
+	 * @param Duck The duck under the player's cursor, or nullptr if the shot missed
 	 */
 	UFUNCTION(Server, Reliable)
 	void ServerShoot(ADuckTarget* Duck);
@@ -85,6 +93,14 @@ private:
 	/** The points this player has scored, sent to their machine so a HUD can show it. */
 	UPROPERTY(Replicated)
 	int32 Score = 0;
+
+	/** Every shot this player has missed, sent to their machine so a HUD can show it. */
+	UPROPERTY(Replicated)
+	int32 Misses = 0;
+
+	/** Misses in a row since the last hit or penalty, sent to their machine so a HUD can warn them. */
+	UPROPERTY(Replicated)
+	int32 MissStreak = 0;
 
 	/** When the minigame ends, in server time. Sent to the player's machine so their HUD can count down. */
 	UPROPERTY(Replicated)

@@ -94,30 +94,47 @@ void ADuckShooter::Shoot()
 	}
 
 	FHitResult Hit;
-	if (!PlayerController->GetHitResultUnderCursor(ECC_Visibility, false, Hit))
-	{
-		return;
-	}
+	PlayerController->GetHitResultUnderCursor(ECC_Visibility, false, Hit);
 
-	if (ADuckTarget* Duck = Cast<ADuckTarget>(Hit.GetActor()))
-	{
-		ServerShoot(Duck);
-	}
+	ServerShoot(Cast<ADuckTarget>(Hit.GetActor()));
 }
 
 /**
- * Counts a hit on the server. The first player to hit a standing duck gets its points.
- * @param Duck The duck under the player's cursor
+ * Counts a shot on the server. The first player to hit a standing duck gets its points.
+ * Missing too many shots in a row costs points.
+ * @param Duck The duck under the player's cursor, or nullptr if the shot missed
  */
 void ADuckShooter::ServerShoot_Implementation(ADuckTarget* Duck)
 {
 	ADuckShootingMinigame* CurrentMinigame = Minigame.Get();
-	if (!CurrentMinigame || !Duck)
+	if (!CurrentMinigame || !CurrentMinigame->IsRunning())
 	{
 		return;
 	}
 
-	if (CurrentMinigame->RegisterHit(GetPlayerState<AChaosCarnivalPlayerState>(), Duck))
+	AChaosCarnivalPlayerState* Player = GetPlayerState<AChaosCarnivalPlayerState>();
+
+	if (!Duck)
+	{
+		++Misses;
+		++MissStreak;
+
+		if (MissStreak >= CurrentMinigame->GetMissesBeforePenalty())
+		{
+			MissStreak = 0;
+
+			if (CurrentMinigame->RegisterMissPenalty(Player))
+			{
+				Score -= CurrentMinigame->GetMissPenalty();
+			}
+		}
+		return;
+	}
+
+	// Hitting a duck ends the streak
+	MissStreak = 0;
+
+	if (CurrentMinigame->RegisterHit(Player, Duck))
 	{
 		Score += Duck->GetPoints();
 	}
@@ -174,6 +191,8 @@ void ADuckShooter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 	DOREPLIFETIME(ADuckShooter, Score);
 	DOREPLIFETIME(ADuckShooter, EndTime);
+	DOREPLIFETIME(ADuckShooter, Misses);
+	DOREPLIFETIME(ADuckShooter, MissStreak);
 }
 
 /**
