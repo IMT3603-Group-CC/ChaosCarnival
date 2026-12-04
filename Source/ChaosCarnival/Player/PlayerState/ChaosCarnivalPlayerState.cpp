@@ -65,6 +65,12 @@ FText AChaosCarnivalPlayerState::GetCharacterName() const
 	return Character ? Character->DisplayName : FText::GetEmpty();
 }
 
+FPlayerCharacterOption AChaosCarnivalPlayerState::GetCharacter() const
+{
+	const FPlayerCharacterOption* Character = UChaosCarnivalSettings::GetPlayerCharacter(CharacterIndex);
+	return Character ? *Character : FPlayerCharacterOption();
+}
+
 void AChaosCarnivalPlayerState::SetCharacterIndex(int32 NewCharacterIndex)
 {
 	if (!HasAuthority() || CharacterIndex == NewCharacterIndex) return;

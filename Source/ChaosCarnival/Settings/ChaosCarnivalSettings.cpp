@@ -48,6 +48,8 @@ UChaosCarnivalSettings::UChaosCarnivalSettings()
 		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Patches", "Patches"), TEXT("PatchesRabbit"), TEXT("Patches")),
 	};
 
+	EndShowLevel = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Results/L_CannonShow.L_CannonShow")));
+
 	// Multiplayer defaults, so LAN play works without any config. Change them in the project settings.
 	MainMenuMap = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/UI/MainMenu/MainMenuMap.MainMenuMap")));
 	LobbyMap = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/UI/Multiplayer/L_Lobby.L_Lobby")));

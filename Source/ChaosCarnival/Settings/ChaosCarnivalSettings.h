@@ -60,6 +60,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="Minigames")
 	TSoftObjectPtr<UWorld> MinigameLevelOverride;
 
+	/**
+	 * @brief The end-of-match show (the cannon), loaded on every player's machine when the match ends.
+	 * Its first Camera Actor becomes everyone's view. Leave empty to show nothing.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Results")
+	TSoftObjectPtr<UWorld> EndShowLevel;
+
 	/** @brief Health every player starts a match with. */
 	UPROPERTY(Config, EditAnywhere, Category="Health", meta=(ClampMin="1"))
 	int32 MaxHealth = 100;
