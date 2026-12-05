@@ -96,7 +96,13 @@ void UPauseMenuWidget::OpenSettings()
 	SettingsWidget = CreateWidget<UUserWidget>(GetOwningPlayer(), WidgetClass);
 	if (SettingsWidget)
 	{
+		// The settings screen's own Back button removes it without telling the menu, so listen for that.
+		SettingsWidget->OnNativeDestruct.AddUObject(this, &UPauseMenuWidget::HandleSettingsDestructed);
 		SettingsWidget->AddToViewport(SettingsZOrder);
+
+		// Hide the menu while settings is open. Only hidden, not hidden as a panel: the menu keeps
+		// its UI input request so the mouse stays free.
+		SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
 
@@ -104,8 +110,31 @@ void UPauseMenuWidget::CloseSettings()
 {
 	if (SettingsWidget)
 	{
-		SettingsWidget->RemoveFromParent();
+		UUserWidget* Closing = SettingsWidget;
 		SettingsWidget = nullptr;
+		Closing->OnNativeDestruct.RemoveAll(this);
+		Closing->RemoveFromParent();
+	}
+	RestoreAfterSettings();
+}
+
+void UPauseMenuWidget::HandleSettingsDestructed(UUserWidget* DestructedWidget)
+{
+	if (DestructedWidget != SettingsWidget)
+	{
+		return;
+	}
+	DestructedWidget->OnNativeDestruct.RemoveAll(this);
+	SettingsWidget = nullptr;
+	RestoreAfterSettings();
+}
+
+void UPauseMenuWidget::RestoreAfterSettings()
+{
+	// Show the menu again if it is still open; the same visibility as UHudPanelWidget::ShowPanel.
+	if (IsPanelShown())
+	{
+		SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	}
 }
 
