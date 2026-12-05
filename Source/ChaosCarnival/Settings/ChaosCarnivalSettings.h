@@ -62,6 +62,13 @@ public:
 	TSoftObjectPtr<UWorld> MinigameLevelOverride;
 
 	/**
+	 * @brief The end-of-match show (the cannon), loaded on every player's machine when the match ends.
+	 * Its first Camera Actor becomes everyone's view. Leave empty to show nothing.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Results")
+	TSoftObjectPtr<UWorld> EndShowLevel;
+
+	/**
 	 * @brief Music looped on the board, on every machine. It fades out when a minigame starts and starts again
 	 * from the beginning when the game returns to the board. Tick Looping on the Sound Wave. Leave empty for no music.
 	 */

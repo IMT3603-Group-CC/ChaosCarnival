@@ -538,8 +538,8 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1", ClampMax = "4"))
 	int32 PlayerCount = 2;
 
+	/** Rounds before the match ends and the player with the most Joker Cards wins. Set it to 1 to test the ending quickly. */
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
-	//TODO: Make MaxRounds editable
 	int32 MaxRounds = 10;
 
 	UPROPERTY(EditAnywhere, Category = "Turn")

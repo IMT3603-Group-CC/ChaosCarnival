@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
+#include "Settings/ChaosCarnivalSettings.h"
 #include "ChaosCarnivalPlayerState.generated.h"
 
 class UTicketComponent;
@@ -63,6 +64,13 @@ public:
 	/** @brief Gets the name of the player's character, e.g. "Jinx". Empty before a character is given. */
 	UFUNCTION(BlueprintPure, Category = "Character")
 	FText GetCharacterName() const;
+
+	/**
+	 * @brief Gets the player's character: its name, model, animations and portrait, for example to show it
+	 * somewhere other than on the player's pawn. All empty before a character is given.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Character")
+	FPlayerCharacterOption GetCharacter() const;
 
 	/**
 	 * @brief Server: shows the player as this character, on every machine and on every pawn they control.

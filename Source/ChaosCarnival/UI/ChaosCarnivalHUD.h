@@ -40,6 +40,13 @@ public:
 	 */
 	void ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message);
 
+	/**
+	 * @brief Takes the player cards and the sabotage feed off the screen, for the end-of-match show.
+	 * The panels stay, since they are hidden unless needed, so the pause menu still works.
+	 */
+	UFUNCTION(BlueprintCallable, Category="HUD")
+	void HideBoardHud();
+
 	template <typename T>
 	T* GetPanel() const
 	{

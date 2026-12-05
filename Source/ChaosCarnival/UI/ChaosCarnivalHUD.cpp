@@ -56,6 +56,19 @@ void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlaye
 	SabotageFeed->AddMessage(Message, Tone);
 }
 
+void AChaosCarnivalHUD::HideBoardHud()
+{
+	if (HudWidget)
+	{
+		HudWidget->RemoveFromParent();
+	}
+
+	if (SabotageFeed)
+	{
+		SabotageFeed->RemoveFromParent();
+	}
+}
+
 void AChaosCarnivalHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	for (UHudPanelWidget* Panel : Panels)

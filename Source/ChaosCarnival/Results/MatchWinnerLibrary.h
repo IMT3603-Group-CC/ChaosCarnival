@@ -7,7 +7,37 @@
 class AChaosCarnivalPlayerState;
 
 /**
- * Works out who won the match.
+ * One player's result at the end of the match, for the results show and the stats menu.
+ */
+USTRUCT(BlueprintType)
+struct FMatchStanding
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match Winner")
+	TObjectPtr<AChaosCarnivalPlayerState> Player = nullptr;
+
+	/** 1 for the winner. Players tied on Joker Cards, HP and Tickets share a placement. */
+	UPROPERTY(BlueprintReadOnly, Category = "Match Winner")
+	int32 Placement = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match Winner")
+	int32 JokerCards = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match Winner")
+	int32 Health = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match Winner")
+	int32 Tickets = 0;
+
+	/** True if the player was eliminated or died. They are placed after everyone still in the match. */
+	UPROPERTY(BlueprintReadOnly, Category = "Match Winner")
+	bool bOut = false;
+};
+
+/**
+ * Works out who won the match (the whole board game, not a minigame):
+ * most Joker Cards, then most HP, then most Tickets.
  */
 UCLASS()
 class CHAOSCARNIVAL_API UMatchWinnerLibrary : public UBlueprintFunctionLibrary
@@ -16,44 +46,30 @@ class CHAOSCARNIVAL_API UMatchWinnerLibrary : public UBlueprintFunctionLibrary
 
 public:
 	/**
-	 * Gets the player with the most Joker Cards, the winner when the match reaches its round limit.
+	 * Gets every player's result, best first: most Joker Cards, then most HP, then most Tickets.
+	 * Eliminated players are placed after everyone still in the match. Spectators are left out.
+	 * Works on every machine, since Joker Cards, HP and Tickets are sent to all players.
+	 *
+	 * @return The standings, or an empty array if there are no players
+	 */
+	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
+	static TArray<FMatchStanding> GetMatchStandings(const UObject* WorldContextObject);
+
+	/**
+	 * Gets the winner of the match: most Joker Cards, then most HP, then most Tickets.
 	 * Eliminated players and spectators can't win.
 	 *
-	 * @return The winner, or nullptr if the tie-break can't separate tied players (no rule yet) or there are no players
+	 * @return The winner, or nullptr if players are tied on all three or there are no players
 	 */
 	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
-	static AChaosCarnivalPlayerState* GetJokerCardWinner(const UObject* WorldContextObject);
-
-	/**
-	 * True if two or more players are tied for the most Joker Cards.
-	 * There is no tie-break rule yet, so a tie means the match has no single winner.
-	 */
-	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
-	static bool IsJokerCardTie(const UObject* WorldContextObject);
-
-	/**
-	 * Gets every player tied for the most Joker Cards. More than one player means a tie.
-	 * Eliminated players and spectators are left out.
-	 *
-	 * @return The players with the most Joker Cards, or an empty array if there are no players
-	 */
-	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
-	static TArray<AChaosCarnivalPlayerState*> GetPlayersWithMostJokerCards(const UObject* WorldContextObject);
+	static AChaosCarnivalPlayerState* GetMatchWinner(const UObject* WorldContextObject);
 
 	/**
 	 * Gets every player still in the match. Eliminated players and spectators are left out.
+	 * Also used by the minigames to pick who plays.
 	 *
 	 * @return The players in the match, or an empty array if there are none
 	 */
 	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
 	static TArray<AChaosCarnivalPlayerState*> GetPlayersInMatch(const UObject* WorldContextObject);
-
-private:
-	/**
-	 * Placeholder for the tie-break rule, which has not been decided yet.
-	 *
-	 * @param TiedPlayers The players tied for the most Joker Cards
-	 * @return The player who wins the tie-break, or nullptr while there is no rule (the match ends in a tie)
-	 */
-	static AChaosCarnivalPlayerState* BreakJokerCardTie(const TArray<AChaosCarnivalPlayerState*>& TiedPlayers);
 };
