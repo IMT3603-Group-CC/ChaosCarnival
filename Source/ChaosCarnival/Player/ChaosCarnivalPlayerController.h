@@ -161,7 +161,7 @@ public:
 	 * @brief Server to every player's machine: an item hit, helped or trapped someone. The HUD shows the message.
 	 * @param By The player who caused it, or null.
 	 * @param To The player it happened to, or null.
-	 * @param Message What happened, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -2 health."
+	 * @param Message What happened, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -25 health."
 	 */
 	UFUNCTION(Client, Reliable)
 	void ClientShowSabotageMessage(APlayerState* By, APlayerState* To, const FText& Message);
