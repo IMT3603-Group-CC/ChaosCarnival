@@ -4,9 +4,12 @@
 #include "Minigames/ShrinkingCarousel/CarouselCharacter.h"
 #include "Minigames/ShrinkingCarousel/CarouselPlatform.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Settings/ChaosCarnivalSettings.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -80,7 +83,9 @@ int32 AShrinkingCarouselMinigame::GetPlayersStanding() const
 
 /**
  * Starts the minigame by itself when the level is played on its own, to test it without the board.
- * In the game, the Minigame Manager starts it.
+ * Then nobody comes with a character, so each player gets one as they join, before their pawn is spawned,
+ * so they never show the Blueprint's placeholder model.
+ * In the game, the Minigame Manager starts it and the players already have their characters.
  */
 void AShrinkingCarouselMinigame::BeginPlay()
 {
@@ -88,6 +93,17 @@ void AShrinkingCarouselMinigame::BeginPlay()
 
 	if (HasAuthority() && !TActorIterator<AMinigameManager>(GetWorld()))
 	{
+		// The host has usually joined already. Players who join later are given one in HandlePlayerJoined.
+		if (const AGameStateBase* GameState = GetWorld()->GetGameState())
+		{
+			for (APlayerState* PlayerState : GameState->PlayerArray)
+			{
+				GiveCharacter(Cast<AChaosCarnivalPlayerState>(PlayerState));
+			}
+		}
+		PlayerJoinedHandle = FGameModeEvents::GameModePostLoginEvent.AddUObject(
+			this, &AShrinkingCarouselMinigame::HandlePlayerJoined);
+
 		GetWorldTimerManager().SetTimer(
 			TestStartTimer,
 			this,
@@ -96,6 +112,55 @@ void AShrinkingCarouselMinigame::BeginPlay()
 			false
 		);
 	}
+}
+
+void AShrinkingCarouselMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	FGameModeEvents::GameModePostLoginEvent.Remove(PlayerJoinedHandle);
+	PlayerJoinedHandle.Reset();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AShrinkingCarouselMinigame::HandlePlayerJoined(AGameModeBase* GameMode, APlayerController* NewPlayer)
+{
+	// The event is shared by every world, like the other windows when playing in the editor.
+	if (!GameMode || GameMode->GetWorld() != GetWorld() || !NewPlayer)
+	{
+		return;
+	}
+
+	GiveCharacter(NewPlayer->GetPlayerState<AChaosCarnivalPlayerState>());
+}
+
+/**
+ * Gives a player the first character no other player has, or shares one when there are more players than characters.
+ */
+void AShrinkingCarouselMinigame::GiveCharacter(AChaosCarnivalPlayerState* Player) const
+{
+	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	if (!Player || Player->GetCharacterIndex() != INDEX_NONE || CharacterCount <= 0 || !GameState)
+	{
+		return;
+	}
+
+	TSet<int32> TakenCharacters;
+	for (const APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		if (const AChaosCarnivalPlayerState* Other = Cast<AChaosCarnivalPlayerState>(PlayerState))
+		{
+			TakenCharacters.Add(Other->GetCharacterIndex());
+		}
+	}
+
+	int32 Character = 0;
+	while (Character < CharacterCount && TakenCharacters.Contains(Character))
+	{
+		++Character;
+	}
+
+	Player->SetCharacterIndex(Character < CharacterCount ? Character : GameState->PlayerArray.Num() % CharacterCount);
 }
 
 /**
@@ -319,6 +384,7 @@ void AShrinkingCarouselMinigame::HandlePlayerFellOff(ACarouselCharacter* FallenC
 
 /**
  * Starts the minigame with every player in the game. Used when the level is played on its own.
+ * Anyone who still has no character gets one here, so the level shows the same models and animations as in the game.
  */
 void AShrinkingCarouselMinigame::StartWithEveryone()
 {
@@ -330,6 +396,7 @@ void AShrinkingCarouselMinigame::StartWithEveryone()
 		{
 			if (AChaosCarnivalPlayerState* Player = Cast<AChaosCarnivalPlayerState>(PlayerState))
 			{
+				GiveCharacter(Player);
 				Everyone.Add(Player);
 			}
 		}
