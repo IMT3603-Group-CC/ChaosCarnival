@@ -12,6 +12,7 @@ class UCarouselHudWidget;
 class UInputAction;
 class UInputMappingContext;
 class ULocalPlayer;
+class USoundBase;
 struct FInputActionValue;
 
 /**
@@ -37,6 +38,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
  * While a player is in the tent, their machine turns off the board's sun and sky, so the tent looks the same
  * on the board as when its level is played on its own, and shows the minigame HUD on their screen.
  * Nobody can move or shove during the minigame's countdown, or once the round is decided.
+ * Every machine plays a sound when a player shoves, and a scream when a player goes over the edge.
  * Make a Blueprint child (BP_CarouselPlayer) to set the mesh, the input assets and the HUD.
  */
 UCLASS()
@@ -154,6 +156,29 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Carousel", meta = (ClampMin = "0", Units = "cm"))
 	float FallOffDepth = 600.f;
 
+	// Sound
+
+	/** Played on every machine when this player shoves. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TSoftObjectPtr<USoundBase> ShoveSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound", meta = (ClampMin = "0", ClampMax = "4"))
+	float ShoveVolume = 1.f;
+
+	/**
+	 * Played on every machine as soon as this player drops below the carousel, going over the edge or falling with a ring,
+	 * instead of when they count as fallen off. It follows them down.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TSoftObjectPtr<USoundBase> FallSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound", meta = (ClampMin = "0", ClampMax = "4"))
+	float FallVolume = 1.f;
+
+	/** How far below the carousel a player has to drop before the fall sound plays. A shove's hop never goes this low. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound", meta = (ClampMin = "0", Units = "cm"))
+	float FallSoundDepth = 50.f;
+
 private:
 	/** Freezes and hides the character where it is, instead of letting it fall forever. */
 	void ApplyFellOff();
@@ -184,8 +209,14 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientLaunch(FVector_NetQuantize10 ShoveVelocity);
 
-	/** Plays the character's push animation on this machine. */
-	void PlayPushAnimation();
+	/** Plays the character's push animation and the shove sound on this machine. */
+	void PlayShoveEffects();
+
+	/** Plays the fall sound on this machine, following the player down. */
+	void PlayFallSound();
+
+	/** Set once the fall sound has played on this machine, so it plays only once. */
+	bool bFallSoundPlayed = false;
 
 	void AddInputMapping();
 	void RemoveInputMapping();
