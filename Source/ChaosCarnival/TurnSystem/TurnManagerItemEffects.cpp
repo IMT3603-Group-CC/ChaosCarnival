@@ -1,4 +1,5 @@
 #include "TurnManager.h"
+#include "Movement/BoardPawnMovementComponent.h"
 #include "Player/Health/HealthComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -13,6 +14,9 @@
 #include "Player/Health/DamageInfo.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/ChaosCarnivalPlayerController.h"
+#include "Items/TrapMarker.h"
+#include "GameFramework/Character.h"
+#include "Components/SkeletalMeshComponent.h"
 
 #define LOCTEXT_NAMESPACE "TurnManager"
 
@@ -82,7 +86,7 @@ bool ATurnManager::BlockHitWithShield(int32 PlayerIndex)
 }
 
 /**
- * Leaves a trap on a tile until a rival lands there. Shows the trap's TrapActor on the tile if it has one.
+ * Leaves a trap on a tile until a rival lands there. Shows the trap's TrapActor where the user put it down, if it has one.
  */
 void ATurnManager::PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor* Tile)
 {
@@ -98,12 +102,33 @@ void ATurnManager::PlaceTrap(int32 OwnerIndex, UTrapItemDefinition& Trap, AActor
 	{
 		FActorSpawnParameters Spawn;
 		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		Placed.Marker = GetWorld()->SpawnActor<AActor>(MarkerClass, Tile->GetActorTransform(), Spawn);
+		Placed.Marker = GetWorld()->SpawnActor<AActor>(MarkerClass, GetTrapDropTransform(OwnerIndex, Trap, *Tile), Spawn);
+		if (ATrapMarker* TrapMarker = Cast<ATrapMarker>(Placed.Marker))
+		{
+			TrapMarker->SetTrap(&Trap);
+		}
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Player %d left a %s on %s."), OwnerIndex + 1, *Trap.Name.ToString(), *Tile->GetName());
 	ReportSabotage(GetBoardPlayerState(OwnerIndex), nullptr,
 		FText::Format(LOCTEXT("TrapPlaced", "{0} left a {1} on their tile."), GetPlayerLabel(OwnerIndex), Trap.Name));
+}
+
+/**
+ * The trap shows up where the use action leaves it, so it doesn't jump when the action ends: DropOffset in front of
+ * the user's character model. On the tile itself if the user has no character model.
+ */
+FTransform ATurnManager::GetTrapDropTransform(int32 OwnerIndex, const UTrapItemDefinition& Trap, const AActor& Tile) const
+{
+	const APlayerController* Player = RegisteredPlayers.IsValidIndex(OwnerIndex) ? RegisteredPlayers[OwnerIndex].Get() : nullptr;
+	const ACharacter* Character = IsValid(Player) ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
+	const USkeletalMeshComponent* Body = Character ? Character->GetMesh() : nullptr;
+	if (!Body || !Body->GetSkeletalMeshAsset())
+	{
+		return Tile.GetActorTransform();
+	}
+	const FTransform BodyTransform = Body->GetComponentTransform();
+	return FTransform(BodyTransform.GetRotation(), BodyTransform.TransformPosition(Trap.DropOffset), BodyTransform.GetScale3D());
 }
 
 /**
@@ -121,7 +146,13 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 	// Remove it first: the hit can knock the player out and end the turn.
 	const FPlacedTrap Placed = *Found;
 	PlacedTraps.Remove(Tile);
-	if (IsValid(Placed.Marker))
+	ATrapMarker* TrapMarker = Cast<ATrapMarker>(Placed.Marker);
+	if (TrapMarker && bPlayItemActions)
+	{
+		// Everyone sees it go off. It removes itself afterwards.
+		TrapMarker->GoOff();
+	}
+	else if (IsValid(Placed.Marker))
 	{
 		Placed.Marker->Destroy();
 	}
@@ -146,6 +177,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 	{
 		ReportSabotage(TrapOwner, Victim, FText::Format(LOCTEXT("TrapBlocked", "{0}'s shield blocked {1}'s {2}."),
 			VictimName, OwnerName, TrapName));
+		ShowItemHit(Victim, Placed.Trap.Get(), GetShields(PlayerIndex), true);
 		return;
 	}
 
@@ -163,6 +195,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 			const int32 Damage = FMath::Min(Placed.Trap->Magnitude, Health->GetHealth());
 			ReportSabotage(TrapOwner, Victim, FText::Format(LOCTEXT("TrapDamage", "{0} stepped on {1}'s {2}: -{3} health."),
 				VictimName, OwnerName, TrapName, Damage));
+			ShowItemHit(Victim, Placed.Trap.Get(), Damage, false);
 			// A knockout is handled by HandlePlayerDied.
 			Health->ApplyDamage(Hit);
 		}
@@ -180,6 +213,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 		ReportSabotage(TrapOwner, Victim, FText::Format(
 			LOCTEXT("TrapSteal", "{0} stepped on {1}'s {2}: {1} took {3} {3}|plural(one=ticket,other=tickets)."),
 			VictimName, OwnerName, TrapName, Stolen));
+		ShowItemHit(Victim, Placed.Trap.Get(), Stolen, false);
 		break;
 	}
 
@@ -190,6 +224,7 @@ void ATurnManager::TriggerTrap(int32 PlayerIndex, AActor* Tile)
 				VictimName, OwnerName, TrapName)
 			: FText::Format(LOCTEXT("TrapSkipMany", "{0} stepped on {1}'s {2} and skips their next {3} turns."),
 				VictimName, OwnerName, TrapName, Placed.Trap->Magnitude));
+		ShowItemHit(Victim, Placed.Trap.Get(), Placed.Trap->Magnitude, false);
 		break;
 	}
 }
@@ -243,6 +278,7 @@ void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinitio
 	{
 		ReportSabotage(User, Victim, FText::Format(LOCTEXT("WeaponBlocked", "{0}'s shield blocked {1}'s {2}."),
 			VictimName, UserName, Weapon.Name));
+		ShowItemHit(Victim, &Weapon, GetShields(Victim->BoardPlayerIndex), true);
 		return;
 	}
 
@@ -259,6 +295,7 @@ void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinitio
 			const int32 Damage = FMath::Min(Weapon.Magnitude, Health->GetHealth());
 			ReportSabotage(User, Victim, FText::Format(LOCTEXT("WeaponDamage", "{0} hit {1} with the {2}: -{3} health."),
 				UserName, VictimName, Weapon.Name, Damage));
+			ShowItemHit(Victim, &Weapon, Damage, false);
 			// A knockout is handled by HandlePlayerDied.
 			const int32 Dealt = Health->ApplyDamage(Hit);
 			UE_LOG(LogTemp, Warning, TEXT("Player %d took %d damage."), Victim->BoardPlayerIndex + 1, Dealt);
@@ -280,6 +317,7 @@ void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinitio
 		ReportSabotage(User, Victim, FText::Format(
 			LOCTEXT("WeaponSteal", "{0} stole {2} {2}|plural(one=ticket,other=tickets) from {1} with the {3}."),
 			UserName, VictimName, Stolen, Weapon.Name));
+		ShowItemHit(Victim, &Weapon, Stolen, false);
 		break;
 	}
 
@@ -291,6 +329,7 @@ void ATurnManager::ApplyWeaponEffect(int32 UserIndex, const UWeaponItemDefinitio
 				UserName, VictimName, Moved, Weapon.Name)
 			: FText::Format(LOCTEXT("WeaponPushAtStart", "{0} hit {1} with the {2}, but they're already at the start."),
 				UserName, VictimName, Weapon.Name));
+		ShowItemHit(Victim, &Weapon, Moved, false);
 		break;
 	}
 	}
@@ -348,6 +387,17 @@ int32 ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 			PS->PreviousTile = Candidate;
 			break;
 		}
+	}
+
+	// Knocked back to their spot on the new tile through the board component, so every machine sees the hop.
+	// A pawn without one is put there by RefreshTilePositions.
+	APawn* Pawn = RegisteredPlayers.IsValidIndex(PlayerIndex) && IsValid(RegisteredPlayers[PlayerIndex])
+		? RegisteredPlayers[PlayerIndex]->GetPawn()
+		: nullptr;
+	if (UBoardPawnMovementComponent* Movement = IsValid(Pawn) ? Pawn->FindComponentByClass<UBoardPawnMovementComponent>() : nullptr)
+	{
+		Movement->KnockBack(GetTileStandingLocation(Tile, PlayerIndex),
+			bPlayItemActions ? KnockBackSecondsPerTile * Moved + 0.3f : 0.0f);
 	}
 
 	RefreshTilePositions(StartingTile);

@@ -189,6 +189,17 @@ public:
 	void OnItemUseFinished();
 
 	/**
+	 * Plays each item's use action on every machine and waits for it: the item takes effect when its hit lands, and
+	 * the turn moves on when the action is done. Off: items take effect at once, with nothing shown, as tests need.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Items")
+	bool bPlayItemActions = true;
+
+	/** How long a knocked-back player takes for each tile they are pushed back. */
+	UPROPERTY(EditAnywhere, Category = "Items", meta = (ClampMin = "0", Units = "s"))
+	float KnockBackSecondsPerTile = 0.2f;
+
+	/**
 	 * Activates the slot machine (ReadyForSlot -> WaitingForSlotResult).
 	 * Spins the connected slot machine, if there is one, and fires OnSlotRequested.
 	 * @param PlayerIndex The player asking (must be the active player)
@@ -384,6 +395,24 @@ private:
 	/** Applies the effect of an item the player at UserIndex just used on Target (server only). */
 	void ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target);
 
+	/** Applies the item being used, when its hit lands in the use action, then waits for the action to end. */
+	void ApplyPendingItem();
+
+	/** Moves on to the slot machine once the item's use action is done. */
+	void FinishItemAction();
+
+	/** Stops waiting for an item's use action, without applying the item. For turns that end early. */
+	void CancelItemAction();
+
+	/** Tells every player's machine to play the item's use action on the user's pawn. */
+	void ShowItemUse(int32 UserIndex, const UItemDefinition* Item, AActor* Target);
+
+	/** Tells every player's machine to show Victim being hit by Item. See ClientPlayItemHit for Amount. */
+	void ShowItemHit(AChaosCarnivalPlayerState* Victim, const UItemDefinition* Item, int32 Amount, bool bBlocked);
+
+	/** Where a trap the player at OwnerIndex puts down shows up: in front of them, as the use action leaves it. */
+	FTransform GetTrapDropTransform(int32 OwnerIndex, const UTrapItemDefinition& Trap, const AActor& Tile) const;
+
 	/** Hits Victim with Weapon: damage, tickets stolen for the user, or pushed back along the board. */
 	void ApplyWeaponEffect(int32 UserIndex, const class UWeaponItemDefinition& Weapon, AChaosCarnivalPlayerState* Victim);
 
@@ -446,6 +475,18 @@ private:
 	void CancelBoardMovement();
 	FTimerHandle BoardMovementTimer;
 
+	/** Waits for the hit, then the end, of the item's use action. */
+	FTimerHandle ItemActionTimer;
+
+	/** The item being used, its target and its user, until it takes effect (server only). */
+	UPROPERTY(Transient)
+	TObjectPtr<UItemDefinition> PendingItem;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> PendingItemTarget;
+
+	int32 PendingItemUser = INDEX_NONE;
+
 	UPROPERTY(Transient)
 	TObjectPtr<AActor> MovementDestination;
 
@@ -471,6 +512,7 @@ private:
 	friend struct FItemTestBoard;
 	friend class FTrapEffectsTest;
 	friend class FUtilityEffectsTest;
+	friend class FItemActionTest;
 	friend class FShopTileTest;
 	friend class FPlayerCharacterTest;
 	friend class FPlayerLeaveTest;

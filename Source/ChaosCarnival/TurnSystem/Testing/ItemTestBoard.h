@@ -17,7 +17,7 @@
 
 /**
  * Test board for item tests: TileCount BP_Tiles in a straight line, a TurnManager and PlayerCount players,
- * each holding one of every item in Items. Player 1 starts with item choice.
+ * each holding one of every item in Items. Player 1 starts with item choice. Items take effect at once.
  */
 struct FItemTestBoard
 {
@@ -62,6 +62,8 @@ struct FItemTestBoard
 		Manager = World->SpawnActor<ATurnManager>();
 		Manager->StartTile = Tiles[0];
 		Manager->PlayerCount = PlayerCount;
+		// This world doesn't tick, so items take effect at once instead of waiting for their use actions.
+		Manager->bPlayItemActions = false;
 		if (bWithSlotMachine)
 		{
 			UClass* SlotClass = LoadClass<AActor>(nullptr, TEXT("/Game/Casino_Free/Actors/SlotMachine_logic.SlotMachine_logic_C"));

@@ -21,6 +21,8 @@
 #include "ShopTransactionComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemUseComponent.h"
+#include "Items/ItemActionComponent.h"
+#include "Items/ItemDefinition.h"
 
 #define LOCTEXT_NAMESPACE "ChaosCarnivalPlayerController"
 
@@ -310,6 +312,26 @@ void AChaosCarnivalPlayerController::ClientShowSabotageMessage_Implementation(AP
 	if (AChaosCarnivalHUD* CarnivalHud = GetHUD<AChaosCarnivalHUD>())
 	{
 		CarnivalHud->ShowSabotageMessage(By, To, Message);
+	}
+}
+
+void AChaosCarnivalPlayerController::ClientPlayItemUse_Implementation(APlayerState* User, const UItemDefinition* Item,
+	APlayerState* Target)
+{
+	UItemActionComponent* Action = UItemActionComponent::FindOrAdd(User ? User->GetPawn() : nullptr);
+	if (Action && Item)
+	{
+		Action->PlayUse(*Item, Target ? Target->GetPawn() : nullptr);
+	}
+}
+
+void AChaosCarnivalPlayerController::ClientPlayItemHit_Implementation(APlayerState* Victim, const UItemDefinition* Item,
+	int32 Amount, bool bBlocked)
+{
+	UItemActionComponent* Action = UItemActionComponent::FindOrAdd(Victim ? Victim->GetPawn() : nullptr);
+	if (Action && Item)
+	{
+		Action->PlayHit(*Item, Amount, bBlocked);
 	}
 }
 

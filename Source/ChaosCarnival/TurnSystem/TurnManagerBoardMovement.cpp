@@ -110,6 +110,8 @@ void ATurnManager::RefreshTilePositions(AActor* Tile)
 		APawn* Pawn = RegisteredPlayers[Index]->GetPawn();
 		if (!IsValid(Pawn) || Pawn == MovingPawn) continue;
 		auto* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+		// A knocked-back pawn lands on its spot by itself.
+		if (Movement && Movement->IsKnockedBack()) continue;
 		const FVector Location = GetTileStandingLocation(Tile, Index);
 		if (!Pawn->GetActorLocation().Equals(Location))
 		{

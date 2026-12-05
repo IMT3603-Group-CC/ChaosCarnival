@@ -7,6 +7,8 @@
 #include "TrapItemDefinition.generated.h"
 
 class AActor;
+class UAnimSequence;
+class USkeletalMesh;
 
 UENUM(BlueprintType)
 enum class ETrapEffect : uint8
@@ -34,7 +36,22 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Trap", meta = (ClampMin = 1))
 	int32 Magnitude = 1;
 
-	/** Actor spawned on the board when the trap is placed. */
+	/** Actor spawned on the board when the trap is placed. An ATrapMarker shows TriggerModel. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Trap")
 	TSoftClassPtr<AActor> TrapActor;
+
+	/** @brief The trap as it waits on the board. TriggerAnimation plays on it when a rival lands there. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Trap")
+	TSoftObjectPtr<USkeletalMesh> TriggerModel;
+
+	/** @brief The trap going off. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Trap")
+	TSoftObjectPtr<UAnimSequence> TriggerAnimation;
+
+	/**
+	 * @brief Where the use animation puts the trap down, from the user's character model (forward is +Y).
+	 * The trap is shown there, so it stays where the player put it.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Trap")
+	FVector DropOffset = FVector::ZeroVector;
 };
