@@ -51,6 +51,8 @@ bool FItemUseTest::RunTest(const FString& Parameters)
 	ATurnManager* Manager = World->SpawnActor<ATurnManager>();
 	Manager->StartTile = Tiles[0];
 	Manager->PlayerCount = 4;
+	// This world doesn't tick, so items take effect at once instead of waiting for their use actions.
+	Manager->bPlayItemActions = false;
 	Manager->DispatchBeginPlay();
 
 	TArray<AChaosCarnivalPlayerController*> Players;

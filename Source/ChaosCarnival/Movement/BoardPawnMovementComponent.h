@@ -31,6 +31,9 @@ struct FBoardPawnTravel
 	FVector EntranceGate = FVector::ZeroVector;
 	UPROPERTY()
 	FVector ExitGate = FVector::ZeroVector;
+	/** Knocked back: keeps facing the same way and hops there instead of walking. */
+	UPROPERTY()
+	bool bKnockBack = false;
 };
 
 /** Server-authored tile travel, sampled locally so every player sees continuous movement. */
@@ -48,6 +51,14 @@ public:
 	static constexpr float PortalDuration = 1.8f;
 	void StartPortalTravel(FVector EntranceGate, FVector ExitGate, const FVector& Destination);
 	bool IsPortalTravel() const { return Travel.bPortal; }
+	/** True while the pawn hops back to where it was knocked back to. */
+	bool IsKnockedBack() const { return Travel.bKnockBack && IsMoving(); }
+
+	/**
+	 * Knocks the pawn back to Destination: it hops there without turning round, and lands after Duration (server only).
+	 * A Duration of 0 puts it there at once.
+	 */
+	void KnockBack(const FVector& Destination, float Duration);
 
 	UFUNCTION(BlueprintPure, Category = "Board|Animation")
 	bool IsMoving() const { return Travel.Duration > 0.0f; }
@@ -57,6 +68,16 @@ public:
 	 * Both must use the skeleton of the pawn's mesh.
 	 */
 	void SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving);
+
+	/**
+	 * Plays Animation once in place of the idle, e.g. when the player uses an item. Moving cuts it short.
+	 * Call with null to go back to the idle. Must use the skeleton of the pawn's mesh.
+	 */
+	void PlayOneShot(UAnimSequence* Animation);
+
+	/** How high a knocked-back pawn hops. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Board|Movement", meta = (ClampMin = "0", Units = "cm"))
+	float KnockBackHopHeight = 120.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Board|Animation")
 	TObjectPtr<UAnimSequence> IdleAnimation;
@@ -94,4 +115,7 @@ private:
 	TObjectPtr<USkeletalMeshComponent> Mesh;
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> PlayingAnimation;
+	/** See PlayOneShot. */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> OneShotAnimation;
 };

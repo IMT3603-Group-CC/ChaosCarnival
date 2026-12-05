@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
@@ -12,6 +13,20 @@
 #include "Net/UnrealNetwork.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	/** The pawn's character model. A Character's own mesh, not an item it holds (see UItemActionComponent). */
+	USkeletalMeshComponent* FindBody(AActor* Owner)
+	{
+		const ACharacter* Character = Cast<ACharacter>(Owner);
+		if (Character && Character->GetMesh())
+		{
+			return Character->GetMesh();
+		}
+		return Owner->FindComponentByClass<USkeletalMeshComponent>();
+	}
+}
 
 UBoardPawnMovementComponent::UBoardPawnMovementComponent()
 {
@@ -32,7 +47,7 @@ UBoardPawnMovementComponent::UBoardPawnMovementComponent()
 void UBoardPawnMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
+	Mesh = FindBody(GetOwner());
 	if (APawn* Pawn = Cast<APawn>(GetOwner()))
 	{
 		Pawn->bUseControllerRotationYaw = false;
@@ -70,6 +85,22 @@ void UBoardPawnMovementComponent::SetAnimations(UAnimSequence* Idle, UAnimSequen
 	UpdateAnimation(IsMoving());
 }
 
+void UBoardPawnMovementComponent::PlayOneShot(UAnimSequence* Animation)
+{
+	if (!Mesh) Mesh = FindBody(GetOwner());
+	const bool bFits = Animation && Mesh && Mesh->GetSkeletalMeshAsset()
+		&& Mesh->GetSkeletalMeshAsset()->GetSkeleton() == Animation->GetSkeleton();
+	OneShotAnimation = bFits ? Animation : nullptr;
+	PlayingAnimation = nullptr;
+	if (OneShotAnimation)
+	{
+		Mesh->PlayAnimation(OneShotAnimation, false);
+		PlayingAnimation = OneShotAnimation;
+		return;
+	}
+	UpdateAnimation(IsMoving());
+}
+
 void UBoardPawnMovementComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -90,8 +121,29 @@ void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float 
 	Travel.Destination = Destination;
 	Travel.StartTime = GetServerTime();
 	Travel.Duration = FMath::Max(Duration, 0.05f);
+	Travel.bKnockBack = false;
 	const FVector Direction = (Destination - Travel.Start).GetSafeNormal2D();
 	Travel.Facing = Direction.IsNearlyZero() ? GetOwner()->GetActorRotation() : Direction.Rotation();
+	OnRep_Travel();
+	GetOwner()->ForceNetUpdate();
+}
+
+void UBoardPawnMovementComponent::KnockBack(const FVector& Destination, float Duration)
+{
+	if (!GetOwner()->HasAuthority()) return;
+	if (Duration <= 0.0f)
+	{
+		Travel.Destination = Destination;
+		StopTravel(true);
+		return;
+	}
+	Travel.Start = GetOwner()->GetActorLocation();
+	Travel.Destination = Destination;
+	Travel.StartTime = GetServerTime();
+	Travel.Duration = Duration;
+	Travel.Facing = GetOwner()->GetActorRotation();
+	Travel.bPortal = false;
+	Travel.bKnockBack = true;
 	OnRep_Travel();
 	GetOwner()->ForceNetUpdate();
 }
@@ -111,6 +163,7 @@ void UBoardPawnMovementComponent::StopTravel(bool bComplete)
 	Travel.bPortal = false;
 	Travel.Start = Travel.Destination;
 	Travel.Duration = 0.0f;
+	Travel.bKnockBack = false;
 	Travel.Facing = GetOwner()->GetActorRotation();
 	OnRep_Travel();
 	GetOwner()->ForceNetUpdate();
@@ -128,7 +181,8 @@ void UBoardPawnMovementComponent::OnRep_Travel()
 	}
 	GetOwner()->SetActorLocationAndRotation(Travel.Duration > 0.0f ? Travel.Start : Travel.Destination,
 		Travel.Facing, false, nullptr, ETeleportType::TeleportPhysics);
-	UpdateAnimation(IsMoving());
+	// A knocked-back pawn hops, it doesn't walk.
+	UpdateAnimation(IsMoving() && !Travel.bKnockBack);
 }
 
 void UBoardPawnMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -140,17 +194,35 @@ void UBoardPawnMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	if (Travel.bPortal)
 	{
 		SamplePortal(Alpha);
+		UpdateAnimation(Alpha < 1.0f);
+		return;
 	}
-	else
+	FVector Location = FMath::Lerp(Travel.Start, Travel.Destination, Alpha);
+	if (Travel.bKnockBack)
 	{
-		GetOwner()->SetActorLocation(FMath::Lerp(Travel.Start, Travel.Destination, Alpha), false);
+		// A hop: up and back down by the time it lands.
+		Location.Z += 4.0f * KnockBackHopHeight * Alpha * (1.0f - Alpha);
+		GetOwner()->SetActorLocation(Location, false);
+		// The server lands it, which every machine then gets.
+		if (Alpha >= 1.0f && GetOwner()->HasAuthority())
+		{
+			StopTravel(true);
+		}
+		return;
 	}
+	GetOwner()->SetActorLocation(Location, false);
 	UpdateAnimation(Alpha < 1.0f);
 }
 
 void UBoardPawnMovementComponent::UpdateAnimation(bool bMoving)
 {
-	if (!Mesh) Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
+	if (!Mesh) Mesh = FindBody(GetOwner());
+	if (OneShotAnimation)
+	{
+		// The one-shot keeps playing until the pawn moves.
+		if (!bMoving) return;
+		OneShotAnimation = nullptr;
+	}
 	UAnimSequence* Animation = bMoving ? MovingAnimation : IdleAnimation;
 	if (!Mesh || !Animation || PlayingAnimation == Animation || !Mesh->GetSkeletalMeshAsset()) return;
 	if (Mesh->GetSkeletalMeshAsset()->GetSkeleton() != Animation->GetSkeleton()) return;

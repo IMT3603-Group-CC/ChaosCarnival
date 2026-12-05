@@ -7,6 +7,9 @@
 #include "ItemDefinition.generated.h"
 
 class UTexture2D;
+class UAnimSequence;
+class USkeletalMesh;
+class UStaticMesh;
 
 UENUM(BlueprintType)
 enum class EItemType : uint8
@@ -15,6 +18,36 @@ enum class EItemType : uint8
 	Trap,
 	Utility,
 	Misc
+};
+
+/**
+ * @brief What a player does when they use an item: a move on their character and the item's own animated model,
+ * played together on every machine. The turn waits for it, and the item takes effect partway through.
+ */
+USTRUCT(BlueprintType)
+struct CHAOSCARNIVAL_API FItemAction
+{
+	GENERATED_BODY()
+
+	/** @brief Played once on the user's character. Made for the carnival characters' skeleton. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action")
+	TSoftObjectPtr<UAnimSequence> CharacterAnimation;
+
+	/** @brief The item's model. It is placed on the character, and its animation moves it to the hands. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action")
+	TSoftObjectPtr<USkeletalMesh> ItemModel;
+
+	/** @brief Played on ItemModel at the same time as CharacterAnimation. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action")
+	TSoftObjectPtr<UAnimSequence> ItemAnimation;
+
+	/** @brief Seconds in when the item takes effect: the hit lands, the trap is down, the shield is up. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action", meta = (ClampMin = "0", Units = "s"))
+	float EffectSeconds = 0.f;
+
+	/** @brief How long the whole action takes. The turn moves on after it. 0 = no action, the item works at once. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action", meta = (ClampMin = "0", Units = "s"))
+	float Seconds = 0.f;
 };
 
 /**
@@ -40,4 +73,12 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item", meta = (ClampMin = 0))
 	int32 Price = 0;
+
+	/** @brief What the user does when they use the item. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item")
+	FItemAction UseAction;
+
+	/** @brief Pieces that fly off whoever the item hits, e.g. confetti or tickets. Picked at random for each piece. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item")
+	TArray<TSoftObjectPtr<UStaticMesh>> HitPieces;
 };

@@ -3,6 +3,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Items/ItemDefinition.h"
 #include "Items/ItemUseComponent.h"
+#include "Player/ChaosCarnivalPlayerController.h"
 
 /**
  * Uses an item for the specified player.
@@ -135,14 +136,109 @@ bool ATurnManager::UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AA
 		ItemTarget ? *ItemTarget->GetName() : TEXT("themselves")
 	);
 
-	ApplyItemEffect(PlayerIndex, Item, ItemTarget);
+	PendingItem = Item;
+	PendingItemTarget = ItemTarget;
+	PendingItemUser = PlayerIndex;
+	const FItemAction& Action = Item->UseAction;
+	if (bPlayItemActions && Action.Seconds > 0.0f)
+	{
+		// Everyone sees the item being used. It takes effect when its hit lands in the action.
+		ShowItemUse(PlayerIndex, Item, ItemTarget);
+		GetWorldTimerManager().SetTimer(ItemActionTimer, this, &ATurnManager::ApplyPendingItem,
+			FMath::Max(Action.EffectSeconds, 0.01f), false);
+		return true;
+	}
+	ApplyPendingItem();
+	return true;
+}
+
+/**
+ * Applies the item being used, once its hit lands. Then waits for the rest of the use action and moves on.
+ * Drops it if the turn has moved on in the meantime.
+ */
+void ATurnManager::ApplyPendingItem()
+{
+	UItemDefinition* Item = PendingItem;
+	AActor* Target = PendingItemTarget;
+	const int32 UserIndex = PendingItemUser;
+	PendingItem = nullptr;
+	PendingItemTarget = nullptr;
+	PendingItemUser = INDEX_NONE;
+	if (!IsValid(Item) || CurrentPhase != ETurnPhase::UsingItem || ActivePlayerIndex != UserIndex)
+	{
+		return;
+	}
+
+	// The rival may have left the match while the weapon was being drawn.
+	const AChaosCarnivalPlayerState* Rival = Cast<AChaosCarnivalPlayerState>(Target);
+	if (!Rival || !IsPlayerEliminated(Rival->BoardPlayerIndex))
+	{
+		ApplyItemEffect(UserIndex, Item, Target);
+	}
 
 	// A hit can knock out the last rival and end the match, so only move on if the turn is still here.
+	if (CurrentPhase != ETurnPhase::UsingItem)
+	{
+		return;
+	}
+	const float RestOfAction = bPlayItemActions ? Item->UseAction.Seconds - Item->UseAction.EffectSeconds : 0.0f;
+	if (RestOfAction > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(ItemActionTimer, this, &ATurnManager::FinishItemAction, RestOfAction, false);
+		return;
+	}
+	OnItemUseFinished();
+}
+
+void ATurnManager::FinishItemAction()
+{
 	if (CurrentPhase == ETurnPhase::UsingItem)
 	{
 		OnItemUseFinished();
 	}
-	return true;
+}
+
+void ATurnManager::CancelItemAction()
+{
+	GetWorldTimerManager().ClearTimer(ItemActionTimer);
+	PendingItem = nullptr;
+	PendingItemTarget = nullptr;
+	PendingItemUser = INDEX_NONE;
+}
+
+/**
+ * Sends the item use to every player's machine, which plays the use action on the user's pawn.
+ * A weapon user turns to face the rival they use it on.
+ */
+void ATurnManager::ShowItemUse(int32 UserIndex, const UItemDefinition* Item, AActor* Target)
+{
+	AChaosCarnivalPlayerState* User = GetBoardPlayerState(UserIndex);
+	APlayerState* Rival = Cast<APlayerState>(Target);
+	for (APlayerController* Player : RegisteredPlayers)
+	{
+		if (AChaosCarnivalPlayerController* CarnivalPlayer = Cast<AChaosCarnivalPlayerController>(Player))
+		{
+			CarnivalPlayer->ClientPlayItemUse(User, Item, Rival);
+		}
+	}
+}
+
+/**
+ * Sends a hit to every player's machine, which shows it on the victim's pawn.
+ */
+void ATurnManager::ShowItemHit(AChaosCarnivalPlayerState* Victim, const UItemDefinition* Item, int32 Amount, bool bBlocked)
+{
+	if (!bPlayItemActions || !IsValid(Victim))
+	{
+		return;
+	}
+	for (APlayerController* Player : RegisteredPlayers)
+	{
+		if (AChaosCarnivalPlayerController* CarnivalPlayer = Cast<AChaosCarnivalPlayerController>(Player))
+		{
+			CarnivalPlayer->ClientPlayItemHit(Victim, Item, Amount, bBlocked);
+		}
+	}
 }
 
 /**
