@@ -12,6 +12,22 @@ class UMicLoudnessComponent;
 class URollercoasterWidget;
 
 /**
+ * What kind of track the cart is on, which decides what screaming is worth.
+ */
+UENUM()
+enum class ERollercoasterSection : uint8
+{
+	/** Not riding, or on a flat stretch. */
+	Level,
+
+	/** Going up: screaming loses points. */
+	Climb,
+
+	/** Going down: screaming gains the most points. */
+	Drop,
+};
+
+/**
  * One player's row on the loudness board.
  */
 USTRUCT()
@@ -49,6 +65,10 @@ struct FRollercoasterView
 	/** The cart, so the player's machine can show the countdown and ride progress. */
 	UPROPERTY()
 	TObjectPtr<ARollercoasterCart> Cart;
+
+	/** The kind of track the cart is on right now, so the board can tell players to scream or keep quiet. */
+	UPROPERTY()
+	ERollercoasterSection Section = ERollercoasterSection::Level;
 
 	/** True once the minigame is over. */
 	UPROPERTY()

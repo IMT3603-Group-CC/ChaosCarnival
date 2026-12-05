@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Minigames/MinigameBase.h"
+#include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
 #include "RollercoasterMinigame.generated.h"
 
 class AChaosCarnivalPlayerState;
@@ -14,8 +15,10 @@ class URollercoasterPlayerComponent;
  * When the minigame starts, every player's pawn is seated in the cart and the ride starts after a countdown.
  * The minigame adds a URollercoasterPlayerComponent to each player's PlayerController, which listens to their
  * microphone on their own machine and sends how loud they are to the server a few times per second.
- * While the cart is moving, the server adds each player's loudness to their score every frame, so the score
- * is how loud they were for how long. The minigame ends when the cart reaches the end of the track.
+ * While the cart is moving, the server adds each player's loudness to their score every frame, weighted by
+ * where the cart is: screaming on the way down gains points, screaming on the way up loses them (but less
+ * than a drop gains, so losing 10 points takes longer than gaining 10). The minigame ends when the cart
+ * reaches the end of the track.
  *
  * Place it in the rollercoaster level and pick its Cart. Turn off Auto Start on the cart; the minigame starts the ride.
  */
@@ -53,6 +56,17 @@ public:
 	 */
 	static void SetPawnRiding(APawn* Pawn, bool bRiding);
 
+	/** Gets the kind of track the cart is on right now. Level when not riding. */
+	ERollercoasterSection GetCurrentSection() const;
+
+	/**
+	 * Gets what screaming is worth on a kind of track: how many times PointsPerSecond a full-loudness scream
+	 * earns. Negative on climbs.
+	 *
+	 * @param Section The kind of track
+	 */
+	float GetSectionWeight(ERollercoasterSection Section) const;
+
 	/** Gets the cart the players ride in. */
 	UFUNCTION(BlueprintPure, Category = "Rollercoaster")
 	ARollercoasterCart* GetCart() const { return Cart; }
@@ -73,9 +87,31 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster", meta = (ClampMin = "0", Units = "s"))
 	float CountdownTime = 3.f;
 
-	/** Points per second of screaming at full loudness. */
+	/** Points per second of screaming at full loudness on a drop. The other sections are a share of this. */
 	UPROPERTY(EditAnywhere, Category = "Rollercoaster", meta = (ClampMin = "0"))
 	float PointsPerSecond = 100.f;
+
+	/**
+	 * How steep the track must be to count as a climb or a drop: the up part of the track's direction,
+	 * from 0 (level) to 1 (vertical). 0.1 is about 6 degrees. Anything flatter is Level.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Scoring", meta = (ClampMin = "0", ClampMax = "1"))
+	float SlopeThreshold = 0.1f;
+
+	/** Share of PointsPerSecond gained by screaming on a drop. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Scoring", meta = (ClampMin = "0"))
+	float DropWeight = 1.f;
+
+	/** Share of PointsPerSecond gained by screaming on a flat stretch. */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Scoring", meta = (ClampMin = "0"))
+	float LevelWeight = 0.25f;
+
+	/**
+	 * Share of PointsPerSecond LOST by screaming on a climb. Keep it below DropWeight so a slip on the way up
+	 * costs less than a good scream on the way down earns.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Rollercoaster|Scoring", meta = (ClampMin = "0"))
+	float ClimbPenaltyWeight = 0.4f;
 
 	/**
 	 * Starts the minigame by itself with every player in the level, when the game starts.

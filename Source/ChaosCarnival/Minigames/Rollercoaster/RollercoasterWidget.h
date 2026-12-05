@@ -32,7 +32,7 @@ struct FRollercoasterWidgetRow
  * The Scream Coaster loudness board, shown on each player's own machine.
  *
  * Builds its own layout in code, so no Widget Blueprint is needed: a panel in the top-left corner with a
- * status line (countdown, "SCREAM!", final placement) and one row per player with their name, a loudness bar
+ * status line (countdown, when to scream or keep quiet, final placement) and one row per player with their name, a loudness bar
  * and their score. It fills itself in every frame from the player's view.
  */
 UCLASS()
@@ -61,6 +61,9 @@ private:
 
 	/** "Get ready... 3", "SCREAM!" or "Ride over! You placed 1st". */
 	FText GetStatusText(const FRollercoasterView& View) const;
+
+	/** The status line's colour: red on climbs, green on drops. */
+	FLinearColor GetStatusColor(const FRollercoasterView& View) const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> StatusText;

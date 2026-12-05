@@ -1,35 +1,19 @@
 #include "CarouselPlatform.h"
 
-#include "Minigames/ShrinkingCarousel/CarouselMeshBuilder.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
-#include "ProceduralMeshComponent.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
-	/** A small gap between the floor pieces, so the rings are easy to tell apart. */
-	constexpr float RingGap = 6.f;
-
-	/** The most degrees one flat piece of a curved edge covers. Smaller is smoother. */
-	constexpr float MaxEdgeStepDegrees = 6.f;
-
 	/** How fast a falling ring speeds up, in cm/s². About the same as gravity. */
 	constexpr double FallAcceleration = 980.0;
 
 	/** How many times per second a ring blinks before it falls. */
 	constexpr double BlinkRate = 3.0;
-
-	const FName ColorParameter(TEXT("Color"));
-
-	using CarouselMesh::PointAt;
-
-	/** The triangles of one stripe colour of a floor piece. */
-	using FFloorMesh = CarouselMesh::FMeshBuilder;
 }
 
 ACarouselPlatform::ACarouselPlatform()
@@ -44,26 +28,21 @@ ACarouselPlatform::ACarouselPlatform()
 	Root->SetMobility(EComponentMobility::Movable);
 	RootComponent = Root;
 
-	// Made here rather than when built, so every machine has the same floor pieces and players can stand on them online.
+	// Made here rather than in the Blueprint, so every machine has the same floor pieces and players can stand on
+	// them online. The Blueprint gives them their meshes.
 	for (int32 FloorIndex = 0; FloorIndex <= MaxRings; ++FloorIndex)
 	{
 		const FName Name = FloorIndex == 0
 			? FName(TEXT("CentreDisc"))
 			: FName(*FString::Printf(TEXT("Ring%d"), FloorIndex));
 
-		UProceduralMeshComponent* Floor = CreateDefaultSubobject<UProceduralMeshComponent>(Name);
+		UStaticMeshComponent* Floor = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 		Floor->SetupAttachment(Root);
-		Floor->bUseComplexAsSimpleCollision = false;
-		Floor->bUseAsyncCooking = false;
+		Floor->SetMobility(EComponentMobility::Movable);
 		Floor->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 		Floor->SetCanEverAffectNavigation(false);
 		Floors.Add(Floor);
 	}
-
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicShapeMaterial(
-		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")
-	);
-	Material = BasicShapeMaterial.Object;
 }
 
 /**
@@ -82,6 +61,7 @@ void ACarouselPlatform::StartCarousel()
 
 int32 ACarouselPlatform::GetRingsLeft() const
 {
+	const int32 RingCount = GetRingCount();
 	if (!IsRunning())
 	{
 		return RingCount;
@@ -113,26 +93,15 @@ float ACarouselPlatform::GetTimeUntilNextDrop() const
 	return static_cast<float>(GetDropTime(RingsLeft) - GetServerTime());
 }
 
-float ACarouselPlatform::GetStandingRadius() const
-{
-	return CentreRadius + GetRingsLeft() * RingWidth;
-}
-
-void ACarouselPlatform::OnConstruction(const FTransform& Transform)
-{
-	Super::OnConstruction(Transform);
-
-	BuildFloors();
-}
-
 /**
- * Builds the floor again, in case the level was loaded without building it. The minigame starts the carousel.
+ * Gets the rings ready. The minigame starts the carousel.
  */
 void ACarouselPlatform::BeginPlay()
 {
 	Super::BeginPlay();
 
-	BuildFloors();
+	RingStates.Init(ECarouselRingState::Solid, Floors.Num());
+	WarningShown.Init(false, Floors.Num());
 	StartRotation = GetActorRotation();
 }
 
@@ -153,6 +122,7 @@ void ACarouselPlatform::Tick(float DeltaSeconds)
 	const double Yaw = FMath::Fmod(SpinSpeed * Elapsed, 360.0);
 	SetActorRotation(StartRotation + FRotator(0.0, Yaw, 0.0));
 
+	const int32 RingCount = GetRingCount();
 	for (int32 Ring = 1; Ring <= RingCount; ++Ring)
 	{
 		UpdateRing(Ring, Now - GetDropTime(Ring));
@@ -164,161 +134,6 @@ void ACarouselPlatform::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ACarouselPlatform, StartTime);
-}
-
-/**
- * Makes the meshes, colours and collision of the centre disc and the rings.
- */
-void ACarouselPlatform::BuildFloors()
-{
-	RingStates.Init(ECarouselRingState::Solid, Floors.Num());
-	WarningShown.Init(false, Floors.Num());
-	FloorMaterials.Reset();
-
-	for (int32 FloorIndex = 0; FloorIndex < Floors.Num(); ++FloorIndex)
-	{
-		FloorMaterials.Add(Material ? UMaterialInstanceDynamic::Create(Material, this) : nullptr);
-		FloorMaterials.Add(Material ? UMaterialInstanceDynamic::Create(Material, this) : nullptr);
-
-		UProceduralMeshComponent* Floor = Floors[FloorIndex];
-		Floor->SetRelativeLocation(FVector::ZeroVector);
-
-		const bool bUsed = FloorIndex <= RingCount;
-		Floor->SetVisibility(bUsed);
-		Floor->SetCollisionEnabled(bUsed ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
-
-		if (!bUsed)
-		{
-			Floor->ClearAllMeshSections();
-			Floor->ClearCollisionConvexMeshes();
-			continue;
-		}
-
-		const float InnerRadius = FloorIndex == 0
-			? 0.f
-			: CentreRadius + (FloorIndex - 1) * RingWidth + RingGap * 0.5f;
-
-		const float OuterRadius = CentreRadius + FloorIndex * RingWidth - RingGap * 0.5f;
-
-		BuildFloor(FloorIndex, InnerRadius, OuterRadius);
-		SetFloorColors(FloorIndex, false);
-	}
-}
-
-/**
- * Makes one floor piece out of stripes. Each stripe is one convex collision piece, so players can stand on it.
- *
- * @param FloorIndex 0 for the centre disc, 1 or more for a ring
- * @param InnerRadius The radius of the hole in the middle, 0 for the centre disc
- * @param OuterRadius The radius of the outer edge
- */
-void ACarouselPlatform::BuildFloor(int32 FloorIndex, float InnerRadius, float OuterRadius)
-{
-	UProceduralMeshComponent* Floor = Floors[FloorIndex];
-
-	const float Top = Thickness * 0.5f;
-	const float Bottom = -Top;
-	const bool bHasHole = InnerRadius > 0.f;
-
-	const float StripeAngle = 360.f / StripeCount;
-	const int32 StepsPerStripe = FMath::Max(1, FMath::CeilToInt(StripeAngle / MaxEdgeStepDegrees));
-	const float StepAngle = StripeAngle / StepsPerStripe;
-
-	FFloorMesh Meshes[2];
-	TArray<TArray<FVector>> CollisionPieces;
-
-	for (int32 Stripe = 0; Stripe < StripeCount; ++Stripe)
-	{
-		// Neighbouring floor pieces start on different colours, like a chessboard.
-		FFloorMesh& Mesh = Meshes[(Stripe + FloorIndex) % 2];
-		TArray<FVector>& CollisionPiece = CollisionPieces.AddDefaulted_GetRef();
-
-		const float StripeStart = Stripe * StripeAngle;
-		const float StripeEnd = StripeStart + StripeAngle;
-
-		for (int32 Step = 0; Step < StepsPerStripe; ++Step)
-		{
-			const float Angle0 = StripeStart + Step * StepAngle;
-			const float Angle1 = Angle0 + StepAngle;
-
-			if (bHasHole)
-			{
-				Mesh.AddFlatQuad(
-					PointAt(InnerRadius, Angle0, Top),
-					PointAt(OuterRadius, Angle0, Top),
-					PointAt(OuterRadius, Angle1, Top),
-					PointAt(InnerRadius, Angle1, Top),
-					FVector::UpVector
-				);
-				Mesh.AddFlatQuad(
-					PointAt(InnerRadius, Angle0, Bottom),
-					PointAt(OuterRadius, Angle0, Bottom),
-					PointAt(OuterRadius, Angle1, Bottom),
-					PointAt(InnerRadius, Angle1, Bottom),
-					FVector::DownVector
-				);
-				Mesh.AddCurvedEdge(InnerRadius, Angle0, Angle1, Top, Bottom, -1.f);
-			}
-			else
-			{
-				Mesh.AddFlatTriangle(
-					FVector(0.0, 0.0, Top),
-					PointAt(OuterRadius, Angle0, Top),
-					PointAt(OuterRadius, Angle1, Top),
-					FVector::UpVector
-				);
-				Mesh.AddFlatTriangle(
-					FVector(0.0, 0.0, Bottom),
-					PointAt(OuterRadius, Angle0, Bottom),
-					PointAt(OuterRadius, Angle1, Bottom),
-					FVector::DownVector
-				);
-			}
-
-			Mesh.AddCurvedEdge(OuterRadius, Angle0, Angle1, Top, Bottom, 1.f);
-
-			// The collision follows the outer curve, so players fall exactly at the edge.
-			CollisionPiece.Add(PointAt(OuterRadius, Angle0, Top));
-			CollisionPiece.Add(PointAt(OuterRadius, Angle0, Bottom));
-		}
-
-		CollisionPiece.Add(PointAt(OuterRadius, StripeEnd, Top));
-		CollisionPiece.Add(PointAt(OuterRadius, StripeEnd, Bottom));
-
-		// The inner side is cut straight across to keep the piece convex. It only overlaps the floor piece inside it,
-		// which always falls after this one.
-		if (bHasHole)
-		{
-			CollisionPiece.Add(PointAt(InnerRadius, StripeStart, Top));
-			CollisionPiece.Add(PointAt(InnerRadius, StripeStart, Bottom));
-			CollisionPiece.Add(PointAt(InnerRadius, StripeEnd, Top));
-			CollisionPiece.Add(PointAt(InnerRadius, StripeEnd, Bottom));
-		}
-		else
-		{
-			CollisionPiece.Add(FVector(0.0, 0.0, Top));
-			CollisionPiece.Add(FVector(0.0, 0.0, Bottom));
-		}
-	}
-
-	Floor->ClearAllMeshSections();
-
-	for (int32 Section = 0; Section < 2; ++Section)
-	{
-		Floor->CreateMeshSection_LinearColor(
-			Section,
-			Meshes[Section].Vertices,
-			Meshes[Section].Triangles,
-			Meshes[Section].Normals,
-			Meshes[Section].UVs,
-			TArray<FLinearColor>(),
-			TArray<FProcMeshTangent>(),
-			false
-		);
-		Floor->SetMaterial(Section, FloorMaterials[FloorIndex * 2 + Section]);
-	}
-
-	Floor->SetCollisionConvexMeshes(CollisionPieces);
 }
 
 /**
@@ -346,13 +161,13 @@ void ACarouselPlatform::UpdateRing(int32 RingIndex, double TimeSinceDrop)
 	const ECarouselRingState OldState = RingStates[RingIndex];
 	RingStates[RingIndex] = NewState;
 
-	UProceduralMeshComponent* Floor = Floors[RingIndex];
+	UStaticMeshComponent* Floor = Floors[RingIndex];
 
 	if (NewState >= ECarouselRingState::Falling && OldState < ECarouselRingState::Falling)
 	{
 		// Anyone standing on it falls with it.
 		Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		SetFloorColors(RingIndex, false);
+		ShowWarning(RingIndex, false);
 		OnRingDropped.Broadcast(RingIndex);
 	}
 
@@ -363,11 +178,11 @@ void ACarouselPlatform::UpdateRing(int32 RingIndex, double TimeSinceDrop)
 
 	if (NewState == ECarouselRingState::Warning)
 	{
-		// Blinks between the warning colour and its stripes.
+		// Blinks between the warning material and its stripes.
 		const bool bWarning = FMath::FloorToInt((TimeSinceDrop + WarningTime) * BlinkRate * 2.0) % 2 == 0;
 		if (bWarning != WarningShown[RingIndex])
 		{
-			SetFloorColors(RingIndex, bWarning);
+			ShowWarning(RingIndex, bWarning);
 		}
 	}
 	else if (NewState == ECarouselRingState::Falling)
@@ -378,33 +193,43 @@ void ACarouselPlatform::UpdateRing(int32 RingIndex, double TimeSinceDrop)
 }
 
 /**
- * Sets the colours of a floor piece.
+ * Shows a floor piece all in the warning material, or back in its mesh's own materials.
  *
  * @param FloorIndex 0 for the centre disc, 1 or more for a ring
- * @param bWarning True to paint it all in the warning colour, false for its stripes
+ * @param bWarning True for the warning material, false for its stripes
  */
-void ACarouselPlatform::SetFloorColors(int32 FloorIndex, bool bWarning)
+void ACarouselPlatform::ShowWarning(int32 FloorIndex, bool bWarning)
 {
 	WarningShown[FloorIndex] = bWarning;
 
-	UMaterialInstanceDynamic* MaterialA = FloorMaterials[FloorIndex * 2];
-	UMaterialInstanceDynamic* MaterialB = FloorMaterials[FloorIndex * 2 + 1];
-
-	if (MaterialA)
+	UStaticMeshComponent* Floor = Floors[FloorIndex];
+	if (!bWarning || !WarningMaterial)
 	{
-		MaterialA->SetVectorParameterValue(ColorParameter, bWarning ? WarningColor : StripeColorA);
+		Floor->EmptyOverrideMaterials();
+		return;
 	}
 
-	if (MaterialB)
+	for (int32 Slot = 0; Slot < Floor->GetNumMaterials(); ++Slot)
 	{
-		MaterialB->SetVectorParameterValue(ColorParameter, bWarning ? WarningColor : StripeColorB);
+		Floor->SetMaterial(Slot, WarningMaterial);
 	}
+}
+
+int32 ACarouselPlatform::GetRingCount() const
+{
+	int32 RingCount = 0;
+	while (RingCount < MaxRings && Floors.IsValidIndex(RingCount + 1) && Floors[RingCount + 1]->GetStaticMesh())
+	{
+		++RingCount;
+	}
+
+	return RingCount;
 }
 
 double ACarouselPlatform::GetDropTime(int32 RingIndex) const
 {
 	// The outer ring falls first.
-	const int32 Order = RingCount - RingIndex;
+	const int32 Order = GetRingCount() - RingIndex;
 	return StartTime + FirstDropDelay + Order * DropInterval;
 }
 

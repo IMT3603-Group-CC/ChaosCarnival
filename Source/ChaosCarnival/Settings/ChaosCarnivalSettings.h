@@ -112,6 +112,13 @@ public:
 	TSoftClassPtr<UHudPanelWidget> ShopPanelClass;
 
 	/**
+	 * @brief Shows the current round, e.g. "Round: 3/10". Leave empty to play without it.
+	 * Tick Start Visible and untick Takes Mouse Input in its Class Defaults, so it is always on screen.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
+	TSoftClassPtr<UHudPanelWidget> RoundCounterPanelClass;
+
+	/**
 	 * @brief The in-game menu opened with Esc (resume, settings, leave, quit). Should be a UPauseMenuWidget.
 	 * Leave empty to play without it. Drawn above the other panels and the shop.
 	 */

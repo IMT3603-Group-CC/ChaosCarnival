@@ -1,7 +1,6 @@
 #include "Multiplayer/UI/LobbySlabWidget.h"
 
 #include "Multiplayer/LobbyPlayerController.h"
-#include "UI/CarnivalPalette.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/HorizontalBox.h"
@@ -10,10 +9,10 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Engine.h"
+#include "UI/CarnivalPalette.h"
 
 namespace
 {
-	// The carnival palette, the same as the tent curtain and the player characters.
 	using CarnivalPalette::AgedIvory;
 	using CarnivalPalette::TarnishedGold;
 	using CarnivalPalette::Crimson;

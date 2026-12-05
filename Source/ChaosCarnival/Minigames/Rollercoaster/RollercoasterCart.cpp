@@ -11,7 +11,6 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Net/UnrealNetwork.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -23,9 +22,6 @@ namespace
 
 	// How long the camera takes to switch to the cart when the ride starts.
 	constexpr float ViewBlendTime = 0.5f;
-
-	// Where the cart model is imported. Until it exists, the cart is a flattened cube.
-	const TCHAR* CartModelPath = TEXT("/Game/Minigames/Rollercoaster/Cart/SM_CoasterCart/StaticMeshes/SM_CoasterCart.SM_CoasterCart");
 }
 
 ARollercoasterCart::ARollercoasterCart()
@@ -40,26 +36,11 @@ ARollercoasterCart::ARollercoasterCart()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
-	// The cart model, if it has been imported; otherwise a flattened cube as a placeholder.
-	// The model's origin is at the bottom of its wheels, so it needs no offset.
+	// The cart model is set in BP_RollercoasterCart (SM_CoasterCart).
+	// Its origin should be at the bottom of its wheels, so it needs no offset.
 	CartMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CartMesh"));
 	CartMesh->SetupAttachment(Root);
 	CartMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	static UStaticMesh* const CartModel = LoadObject<UStaticMesh>(nullptr, CartModelPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
-	if (CartModel)
-	{
-		CartMesh->SetStaticMesh(CartModel);
-	}
-	else
-	{
-		static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-		if (CubeMesh.Succeeded())
-		{
-			CartMesh->SetStaticMesh(CubeMesh.Object);
-			CartMesh->SetRelativeLocation(FVector(0.f, 0.f, 25.f));
-			CartMesh->SetRelativeScale3D(FVector(2.6f, 1.6f, 0.5f));
-		}
-	}
 
 	// Behind and above the cart. Lag smooths the camera through sharp turns.
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
@@ -103,6 +84,11 @@ void ARollercoasterCart::OnConstruction(const FTransform& Transform)
 void ARollercoasterCart::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (!CartMesh->GetStaticMesh())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: no cart mesh is set. Place BP_RollercoasterCart instead of the C++ class."), *GetName());
+	}
 
 	BuildTimetable();
 	PlaceOnTrack(0.f);
@@ -210,6 +196,20 @@ float ARollercoasterCart::GetCurrentSpeed() const
 	const int32 Index = FMath::Clamp(FMath::FloorToInt(CurrentDistance / SampleSpacing), 0, SampleTimes.Num() - 2);
 	const float SampleTime = SampleTimes[Index + 1] - SampleTimes[Index];
 	return SampleTime > 0.f ? SampleSpacing / SampleTime : 0.f;
+}
+
+/**
+ * @return How steep the track is where the cart is, from 1 (straight up) to -1 (straight down)
+ */
+float ARollercoasterCart::GetTrackSlope() const
+{
+	const USplineComponent* Spline = Track ? Track->GetSpline() : nullptr;
+	if (!Spline)
+	{
+		return 0.f;
+	}
+
+	return Spline->GetDirectionAtDistanceAlongSpline(CurrentDistance, ESplineCoordinateSpace::World).Z;
 }
 
 /**

@@ -5,34 +5,26 @@
 #include "Components/SplineMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
-	// The board map's carnival materials (from the haunted carousel), so the ride matches its night carnival look.
-	const TCHAR* CarnivalMaterials = TEXT("/Game/ChaosCarnavial/SM_HauntedCarousel/Materials/");
-
-	// Engine basic shapes, used when no custom mesh is set. Both are 100 cm and centred.
-	// The cylinder's length runs along Z.
-	const TCHAR* CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
-	const TCHAR* CylinderPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
-	const TCHAR* BasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
-	const FName CarouselColorParameter(TEXT("Color"));
-	constexpr float BasicShapeSize = 100.f;
-
 	// Never make more of any one thing than this, so a tiny spacing can't freeze the editor.
 	constexpr int32 MaxCount = 4000;
 
 	// No pillars where the track leans more than this, e.g. upside down in a loop.
 	constexpr float MinUpForPillar = 0.3f;
 
-	UMaterialInterface* FindCarnivalMaterial(const TCHAR* Name)
+	/** Gets a mesh's size, never 0 on any axis, so it is safe to divide by. */
+	FVector GetMeshSize(const UStaticMesh* Mesh)
 	{
-		const FString Path = FString::Printf(TEXT("%s%s.%s"), CarnivalMaterials, Name, Name);
-		ConstructorHelpers::FObjectFinder<UMaterialInterface> Finder(*Path);
-		return Finder.Succeeded() ? Finder.Object : nullptr;
+		return Mesh->GetBoundingBox().GetSize().ComponentMax(FVector(KINDA_SMALL_NUMBER));
+	}
+
+	/** Gets the middle of a mesh's bounds, relative to its origin. Used to centre meshes whose origin isn't in the middle. */
+	FVector GetMeshCentre(const UStaticMesh* Mesh)
+	{
+		return Mesh->GetBoundingBox().GetCenter();
 	}
 }
 
@@ -50,12 +42,6 @@ ARollercoasterTrack::ARollercoasterTrack()
 	Spline->AddSplinePoint(FVector(3000.f, 0.f, 0.f), ESplineCoordinateSpace::Local, false);
 	Spline->AddSplinePoint(FVector(4500.f, 0.f, 200.f), ESplineCoordinateSpace::Local, false);
 	Spline->UpdateSpline();
-
-	// Gold rails like the carousel's trim, iron ties, and purple pillars to sit in the purple night.
-	// If a material is missing, the matching colour is used instead.
-	RailMaterial = FindCarnivalMaterial(TEXT("Tarnished_Gold"));
-	TieMaterial = FindCarnivalMaterial(TEXT("Blackened_Iron"));
-	PillarMaterial = FindCarnivalMaterial(TEXT("Midnight_Purple"));
 }
 
 /**
@@ -103,6 +89,42 @@ void ARollercoasterTrack::RebuildTrack()
 	BuildPillars();
 }
 
+void ARollercoasterTrack::CopyShape()
+{
+	if (!CopyShapeFrom || CopyShapeFrom == this)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: pick another track in Copy Shape From first."), *GetName());
+		return;
+	}
+
+	const USplineComponent* Source = CopyShapeFrom->GetSpline();
+	if (!Source)
+	{
+		return;
+	}
+
+	Modify();
+	Spline->Modify();
+
+	SetActorTransform(CopyShapeFrom->GetActorTransform());
+
+	TArray<FSplinePoint> Points;
+	for (int32 Index = 0; Index < Source->GetNumberOfSplinePoints(); ++Index)
+	{
+		Points.Add(Source->GetSplinePointAt(Index, ESplineCoordinateSpace::Local));
+	}
+
+	Spline->ClearSplinePoints(false);
+	Spline->AddPoints(Points, false);
+	Spline->SetClosedLoop(Source->IsClosedLoop(), false);
+
+	// Keep this shape when a Blueprint's construction script runs again, instead of going back to the default one.
+	Spline->bSplineHasBeenEdited = true;
+	Spline->UpdateSpline();
+
+	RebuildTrack();
+}
+
 void ARollercoasterTrack::ClearTrack()
 {
 	for (UPrimitiveComponent* Component : Generated)
@@ -117,23 +139,34 @@ void ARollercoasterTrack::ClearTrack()
 
 void ARollercoasterTrack::BuildRails()
 {
-	UStaticMesh* Mesh = RailMesh;
-	ESplineMeshAxis::Type Axis = ESplineMeshAxis::X;
-	FVector2D CrossScale(1.f, 1.f);
-
-	if (!Mesh)
+	if (!RailMesh)
 	{
-		// The cylinder is 100 cm across and runs along Z, so bend it along Z and shrink it to the rail's thickness.
-		Mesh = LoadObject<UStaticMesh>(nullptr, CylinderPath);
-		Axis = ESplineMeshAxis::Z;
-		CrossScale = FVector2D(RailRadius * 2.f / BasicShapeSize);
+		UE_LOG(LogTemp, Warning, TEXT("%s: no Rail Mesh is set, so there are no rails. Place BP_RollercoasterTrack instead of the C++ class."), *GetName());
+		return;
 	}
 
-	UMaterialInterface* Material = GetMaterial(RailMaterial, RailColor);
-	const float HalfGauge = RailGauge * 0.5f;
+	// Stretch the mesh across the track to the rail's thickness, and centre it on the rail's line.
+	// A spline mesh's sideways and up axes depend on which axis runs along the track.
+	const FVector Size = GetMeshSize(RailMesh);
+	const FVector Centre = GetMeshCentre(RailMesh);
+	FVector2D CrossSize(Size.Y, Size.Z);
+	FVector2D CrossCentre(Centre.Y, Centre.Z);
+	if (RailMeshAxis == ESplineMeshAxis::Y)
+	{
+		CrossSize = FVector2D(Size.Z, Size.X);
+		CrossCentre = FVector2D(Centre.Z, Centre.X);
+	}
+	else if (RailMeshAxis == ESplineMeshAxis::Z)
+	{
+		CrossSize = FVector2D(Size.X, Size.Y);
+		CrossCentre = FVector2D(Centre.X, Centre.Y);
+	}
+	const FVector2D CrossScale = FVector2D(RailRadius * 2.f) / CrossSize;
+	const FVector2D CrossOffset = -CrossCentre * CrossScale;
 
-	AddBentMesh(Mesh, Material, Axis, CrossScale, -HalfGauge, RailSegmentLength);
-	AddBentMesh(Mesh, Material, Axis, CrossScale, HalfGauge, RailSegmentLength);
+	const float HalfGauge = RailGauge * 0.5f;
+	AddBentMesh(RailMesh, RailMaterial, RailMeshAxis, CrossScale, CrossOffset, -HalfGauge, RailSegmentLength);
+	AddBentMesh(RailMesh, RailMaterial, RailMeshAxis, CrossScale, CrossOffset, HalfGauge, RailSegmentLength);
 }
 
 void ARollercoasterTrack::BuildExtraMesh()
@@ -144,7 +177,7 @@ void ARollercoasterTrack::BuildExtraMesh()
 	}
 
 	const float PieceLength = FMath::Max(TrackMesh->GetBoundingBox().GetSize().X, 10.f);
-	AddBentMesh(TrackMesh, TrackMaterial, ESplineMeshAxis::X, TrackMeshScale, 0.f, PieceLength);
+	AddBentMesh(TrackMesh, TrackMaterial, ESplineMeshAxis::X, TrackMeshScale, FVector2D::ZeroVector, 0.f, PieceLength);
 }
 
 void ARollercoasterTrack::BuildTies()
@@ -154,16 +187,17 @@ void ARollercoasterTrack::BuildTies()
 		return;
 	}
 
-	UStaticMesh* Mesh = TieMesh ? TieMesh.Get() : LoadObject<UStaticMesh>(nullptr, CubePath);
-	if (!Mesh)
+	if (!TieMesh)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: no Tie Mesh is set, so there are no ties."), *GetName());
 		return;
 	}
 
-	UInstancedStaticMeshComponent* Ties = AddInstancedMesh(Mesh, GetMaterial(TieMaterial, TieColor));
+	UInstancedStaticMeshComponent* Ties = AddInstancedMesh(TieMesh, TieMaterial);
 
-	// Scale a 100 cm box to the tie size, or use a custom mesh as it is.
-	const FVector Scale = TieMesh ? FVector::OneVector : TieSize / BasicShapeSize;
+	// Stretch the mesh to the tie size, and centre it under the track.
+	const FVector Scale = TieSize / GetMeshSize(TieMesh);
+	const FVector CentreOffset = -GetMeshCentre(TieMesh) * Scale;
 
 	// Under the rails: down by the rail's radius plus half the tie's thickness.
 	const float Drop = RailRadius + TieSize.Z * 0.5f;
@@ -177,7 +211,8 @@ void ARollercoasterTrack::BuildTies()
 		// Offset by half a spacing so a closed track doesn't get two ties at the seam.
 		const float Distance = (Index + 0.5f) * Spacing;
 		const FTransform OnTrack = Spline->GetTransformAtDistanceAlongSpline(Distance, ESplineCoordinateSpace::Local, false);
-		const FVector Location = OnTrack.GetLocation() - OnTrack.GetRotation().GetUpVector() * Drop;
+		const FVector Location = OnTrack.GetLocation() - OnTrack.GetRotation().GetUpVector() * Drop
+			+ OnTrack.GetRotation().RotateVector(CentreOffset);
 
 		Ties->AddInstance(FTransform(OnTrack.GetRotation(), Location, Scale), false);
 	}
@@ -191,15 +226,16 @@ void ARollercoasterTrack::BuildPillars()
 		return;
 	}
 
-	UStaticMesh* Mesh = PillarMesh ? PillarMesh.Get() : LoadObject<UStaticMesh>(nullptr, CylinderPath);
-	if (!Mesh)
+	if (!PillarMesh)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: no Pillar Mesh is set, so there are no pillars."), *GetName());
 		return;
 	}
 
-	UInstancedStaticMeshComponent* Pillars = AddInstancedMesh(Mesh, GetMaterial(PillarMaterial, PillarColor));
+	UInstancedStaticMeshComponent* Pillars = AddInstancedMesh(PillarMesh, PillarMaterial);
 
-	const float Thickness = PillarRadius * 2.f / BasicShapeSize;
+	const FVector MeshSize = GetMeshSize(PillarMesh);
+	const FVector MeshCentre = GetMeshCentre(PillarMesh);
 	const float BelowTies = RailRadius + TieSize.Z;
 
 	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(RollercoasterPillar), false, this);
@@ -234,18 +270,18 @@ void ARollercoasterTrack::BuildPillars()
 			continue;
 		}
 
-		// The mesh is 100 cm tall and centred, so stretch it to the height and put it halfway down.
+		// Stretch the mesh to the height and thickness, and put its middle halfway down.
 		const FVector Middle(Top.X, Top.Y, Hit.ImpactPoint.Z + Height * 0.5f);
-		const FVector Scale(Thickness, Thickness, Height / BasicShapeSize);
+		const FVector Scale(PillarRadius * 2.f / MeshSize.X, PillarRadius * 2.f / MeshSize.Y, Height / MeshSize.Z);
 
-		Pillars->AddInstance(FTransform(FQuat::Identity, Middle, Scale), true);
+		Pillars->AddInstance(FTransform(FQuat::Identity, Middle - MeshCentre * Scale, Scale), true);
 	}
 }
 
 /**
  * Lays one mesh along the spline as a chain of bent pieces.
  */
-void ARollercoasterTrack::AddBentMesh(UStaticMesh* Mesh, UMaterialInterface* Material, uint8 ForwardAxis, const FVector2D& CrossScale, float SideOffset, float PieceLength)
+void ARollercoasterTrack::AddBentMesh(UStaticMesh* Mesh, UMaterialInterface* Material, uint8 ForwardAxis, const FVector2D& CrossScale, const FVector2D& CrossOffset, float SideOffset, float PieceLength)
 {
 	if (!Mesh)
 	{
@@ -285,6 +321,8 @@ void ARollercoasterTrack::AddBentMesh(UStaticMesh* Mesh, UMaterialInterface* Mat
 		Piece->SetForwardAxis(static_cast<ESplineMeshAxis::Type>(ForwardAxis), false);
 		Piece->SetStartScale(CrossScale, false);
 		Piece->SetEndScale(CrossScale, false);
+		Piece->SetStartOffset(CrossOffset, false);
+		Piece->SetEndOffset(CrossOffset, false);
 
 		// Orient the piece by the spline's own up direction, so banked turns and loops don't twist.
 		// The piece's frame is built from SplineUpDir; the end roll makes up the difference at the far end.
@@ -318,28 +356,6 @@ UInstancedStaticMeshComponent* ARollercoasterTrack::AddInstancedMesh(UStaticMesh
 
 	FinishComponent(Instances);
 	return Instances;
-}
-
-/**
- * @return The custom material if set, otherwise the engine's basic shape material in the given colour
- */
-UMaterialInterface* ARollercoasterTrack::GetMaterial(UMaterialInterface* Custom, const FLinearColor& Color)
-{
-	if (Custom)
-	{
-		return Custom;
-	}
-
-	UMaterialInterface* Basic = LoadObject<UMaterialInterface>(nullptr, BasicMaterialPath);
-	if (!Basic)
-	{
-		return nullptr;
-	}
-
-	UMaterialInstanceDynamic* Coloured = UMaterialInstanceDynamic::Create(Basic, this);
-	Coloured->SetFlags(RF_Transient);
-	Coloured->SetVectorParameterValue(CarouselColorParameter, Color);
-	return Coloured;
 }
 
 /**

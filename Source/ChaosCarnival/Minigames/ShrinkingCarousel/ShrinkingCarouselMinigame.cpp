@@ -2,7 +2,6 @@
 
 #include "Minigames/MinigameManager.h"
 #include "Minigames/ShrinkingCarousel/CarouselCharacter.h"
-#include "Minigames/ShrinkingCarousel/CarouselMeshBuilder.h"
 #include "Minigames/ShrinkingCarousel/CarouselPlatform.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Engine/World.h"
@@ -59,7 +58,8 @@ AShrinkingCarouselMinigame::AShrinkingCarouselMinigame()
 		const float Angle = 45.f + SpawnIndex * 90.f;
 		SpawnPoints.Add(FTransform(
 			FRotator(0.0, Angle + 180.0, 0.0),
-			CarouselMesh::PointAt(ShrinkingCarouselPrivate::SpawnRadius, Angle, ShrinkingCarouselPrivate::SpawnHeight)
+			FRotator(0.0, Angle, 0.0).RotateVector(
+				FVector(ShrinkingCarouselPrivate::SpawnRadius, 0.0, ShrinkingCarouselPrivate::SpawnHeight))
 		));
 	}
 }
