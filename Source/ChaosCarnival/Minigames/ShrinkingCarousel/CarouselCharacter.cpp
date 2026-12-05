@@ -22,7 +22,9 @@
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -55,6 +57,11 @@ ACarouselCharacter::ACarouselCharacter()
 	Camera->SetUsingAbsoluteLocation(true);
 	Camera->SetUsingAbsoluteRotation(true);
 	Camera->bUsePawnControlRotation = false;
+
+	ShoveSound = TSoftObjectPtr<USoundBase>(
+		FSoftObjectPath(TEXT("/Game/Minigames/ShrinkingCarousel/Sounds/S_Carousel_Shove.S_Carousel_Shove")));
+	FallSound = TSoftObjectPtr<USoundBase>(
+		FSoftObjectPath(TEXT("/Game/Minigames/ShrinkingCarousel/Sounds/S_Carousel_Fall.S_Carousel_Fall")));
 }
 
 /**
@@ -69,8 +76,8 @@ void ACarouselCharacter::Shove()
 
 	LastShoveTime = GetWorld()->GetTimeSeconds();
 
-	// Shown at once on this player's screen. The other machines show it when the shove reaches them.
-	PlayPushAnimation();
+	// Shown and heard at once on this player's machine. The other machines get it when the shove reaches them.
+	PlayShoveEffects();
 
 	if (HasAuthority())
 	{
@@ -102,7 +109,8 @@ bool ACarouselCharacter::CanPlay() const
 
 /**
  * Finds the carousel once its level has loaded, turns off the board's sky for the player in the tent,
- * and checks on the server whether this player has dropped far enough below the carousel to count as fallen off.
+ * plays the fall sound once this player drops below the carousel,
+ * and checks on the server whether they have dropped far enough to count as fallen off.
  */
 void ACarouselCharacter::Tick(float DeltaSeconds)
 {
@@ -116,6 +124,13 @@ void ACarouselCharacter::Tick(float DeltaSeconds)
 	if (IsLocallyControlled() && !bBoardSkyHidden)
 	{
 		HideBoardSky();
+	}
+
+	// Every machine checks for itself, so everyone hears it as soon as the player goes over the edge.
+	if (!bFallSoundPlayed && GetActorLocation().Z < CarouselHeight - FallSoundDepth)
+	{
+		bFallSoundPlayed = true;
+		PlayFallSound();
 	}
 
 	if (HasAuthority() && !bFellOff && GetActorLocation().Z < CarouselHeight - FallOffDepth)
@@ -209,6 +224,10 @@ void ACarouselCharacter::NotifyControllerChanged()
 void ACarouselCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Loaded now, so the first shove or fall does not stall the game while loading the sound.
+	ShoveSound.LoadSynchronous();
+	FallSound.LoadSynchronous();
 
 	FindCarousel();
 }
@@ -316,7 +335,7 @@ void ACarouselCharacter::MulticastShove_Implementation(const TArray<ACarouselCha
 	// The shoving player's own machine already pushed in Shove().
 	if (!IsLocallyControlled())
 	{
-		PlayPushAnimation();
+		PlayShoveEffects();
 	}
 
 	OnShove();
@@ -336,13 +355,38 @@ void ACarouselCharacter::ClientLaunch_Implementation(FVector_NetQuantize10 Shove
 }
 
 /**
- * Plays the character's push. Only players shown as a carnival character have one.
+ * Plays the character's push and the shove sound. Only players shown as a carnival character have a push.
  */
-void ACarouselCharacter::PlayPushAnimation()
+void ACarouselCharacter::PlayShoveEffects()
 {
 	if (UPlayerCharacterAnimComponent* Animation = FindComponentByClass<UPlayerCharacterAnimComponent>())
 	{
 		Animation->PlayPush();
+	}
+
+	if (USoundBase* Sound = ShoveSound.Get())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), ShoveVolume);
+	}
+}
+
+/**
+ * Plays the fall sound attached to the player, so it follows them down. It stops if the player is removed,
+ * like when the minigame ends.
+ */
+void ACarouselCharacter::PlayFallSound()
+{
+	if (USoundBase* Sound = FallSound.Get())
+	{
+		UGameplayStatics::SpawnSoundAttached(
+			Sound,
+			GetRootComponent(),
+			NAME_None,
+			FVector::ZeroVector,
+			EAttachLocation::KeepRelativeOffset,
+			true,
+			FallVolume
+		);
 	}
 }
 
