@@ -1,5 +1,6 @@
 #include "Audio/BoardMusicComponent.h"
 
+#include "Audio/MusicSettingsLibrary.h"
 #include "Components/AudioComponent.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Kismet/GameplayStatics.h"
@@ -103,5 +104,14 @@ bool UBoardMusicComponent::EnsureMusicComponent()
 		this, Music, 1.f, 1.f, 0.f, nullptr,
 		/*bPersistAcrossLevelTransition*/ false,
 		/*bAutoDestroy*/ false);
+	ApplyMusicVolume();
 	return MusicComponent != nullptr;
+}
+
+void UBoardMusicComponent::ApplyMusicVolume()
+{
+	if (MusicComponent)
+	{
+		MusicComponent->SetVolumeMultiplier(UMusicSettingsLibrary::GetMusicVolume());
+	}
 }

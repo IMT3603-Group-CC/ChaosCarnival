@@ -21,6 +21,9 @@ class CHAOSCARNIVAL_API UBoardMusicComponent : public UActorComponent
 public:
 	UBoardMusicComponent();
 
+	/** @brief Sets the playing music to the saved music volume. Called when the player changes it. */
+	void ApplyMusicVolume();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
