@@ -77,6 +77,8 @@ void ADuckShootingMinigame::OnMinigameStarted_Implementation()
 
 	for (AChaosCarnivalPlayerState* Player : GetPlayers())
 	{
+		SetScore(Player, 0.f);
+
 		if (ADuckShooter* Shooter = Player ? Player->GetPawn<ADuckShooter>() : nullptr)
 		{
 			Shooter->SetMinigame(this);
