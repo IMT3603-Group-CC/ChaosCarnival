@@ -184,6 +184,9 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientLaunch(FVector_NetQuantize10 ShoveVelocity);
 
+	/** Plays the character's push animation on this machine. */
+	void PlayPushAnimation();
+
 	void AddInputMapping();
 	void RemoveInputMapping();
 

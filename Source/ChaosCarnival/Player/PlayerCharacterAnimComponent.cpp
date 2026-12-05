@@ -8,19 +8,48 @@ UPlayerCharacterAnimComponent::UPlayerCharacterAnimComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 }
 
-void UPlayerCharacterAnimComponent::SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving, UAnimSequence* Run)
+void UPlayerCharacterAnimComponent::SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving, UAnimSequence* Run,
+	UAnimSequence* Push)
 {
 	IdleAnimation = Idle;
 	MovingAnimation = Moving;
 	RunAnimation = Run;
+	PushAnimation = Push;
 	PlayingAnimation = nullptr;
+	PushTimeLeft = 0.0f;
 	UpdateAnimation();
+}
+
+void UPlayerCharacterAnimComponent::PlayPush()
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	if (!Mesh || !PushAnimation)
+	{
+		return;
+	}
+
+	Mesh->PlayAnimation(PushAnimation, false);
+	Mesh->SetPlayRate(1.0f);
+	PlayingAnimation = PushAnimation;
+	PushTimeLeft = PushAnimation->GetPlayLength();
 }
 
 void UPlayerCharacterAnimComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// Let the push finish before going back to idle, walk or run.
+	if (PushTimeLeft > 0.0f)
+	{
+		PushTimeLeft -= DeltaTime;
+		if (PushTimeLeft > 0.0f)
+		{
+			return;
+		}
+	}
+
 	UpdateAnimation();
 }
 

@@ -25,8 +25,15 @@ public:
 	 * @param Idle Played while the pawn stands still.
 	 * @param Moving Played while the pawn moves.
 	 * @param Run Played while the pawn moves faster than RunSpeed. Without it, the pawn walks at any speed.
+	 * @param Push Played once by PlayPush.
 	 */
-	void SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving, UAnimSequence* Run = nullptr);
+	void SetAnimations(UAnimSequence* Idle, UAnimSequence* Moving, UAnimSequence* Run = nullptr, UAnimSequence* Push = nullptr);
+
+	/**
+	 * Plays the push once, like when the player shoves, then goes back to idle, walk or run.
+	 * It moves the whole body, so the legs stand still during it. Does nothing without a push.
+	 */
+	void PlayPush();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -55,7 +62,7 @@ public:
 	float MaxRunPlayRate = 2.0f;
 
 private:
-	/** Plays idle or walk to match how fast the pawn moves now. */
+	/** Plays idle, walk or run to match how fast the pawn moves now. */
 	void UpdateAnimation();
 
 	UPROPERTY(Transient)
@@ -68,5 +75,11 @@ private:
 	TObjectPtr<UAnimSequence> RunAnimation;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> PushAnimation;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> PlayingAnimation;
+
+	/** Seconds left of the push. While above 0, idle, walk and run wait. */
+	float PushTimeLeft = 0.0f;
 };

@@ -87,7 +87,8 @@ void AChaosCarnivalPlayerState::HandlePawnSet(APlayerState* Player, APawn* NewPa
 /**
  * @brief Swaps the pawn's model for the player's character and plays the character's own animations.
  * Board pawns get the idle and moving animations through their board movement component;
- * other pawns, like the minigame pawns, get them and the run through a UPlayerCharacterAnimComponent that follows their speed.
+ * other pawns, like the minigame pawns, get them, the run and the push through a UPlayerCharacterAnimComponent
+ * that follows their speed.
  */
 void AChaosCarnivalPlayerState::ApplyCharacterToPawn(APawn* Pawn) const
 {
@@ -129,15 +130,16 @@ void AChaosCarnivalPlayerState::ApplyCharacterToPawn(APawn* Pawn) const
 	}
 	else
 	{
-		// Minigame pawns move with CharacterMovement: idle while standing, walk while moving, run while moving fast.
-		// Added on every machine.
+		// Minigame pawns move with CharacterMovement: idle while standing, walk while moving, run while moving fast,
+		// and push when they shove. Added on every machine.
 		UPlayerCharacterAnimComponent* Animation = Pawn->FindComponentByClass<UPlayerCharacterAnimComponent>();
 		if (!Animation)
 		{
 			Animation = NewObject<UPlayerCharacterAnimComponent>(Pawn);
 			Animation->RegisterComponent();
 		}
-		Animation->SetAnimations(Idle, Moving, Character->RunAnimation.LoadSynchronous());
+		Animation->SetAnimations(Idle, Moving, Character->RunAnimation.LoadSynchronous(),
+			Character->PushAnimation.LoadSynchronous());
 	}
 }
 

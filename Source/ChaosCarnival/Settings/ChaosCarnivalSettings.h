@@ -46,6 +46,13 @@ struct CHAOSCARNIVAL_API FPlayerCharacterOption
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
 	TSoftObjectPtr<UAnimSequence> RunAnimation;
 
+	/**
+	 * @brief Played once when a minigame pawn shoves, like on the Shrinking Carousel. Must use the model's skeleton.
+	 * Leave empty to shove without it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	TSoftObjectPtr<UAnimSequence> PushAnimation;
+
 	/** @brief The face on the player's HUD card. Leave empty to show the player's initials instead. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
 	TSoftObjectPtr<UTexture2D> Portrait;

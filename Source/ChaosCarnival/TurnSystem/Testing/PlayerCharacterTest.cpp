@@ -35,10 +35,12 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 		UAnimSequence* Idle = Character.IdleAnimation.LoadSynchronous();
 		UAnimSequence* Moving = Character.MovingAnimation.LoadSynchronous();
 		UAnimSequence* Run = Character.RunAnimation.LoadSynchronous();
+		UAnimSequence* Push = Character.PushAnimation.LoadSynchronous();
 		if (!TestNotNull(*FString::Printf(TEXT("%s has a model"), *Character.DisplayName.ToString()), Mesh) ||
 			!TestNotNull(TEXT("Character has an idle animation"), Idle) ||
 			!TestNotNull(TEXT("Character has a moving animation"), Moving) ||
-			!TestNotNull(TEXT("Character has a run animation"), Run))
+			!TestNotNull(TEXT("Character has a run animation"), Run) ||
+			!TestNotNull(TEXT("Character has a push animation"), Push))
 		{
 			return false;
 		}
@@ -47,6 +49,7 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Idle uses the model's skeleton"), Idle->GetSkeleton(), Mesh->GetSkeleton());
 		TestEqual(TEXT("Moving uses the model's skeleton"), Moving->GetSkeleton(), Mesh->GetSkeleton());
 		TestEqual(TEXT("Run uses the model's skeleton"), Run->GetSkeleton(), Mesh->GetSkeleton());
+		TestEqual(TEXT("Push uses the model's skeleton"), Push->GetSkeleton(), Mesh->GetSkeleton());
 		// Without this flag the game draws the default grey material instead of the costume.
 		for (const FSkeletalMaterial& Slot : Mesh->GetMaterials())
 		{
@@ -180,6 +183,22 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 					static_cast<UAnimationAsset*>(Character.RunAnimation.Get()));
 				TestTrue(TEXT("Minigame pawn runs faster than the run is made for"), Playing->GetPlayRate() > 1.0f);
 				TestTrue(TEXT("Minigame run loops"), Playing->IsLooping());
+			}
+			MinigameAnimation->PlayPush();
+			MinigameAnimation->TickComponent(1.0f / 60.0f, LEVELTICK_All, nullptr);
+			Playing = MinigamePawn->GetMesh()->GetSingleNodeInstance();
+			if (TestNotNull(TEXT("Pushing minigame pawn plays an animation"), Playing))
+			{
+				TestEqual(TEXT("Push plays even while running"), Playing->GetCurrentAsset(),
+					static_cast<UAnimationAsset*>(Character.PushAnimation.Get()));
+				TestFalse(TEXT("Push plays once"), Playing->IsLooping());
+			}
+			MinigameAnimation->TickComponent(Character.PushAnimation.Get()->GetPlayLength(), LEVELTICK_All, nullptr);
+			Playing = MinigamePawn->GetMesh()->GetSingleNodeInstance();
+			if (TestNotNull(TEXT("Minigame pawn plays an animation after the push"), Playing))
+			{
+				TestEqual(TEXT("Minigame pawn runs again after the push"), Playing->GetCurrentAsset(),
+					static_cast<UAnimationAsset*>(Character.RunAnimation.Get()));
 			}
 			MinigamePawn->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 			MinigameAnimation->TickComponent(1.0f / 60.0f, LEVELTICK_All, nullptr);

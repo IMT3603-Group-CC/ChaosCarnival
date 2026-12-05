@@ -3,6 +3,7 @@
 #include "Minigames/ShrinkingCarousel/CarouselHudWidget.h"
 #include "Minigames/ShrinkingCarousel/CarouselPlatform.h"
 #include "Minigames/ShrinkingCarousel/ShrinkingCarouselMinigame.h"
+#include "Player/PlayerCharacterAnimComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -67,6 +68,9 @@ void ACarouselCharacter::Shove()
 	}
 
 	LastShoveTime = GetWorld()->GetTimeSeconds();
+
+	// Shown at once on this player's screen. The other machines show it when the shove reaches them.
+	PlayPushAnimation();
 
 	if (HasAuthority())
 	{
@@ -309,6 +313,12 @@ void ACarouselCharacter::MulticastShove_Implementation(const TArray<ACarouselCha
 	);
 #endif
 
+	// The shoving player's own machine already pushed in Shove().
+	if (!IsLocallyControlled())
+	{
+		PlayPushAnimation();
+	}
+
 	OnShove();
 
 	for (ACarouselCharacter* HitCharacter : HitCharacters)
@@ -323,6 +333,17 @@ void ACarouselCharacter::MulticastShove_Implementation(const TArray<ACarouselCha
 void ACarouselCharacter::ClientLaunch_Implementation(FVector_NetQuantize10 ShoveVelocity)
 {
 	LaunchCharacter(ShoveVelocity, true, true);
+}
+
+/**
+ * Plays the character's push. Only players shown as a carnival character have one.
+ */
+void ACarouselCharacter::PlayPushAnimation()
+{
+	if (UPlayerCharacterAnimComponent* Animation = FindComponentByClass<UPlayerCharacterAnimComponent>())
+	{
+		Animation->PlayPush();
+	}
 }
 
 /**
