@@ -11,6 +11,7 @@ class ULanGameRowWidget;
 class ULanMenuWidget;
 class ULobbyWidget;
 class USkeletalMesh;
+class USoundBase;
 class UTexture2D;
 class UUserWidget;
 class UWorld;
@@ -66,6 +67,17 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category="Results")
 	TSoftObjectPtr<UWorld> EndShowLevel;
+
+	/**
+	 * @brief Music looped on the board, on every machine. It fades out when a minigame starts and starts again
+	 * from the beginning when the game returns to the board. Tick Looping on the Sound Wave. Leave empty for no music.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Audio")
+	TSoftObjectPtr<USoundBase> BoardMusic;
+
+	/** @brief Seconds the board music takes to fade in and out. */
+	UPROPERTY(Config, EditAnywhere, Category="Audio", meta=(ClampMin="0", Units="s"))
+	float MusicFadeTime = 1.0f;
 
 	/** @brief Health every player starts a match with. */
 	UPROPERTY(Config, EditAnywhere, Category="Health", meta=(ClampMin="1"))
