@@ -5,6 +5,8 @@
 #include "TurnSystem/TurnManager.h"
 #include "ChaosCarnivalGameState.generated.h"
 
+class UBoardMusicComponent;
+
 /**
  * @brief Fired when the turn phase, the active player or the round changes, on the server and on every client.
  * @param Phase The current turn phase.
@@ -30,6 +32,8 @@ class CHAOSCARNIVAL_API AChaosCarnivalGameState : public AGameStateBase
 	GENERATED_BODY()
 
 public:
+	AChaosCarnivalGameState();
+
 	/** @brief Gets the current turn phase. */
 	UFUNCTION(BlueprintPure, Category="Turn")
 	ETurnPhase GetTurnPhase() const { return TurnPhase; }
@@ -58,6 +62,10 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	/** @brief Plays the board music on this machine, following TurnPhase. */
+	UPROPERTY(VisibleAnywhere, Category="Audio")
+	TObjectPtr<UBoardMusicComponent> BoardMusic;
+
 	/** @brief The current turn phase. */
 	UPROPERTY(ReplicatedUsing=OnRep_TurnState, BlueprintReadOnly, Category="Turn", meta=(AllowPrivateAccess="true"))
 	ETurnPhase TurnPhase = ETurnPhase::NotStarted;

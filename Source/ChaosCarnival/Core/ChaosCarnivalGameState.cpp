@@ -1,5 +1,11 @@
 #include "Core/ChaosCarnivalGameState.h"
+#include "Audio/BoardMusicComponent.h"
 #include "Net/UnrealNetwork.h"
+
+AChaosCarnivalGameState::AChaosCarnivalGameState()
+{
+	BoardMusic = CreateDefaultSubobject<UBoardMusicComponent>(TEXT("BoardMusic"));
+}
 
 void AChaosCarnivalGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
