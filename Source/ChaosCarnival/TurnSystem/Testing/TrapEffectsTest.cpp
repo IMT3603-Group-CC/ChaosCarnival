@@ -10,7 +10,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrapEffectsTest,
 
 /**
  * A trap waits on the tile it was dropped on until a rival lands there. Popcorn Mine deals damage and Glue Geyser
- * makes the victim skip their next turn. A player's own trap doesn't hit them.
+ * makes the victim skip their next turns. A player's own trap doesn't hit them.
  */
 bool FTrapEffectsTest::RunTest(const FString& Parameters)
 {
@@ -66,7 +66,7 @@ bool FTrapEffectsTest::RunTest(const FString& Parameters)
 	Manager->SkipItem(0);
 	Board.Move(0, 1);
 	TestFalse(TEXT("The Glue Geyser is used up"), Manager->HasTrap(Tiles[4]));
-	TestEqual(TEXT("Player 1 will skip a turn"), Manager->GetSkippedTurns(0), 1);
+	TestEqual(TEXT("Player 1 will skip the Glue Geyser's turns"), Manager->GetSkippedTurns(0), Glue->Magnitude);
 	Manager->OnTileResolved();
 
 	// Player 2 drops a mine and later lands on it themselves.
@@ -77,7 +77,7 @@ bool FTrapEffectsTest::RunTest(const FString& Parameters)
 
 	// Round 3: player 1 is skipped.
 	TestEqual(TEXT("The skipped player's turn is passed over"), Manager->ActivePlayerIndex, 1);
-	TestEqual(TEXT("The skip is used up"), Manager->GetSkippedTurns(0), 0);
+	TestEqual(TEXT("One skip is used up"), Manager->GetSkippedTurns(0), Glue->Magnitude - 1);
 	UHealthComponent* OwnerHealth = Board.States[1]->GetHealthComponent();
 	const int32 OwnerHealthBefore = OwnerHealth->GetHealth();
 	Board.States[1]->CurrentTile = Tiles[5];
@@ -89,8 +89,17 @@ bool FTrapEffectsTest::RunTest(const FString& Parameters)
 	Manager->OnTileResolved();
 	Board.FinishTurn(2);
 
-	// Round 4: player 1 plays again.
-	TestEqual(TEXT("After the skipped turn, player 1 plays again"), Manager->ActivePlayerIndex, 0);
+	// The Glue Geyser's other skips pass player 1 over in the next rounds too.
+	for (int32 Skip = 1; Skip < Glue->Magnitude; ++Skip)
+	{
+		TestEqual(TEXT("Player 1 is passed over again"), Manager->ActivePlayerIndex, 1);
+		Board.FinishTurn(1);
+		Board.FinishTurn(2);
+	}
+	TestEqual(TEXT("All the skips are used up"), Manager->GetSkippedTurns(0), 0);
+
+	// Then player 1 plays again.
+	TestEqual(TEXT("After the skipped turns, player 1 plays again"), Manager->ActivePlayerIndex, 0);
 
 	Board.Destroy();
 	return true;

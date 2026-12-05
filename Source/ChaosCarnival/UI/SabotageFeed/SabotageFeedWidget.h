@@ -20,7 +20,7 @@ enum class ESabotageMessageTone : uint8
 };
 
 /**
- * @brief Lists what items did to whom at the top of the screen, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -2 health."
+ * @brief Lists what items did to whom at the top of the screen, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -25 health."
  * Each message stays for a few seconds, then fades out. Only the newest few are kept.
  * Created by AChaosCarnivalHUD and filled from AChaosCarnivalPlayerController::ClientShowSabotageMessage.
  * Built in code, so it needs no Widget Blueprint. It never takes clicks.

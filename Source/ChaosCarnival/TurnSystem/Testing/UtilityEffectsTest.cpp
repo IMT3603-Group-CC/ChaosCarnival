@@ -85,13 +85,23 @@ bool FUtilityEffectsTest::RunTest(const FString& Parameters)
 			&& First.Last().ReelIndex == FSlotChoiceOptions::SpinAgainIndex);
 	}
 
-	Board.Players[0]->ChooseSlotValue(FSlotChoiceOptions::SpinAgainIndex);
-	TestEqual(TEXT("Spinning again waits for the new result"), Manager->CurrentPhase, ETurnPhase::WaitingForSlotResult);
-	TestTrue(TEXT("The reels spin again"), Manager->SlotMachine->IsSpinning());
-	Board.TickUntilReelsStop();
-	const TArray<FSlotChoiceOption> Second = Board.Players[0]->GetPendingSlotChoices();
-	TestEqual(TEXT("Only the new values are offered after the extra spin"), Second.Num(), Manager->SlotMachine->GetMoveOptions().Num());
-	TestFalse(TEXT("Spin again is gone once used"), Second.ContainsByPredicate([](const FSlotChoiceOption& Option) { return Option.bSpinAgain; }));
+	// Each extra spin throws the values away and spins again, until the Rigged Reel's spins are used up.
+	auto OffersSpinAgain = [](const TArray<FSlotChoiceOption>& Options)
+	{
+		return Options.ContainsByPredicate([](const FSlotChoiceOption& Option) { return Option.bSpinAgain; });
+	};
+	TArray<FSlotChoiceOption> Latest = First;
+	for (int32 Spin = 0; Spin < Reel->Magnitude; ++Spin)
+	{
+		TestTrue(TEXT("Spin again is offered while extra spins are left"), OffersSpinAgain(Latest));
+		Board.Players[0]->ChooseSlotValue(FSlotChoiceOptions::SpinAgainIndex);
+		TestEqual(TEXT("Spinning again waits for the new result"), Manager->CurrentPhase, ETurnPhase::WaitingForSlotResult);
+		TestTrue(TEXT("The reels spin again"), Manager->SlotMachine->IsSpinning());
+		Board.TickUntilReelsStop();
+		Latest = Board.Players[0]->GetPendingSlotChoices();
+	}
+	TestEqual(TEXT("Only the new values are offered after the extra spins"), Latest.Num(), Manager->SlotMachine->GetMoveOptions().Num());
+	TestFalse(TEXT("Spin again is gone once used"), OffersSpinAgain(Latest));
 	TestFalse(TEXT("A used extra spin can't be taken again"),
 		Manager->ChooseSlotValue(Board.Players[0], FSlotChoiceOptions::SpinAgainIndex, Manager->SlotChoiceRequestId));
 

@@ -116,19 +116,42 @@ directly. For testing, use the console commands
 Landing on a brown shop tile (a `BP_Tile` with the `ShopTile` tag) opens the
 native shop for that player. Press **Esc** or the back button to close it, then
 **End turn**. In non-shipping builds **B** opens the shop anywhere for testing.
-Players start with zero tickets; earn tickets or add them through
-`TicketComponent` when testing.
+Players start with zero tickets. Minigames pay 10, 5, 3 and 1 tickets for first
+to fourth place, and ticket tiles give or take 3. When testing, add tickets
+through `TicketComponent`.
 
-| Item | Tickets | Effect definition |
+| Item | Tickets | Effect |
 | --- | ---: | --- |
-| Confetti Cannon | 8 | Deal 2 damage |
-| Spring-Loaded Surprise | 10 | Push a rival back 3 spaces |
-| Ticket Tornado | 12 | Steal 6 tickets |
-| Popcorn Mine | 7 | Trap dealing 2 damage |
-| Glue Geyser | 14 | Trap skipping 1 turn |
-| Runaway Rocket Skates | 9 | Gain 3 movement steps |
-| Bubble of Trouble | 8 | Block 1 hit |
-| Rigged Reel | 11 | Gain 1 movement reroll |
+| Confetti Cannon | 8 | Deal 25 damage to a rival |
+| Spring-Loaded Surprise | 10 | Push a rival back 5 spaces |
+| Ticket Tornado | 12 | Steal 15 tickets from a rival |
+| Popcorn Mine | 7 | Trap dealing 25 damage |
+| Glue Geyser | 14 | Trap making its victim skip 2 turns |
+| Runaway Rocket Skates | 9 | Gain 5 movement steps this turn |
+| Bubble of Trouble | 8 | Block the next weapon or trap hit |
+| Rigged Reel | 11 | Spin the slot machine again up to 2 times this turn |
+
+Players have 100 health (**Project Settings → Game → Chaos Carnival → Max
+Health**). A player who drops to 0 is knocked out of the match, so four hits
+from the Confetti Cannon or Popcorn Mine take out a player at full health. The
+values and descriptions are in `Source/ChaosCarnival/Shop/ChaosShopCatalog.cpp`.
+
+### Using items
+
+At the start of their turn, before spinning, the active player can use one item
+from their inventory or skip. The server checks every use:
+
+- **Weapons** hit a rival who is still in the match.
+- **Traps** are left on the tile the player stands on, one trap per tile. The
+  first rival to land there sets it off. A player's own trap doesn't hit them
+  and stays where it is.
+- **Utility items** help the player who uses them. The Bubble of Trouble lasts
+  until it has blocked a hit.
+
+Every effect is shown to all players in the sabotage feed at the top of the
+screen. The `TurnManager` applies the effects (`TurnManagerItemEffects.cpp`).
+`ItemUseComponent.OnItemUsed` still fires for every use, for other systems that
+want to react.
 
 The catalog uses native item class defaults with stable object identities for
 inventory replication, so no extra data assets are required. `ShopTile` exposes
@@ -145,11 +168,8 @@ before spending, and refunds if delivery fails. The controller also supplies
 an inventory and item-use component. Custom controllers must provide these
 components themselves.
 
-These are effect **definitions** using the existing weapon, trap and utility
-schema. `ItemUseComponent.OnItemUsed` remains the integration point for gameplay
-handlers; this shop change does not implement damage, trap spawning, movement,
-shield or reroll handlers. Buying adds the selected definition to inventory.
-
 Run the Unreal automation test `ChaosCarnival.Shop.CatalogAndTransactions`
 for catalog size, valid purchases, tampered prices, stacking, full inventory,
-invalid items and legacy shop purchase routing.
+invalid items and legacy shop purchase routing. The `ChaosCarnival.Items` tests
+cover using items and every effect: `UseInventoryItem`, `WeaponEffects`,
+`WeaponKnockout`, `TrapEffects`, `UtilityEffects` and `SabotageFeedback`.

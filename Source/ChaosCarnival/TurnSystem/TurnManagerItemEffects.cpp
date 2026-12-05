@@ -56,7 +56,9 @@ void ATurnManager::ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinit
 		break;
 	case EUtilityEffect::Reroll:
 		TurnExtraSpins += Utility.Magnitude;
-		Message = FText::Format(LOCTEXT("UsedReroll", "{0} used the {1}: they can spin again this turn."), User, Utility.Name);
+		Message = FText::Format(
+			LOCTEXT("UsedReroll", "{0} used the {1}: they can spin again {2} {2}|plural(one=time,other=times) this turn."),
+			User, Utility.Name, Utility.Magnitude);
 		break;
 	}
 	UE_LOG(LogTemp, Warning, TEXT("Player %d used %s."), UserIndex + 1, *Utility.Name.ToString());

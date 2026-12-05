@@ -106,7 +106,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGameOver);
  *
  * @param By The player who caused it, or null (e.g. a turn skipped because of glue)
  * @param To The player it happened to, or null (e.g. a trap left on a tile)
- * @param Message What happened, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -2 health"
+ * @param Message What happened, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -25 health"
  */
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FSabotageReported, AChaosCarnivalPlayerState*, AChaosCarnivalPlayerState*, const FText&);
 
