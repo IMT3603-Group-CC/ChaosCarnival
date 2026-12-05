@@ -6,6 +6,9 @@
 
 class ACarouselCharacter;
 class ACarouselPlatform;
+class AChaosCarnivalPlayerState;
+class AGameModeBase;
+class APlayerController;
 class APlayerState;
 
 /**
@@ -18,7 +21,7 @@ class APlayerState;
  * The countdown, the time left and the winner are sent to every player's machine for the minigame HUD.
  *
  * Put one in L_ShrinkingCarousel next to the carousel. The players get the carousel character (Pawn Class) at the spawn points.
- * When the level is played on its own, it starts by itself with everyone, to test it without the board.
+ * When the level is played on its own, it gives everyone a character and starts by itself, to test it without the board.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AShrinkingCarouselMinigame : public AMinigameBase
@@ -70,8 +73,11 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
-	/** Starts the minigame by itself when the level is played on its own. */
+	/** When the level is played on its own, gives every player a character as they join and starts the minigame by itself. */
 	virtual void BeginPlay() override;
+
+	/** Stops giving characters to players who join. */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Gives everyone the survivor score, listens for players falling off, and starts the countdown. */
 	virtual void OnMinigameStarted_Implementation() override;
@@ -103,8 +109,20 @@ private:
 	UFUNCTION()
 	void HandlePlayerFellOff(ACarouselCharacter* FallenCharacter);
 
-	/** Starts the minigame with every player in the game. Used when the level is played on its own. */
+	/** Gives every player in the game a character and starts the minigame with them. Used when the level is played on its own. */
 	void StartWithEveryone();
+
+	/**
+	 * Gives a player a character no one else has, if they have none yet. Used when the level is played on its own,
+	 * where nobody comes from the board with one.
+	 */
+	void GiveCharacter(AChaosCarnivalPlayerState* Player) const;
+
+	/** A player joined while the level is played on its own: gives them a character before their pawn is spawned. */
+	void HandlePlayerJoined(AGameModeBase* GameMode, APlayerController* NewPlayer);
+
+	/** Listens for players joining while the level is played on its own. */
+	FDelegateHandle PlayerJoinedHandle;
 
 	/** Ends the countdown: starts the carousel. Players can move from now on. */
 	void Go();
