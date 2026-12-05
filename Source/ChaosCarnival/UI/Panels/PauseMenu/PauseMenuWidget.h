@@ -36,7 +36,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Pause Menu")
 	void Resume();
 
-	/** @brief Opens the settings screen on top of the menu. Its Back button returns to the menu. */
+	/** @brief Opens the settings screen and hides the menu until it closes. Its Back button returns to the menu. */
 	UFUNCTION(BlueprintCallable, Category="Pause Menu")
 	void OpenSettings();
 
@@ -103,8 +103,11 @@ protected:
 	UPROPERTY(meta=(BindWidgetOptional), BlueprintReadOnly, Category="Pause Menu")
 	TObjectPtr<UTextBlock> LeaveButtonText;
 
-	/** @brief Z-order of the settings screen, above the menu (AChaosCarnivalHUD::PauseMenuZOrder). */
-	static constexpr int32 SettingsZOrder = 110;
+	/**
+	 * @brief Z-order of the settings screen. Must stay above the menu (AChaosCarnivalHUD::PauseMenuZOrder, 120),
+	 * or the menu covers it and takes its clicks.
+	 */
+	static constexpr int32 SettingsZOrder = 130;
 
 private:
 	UFUNCTION()
@@ -121,6 +124,12 @@ private:
 
 	/** @brief Puts the Leave button's label back and forgets the host's first click. */
 	void ResetLeaveConfirmation();
+
+	/** @brief Called when the settings screen leaves the screen, e.g. through its own Back button. */
+	void HandleSettingsDestructed(UUserWidget* DestructedWidget);
+
+	/** @brief Shows the menu again after the settings screen closes, if the menu is still open. */
+	void RestoreAfterSettings();
 
 	/** @brief The settings screen opened from this menu, if any. */
 	UPROPERTY(Transient)
