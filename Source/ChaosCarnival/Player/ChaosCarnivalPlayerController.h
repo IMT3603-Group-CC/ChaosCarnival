@@ -166,6 +166,26 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientShowSabotageMessage(APlayerState* By, APlayerState* To, const FText& Message);
 
+	/**
+	 * @brief Server to every player's machine: a player uses an item. Plays its use action on their pawn.
+	 * @param User The player using the item.
+	 * @param Item The item used.
+	 * @param Target The rival a weapon is used on, who the user turns to. Null for other items.
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientPlayItemUse(APlayerState* User, const UItemDefinition* Item, APlayerState* Target);
+
+	/**
+	 * @brief Server to every player's machine: a weapon or trap hit a player. Shows the hit on their pawn.
+	 * @param Victim The player hit.
+	 * @param Item The weapon or trap.
+	 * @param Amount What it did: health taken, tickets stolen, tiles pushed back or turns to skip.
+	 *        If blocked: how many shields the victim has left.
+	 * @param bBlocked The victim's shield took the hit.
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientPlayItemHit(APlayerState* Victim, const UItemDefinition* Item, int32 Amount, bool bBlocked);
+
 	UFUNCTION(Server, Reliable)
 	void ServerChooseSlotValue(int32 ReelIndex, int32 RequestId);
 

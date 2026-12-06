@@ -132,6 +132,7 @@ void ATurnManager::ApplyRequestedPlayerCount()
 void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+	CancelItemAction();
 	bSlotChoicePending = false;
 	SlotChoicePlayer.Reset();
 	Super::EndPlay(EndPlayReason);
@@ -278,9 +279,10 @@ void ATurnManager::EndTurn()
 		ActivePlayerIndex + 1
 	);
 
-	// The turn can end mid-move or mid-spin, for example when the active player is eliminated.
+	// The turn can end mid-move, mid-spin or mid-item, for example when the active player is eliminated.
 	CancelBoardMovement();
 	CancelSlotChoice();
+	CancelItemAction();
 
 	// Move on to the next player who is still in the match and doesn't have to skip this turn.
 	do
@@ -398,6 +400,7 @@ void ATurnManager::EndGame()
 {
 	CancelBoardMovement();
 	CancelSlotChoice();
+	CancelItemAction();
 	SetPhase(ETurnPhase::GameOver);
 
 	UE_LOG(
