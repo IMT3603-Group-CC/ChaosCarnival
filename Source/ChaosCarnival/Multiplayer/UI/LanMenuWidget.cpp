@@ -72,6 +72,8 @@ void ULanMenuWidget::NativeConstruct()
 		OnlineToggle->SetIsChecked(Online->PrefersOnline());
 	}
 
+	UpdateTitles();
+
 	NameBox->SetText(FText::FromString(Lan->GetPlayerName()));
 	ShowGames(IsOnline() && Online ? Online->GetFoundGames() : Lan->GetFoundGames());
 
@@ -145,6 +147,8 @@ void ULanMenuWidget::HandleOnlineToggled(bool bIsChecked)
 	{
 		Online->SetPrefersOnline(bIsChecked);
 	}
+
+	UpdateTitles();
 
 	if (IsOnline())
 	{
@@ -301,4 +305,27 @@ bool ULanMenuWidget::IsOnline() const
 
 	// With a tick box, it decides; without one, the screen shows what the main menu's button opened it for.
 	return OnlineToggle ? OnlineToggle->IsChecked() : Online->PrefersOnline();
+}
+
+/**
+ * Sets the headings to say whether the screen shows LAN or online games, since the main menu's LAN and Online buttons
+ * both open this screen.
+ */
+void ULanMenuWidget::UpdateTitles()
+{
+	const bool bOnline = IsOnline();
+
+	if (Title)
+	{
+		Title->SetText(bOnline
+			? NSLOCTEXT("LanMenuWidget", "OnlineTitle", "Online")
+			: NSLOCTEXT("LanMenuWidget", "LanTitle", "LAN"));
+	}
+
+	if (GamesTitle)
+	{
+		GamesTitle->SetText(bOnline
+			? NSLOCTEXT("LanMenuWidget", "OnlineGamesTitle", "Online games")
+			: NSLOCTEXT("LanMenuWidget", "LanGamesTitle", "Games on your network"));
+	}
 }
