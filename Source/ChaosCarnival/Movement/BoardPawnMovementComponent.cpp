@@ -64,6 +64,9 @@ void UBoardPawnMovementComponent::BeginPlay()
 		CameraArm->bInheritYaw = false;
 		// Absolute too: the server turns the pawn from a timer, after the arm's tick, which twitched its camera for a frame.
 		CameraArm->SetUsingAbsoluteRotation(true);
+		// Apply that now. Until then the arm still turns with the pawn, so it already looks the way set below, the
+		// change is skipped and the arm keeps its default angle, which the camera jumps to the next time the pawn moves.
+		CameraArm->UpdateComponentToWorld();
 		CameraArm->SetRelativeRotation(FRotator(ArmRotation.Pitch, GetOwner()->GetActorRotation().Yaw + ArmRotation.Yaw, ArmRotation.Roll));
 	}
 	UpdateAnimation(IsMoving());
