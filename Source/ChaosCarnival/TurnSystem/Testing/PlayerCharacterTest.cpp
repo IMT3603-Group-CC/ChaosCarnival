@@ -211,6 +211,25 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 
 		World->DestroyWorld(false);
 	}
+
+	// A pawn that starts facing another way than the arm's default keeps that board angle after it moves, the way
+	// pawns start on MP_Island's PlayerStarts.
+	{
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+		World->InitializeActorsForPlay(FURL());
+		FActorSpawnParameters Spawn;
+		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ACharacter* Pawn = World->SpawnActor<ACharacter>(PlayerClass, FVector::ZeroVector, FRotator(0.0f, -135.0f, 0.0f), Spawn);
+		NewObject<UBoardPawnMovementComponent>(Pawn)->RegisterComponent();
+		Pawn->DispatchBeginPlay();
+		Pawn->SetActorLocation(FVector(300.0f, 0.0f, 0.0f));
+		if (const UCameraComponent* Camera = Pawn->FindComponentByClass<UCameraComponent>())
+		{
+			TestTrue(TEXT("Board camera keeps the pawn's starting angle after the pawn moves"),
+				Camera->GetForwardVector().GetSafeNormal2D().Equals(FRotator(0.0f, -135.0f, 0.0f).Vector(), 0.001f));
+		}
+		World->DestroyWorld(false);
+	}
 	return true;
 }
 
