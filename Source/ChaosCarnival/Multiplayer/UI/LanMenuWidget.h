@@ -70,6 +70,14 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UCheckBox> OnlineToggle;
 
+	/** Optional: the screen's heading. Says "LAN" or "Online", matching the games shown. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> Title;
+
+	/** Optional: the heading above the game list. Also follows the games shown. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> GamesTitle;
+
 private:
 	UFUNCTION()
 	void HandleHostClicked();
@@ -105,6 +113,9 @@ private:
 
 	/** True if the screen is showing online games. */
 	bool IsOnline() const;
+
+	/** Sets Title and GamesTitle to say whether the screen shows LAN or online games. */
+	void UpdateTitles();
 
 	UFUNCTION()
 	void HandleStatusChanged(const FText& Status);
