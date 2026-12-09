@@ -326,6 +326,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void AddSkippedTurns(int32 PlayerIndex, int32 Turns);
 
+	void SuspendNextRound(AChaosCarnivalPlayerState& Player);
+
 	/**
 	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
 	 *

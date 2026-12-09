@@ -9,6 +9,14 @@ FName ATurnManager::GetShopTileTag() const
 	return IsValid(TileManager) ? TileManager->ShopTileTag : ShopTileTag;
 }
 
+void ATurnManager::SuspendNextRound(AChaosCarnivalPlayerState& Player)
+{
+	if (!HasAuthority() || RoundNumber >= MaxRounds) return;
+	Player.SuspendedRound = RoundNumber + 1;
+	ReportSabotage(nullptr, &Player, FText::Format(NSLOCTEXT("TurnManager", "RoundSuspension",
+		"{0} sits out round {1}, including its minigames."), GetPlayerLabel(Player.BoardPlayerIndex), Player.SuspendedRound));
+}
+
 /**
  * Called by the movement system when the player has finished moving.
  */

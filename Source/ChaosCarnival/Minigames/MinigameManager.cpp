@@ -80,13 +80,13 @@ bool AMinigameManager::StartRandomMinigame()
 		return false;
 	}
 
-	const int32 PlayerCount = UMatchWinnerLibrary::GetPlayersInMatch(this).Num();
+	const int32 PlayerCount = UMatchWinnerLibrary::GetMinigamePlayers(this).Num();
 	if (PlayerCount == 0)
 	{
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("Minigame start rejected: No players. Is the level using the Chaos Carnival GameMode?")
+			TEXT("Skipping minigame: no eligible players this round.")
 		);
 
 		return false;
@@ -271,7 +271,12 @@ void AMinigameManager::BeginReadyUp()
 	}
 
 	ReadyPlayers.Reset();
-	ReadyUpPlayerCount = UMatchWinnerLibrary::GetPlayersInMatch(this).Num();
+	ReadyUpPlayerCount = UMatchWinnerLibrary::GetMinigamePlayers(this).Num();
+	if (ReadyUpPlayerCount == 0)
+	{
+		ReturnPlayersToBoard();
+		return;
+	}
 
 	UE_LOG(
 		LogTemp,
@@ -293,7 +298,8 @@ void AMinigameManager::BeginReadyUp()
  */
 void AMinigameManager::SetPlayerReady(AChaosCarnivalPlayerState* Player)
 {
-	if (!HasAuthority() || !IsWaitingForReady() || !Player || ReadyPlayers.Contains(Player))
+	if (!HasAuthority() || !IsWaitingForReady() || ReadyPlayers.Contains(Player)
+		|| !UMatchWinnerLibrary::GetMinigamePlayers(this).Contains(Player))
 	{
 		return;
 	}
@@ -339,7 +345,7 @@ void AMinigameManager::HandlePlayerLeft(AChaosCarnivalPlayerState* Player)
 		ReadyPlayers.Remove(Player);
 
 		// The leaving player is still in the player list until their PlayerState is destroyed, so leave them out.
-		ReadyUpPlayerCount = UMatchWinnerLibrary::GetPlayersInMatch(this).FilterByPredicate(
+		ReadyUpPlayerCount = UMatchWinnerLibrary::GetMinigamePlayers(this).FilterByPredicate(
 			[Player](const AChaosCarnivalPlayerState* Other) { return Other != Player; }).Num();
 
 		UE_LOG(
@@ -355,7 +361,11 @@ void AMinigameManager::HandlePlayerLeft(AChaosCarnivalPlayerState* Player)
 		OnRep_ReadyUp();
 
 		// Start on the next frame, once the leaving player is gone from the player list, so they aren't moved in.
-		if (ReadyPlayers.Num() >= ReadyUpPlayerCount)
+		if (ReadyUpPlayerCount == 0)
+		{
+			GetWorldTimerManager().SetTimerForNextTick(this, &AMinigameManager::ReturnPlayersToBoard);
+		}
+		else if (ReadyPlayers.Num() >= ReadyUpPlayerCount)
 		{
 			GetWorldTimerManager().SetTimerForNextTick(this, &AMinigameManager::FinishReadyUpIfEveryoneReady);
 		}
@@ -448,7 +458,7 @@ void AMinigameManager::StartLoadedMinigame()
 		return;
 	}
 
-	StartMinigameBehindCurtain(UMatchWinnerLibrary::GetPlayersInMatch(this));
+	StartMinigameBehindCurtain(UMatchWinnerLibrary::GetMinigamePlayers(this));
 }
 
 /**

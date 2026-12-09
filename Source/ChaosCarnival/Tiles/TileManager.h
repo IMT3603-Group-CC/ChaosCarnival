@@ -88,6 +88,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
 	FName RedTileTag = TEXT("RedTile");
 
+	/** The player sits out the next board round and its minigames. */
+	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
+	FName SuspensionTileTag = TEXT("SuspensionTile");
+
 	/** Landing on a tile with this actor tag opens the shop for the player who landed there. */
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
 	FName ShopTileTag = TEXT("ShopTile");

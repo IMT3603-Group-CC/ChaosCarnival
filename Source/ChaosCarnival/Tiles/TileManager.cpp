@@ -26,7 +26,7 @@ void UBoardTicketEffect::Apply_Implementation(ATurnManager*, AActor*, AChaosCarn
 
 ATileManager::ATileManager()
 {
-	for (const FName Tag : {FName(TEXT("BlueTile")), FName(TEXT("RedTile")), FName(TEXT("ShopTile")), FName(TEXT("MinigameTile"))})
+	for (const FName Tag : {BlueTileTag, RedTileTag, ShopTileTag, MinigameTileTag, SuspensionTileTag})
 	{
 		TileTypes.AddDefaulted_GetRef().TileTag = Tag;
 	}
@@ -63,6 +63,11 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 		!IsValid(Tile) || !IsValid(Player) || Player->CurrentTile != Tile)
 	{
 		return false;
+	}
+
+	if (Tile->ActorHasTag(SuspensionTileTag))
+	{
+		Turns.SuspendNextRound(*Player);
 	}
 
 	if (Tile->ActorHasTag(MinigameTileTag) && IsValid(Minigames) && Minigames->StartRandomMinigame())

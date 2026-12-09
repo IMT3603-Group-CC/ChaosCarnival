@@ -255,7 +255,7 @@ void AHighStrikerMinigame::PlaceTowersBeforeStart()
 
 	// The same list, in the same order, as the MinigameManager uses when it moves the players in one by one in this
 	// same frame. So every tower gets the spot it keeps, and the camera is the one for every player, from the start.
-	PlaceTowers(UMatchWinnerLibrary::GetPlayersInMatch(this));
+	PlaceTowers(UMatchWinnerLibrary::GetMinigamePlayers(this));
 }
 
 /**

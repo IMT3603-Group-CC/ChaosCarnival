@@ -54,6 +54,9 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
 	int32 BoardPlayerIndex = INDEX_NONE;
 
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Board")
+	int32 SuspendedRound = INDEX_NONE;
+
 	/**
 	 * @brief Gets which character the player is shown as.
 	 * @return Index into Project Settings > Chaos Carnival > Player Characters, or INDEX_NONE before one is given.

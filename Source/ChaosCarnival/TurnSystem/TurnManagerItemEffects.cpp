@@ -254,6 +254,9 @@ void ATurnManager::AddSkippedTurns(int32 PlayerIndex, int32 Turns)
 
 bool ATurnManager::ConsumeSkippedTurn(int32 PlayerIndex)
 {
+	const AChaosCarnivalPlayerState* Player = GetBoardPlayerState(PlayerIndex);
+	if (Player && Player->SuspendedRound == RoundNumber) return true;
+
 	int32* Turns = SkippedTurns.Find(PlayerIndex);
 	if (!Turns || *Turns <= 0)
 	{

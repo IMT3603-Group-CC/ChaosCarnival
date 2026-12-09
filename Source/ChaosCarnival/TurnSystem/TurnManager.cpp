@@ -353,6 +353,8 @@ void ATurnManager::StartNextRound()
 	// Everyone left had to skip, so the whole round is skipped.
 	if (ActivePlayerIndex >= PlayerCount)
 	{
+		// No StartTurn will publish this round before the minigame selects its players.
+		PushTurnStateToGameState();
 		EndRound();
 		return;
 	}
