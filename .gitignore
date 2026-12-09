@@ -8,6 +8,8 @@ DerivedDataCache/
 /Packaged/
 /PackagedBuilds/
 /StagedBuilds/
+dev/
+SourceArt/
 
 # Keep platform resources, icons, and packaging configuration in Build.
 # Only generated file-order data is ignored here.
