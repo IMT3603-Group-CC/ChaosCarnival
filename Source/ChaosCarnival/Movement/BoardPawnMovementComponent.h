@@ -9,6 +9,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class UAnimSequence;
 class USkeletalMeshComponent;
+class USoundBase;
 
 USTRUCT()
 struct FBoardPawnTravel
@@ -75,6 +76,10 @@ public:
 	 */
 	void PlayOneShot(UAnimSequence* Animation);
 
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastAnvilImpact(bool bBlocked, bool bKnockedOut);
+	float GetAnvilReactionDuration() const;
+
 	/** How high a knocked-back pawn hops. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Board|Movement", meta = (ClampMin = "0", Units = "cm"))
 	float KnockBackHopHeight = 120.0f;
@@ -118,4 +123,12 @@ private:
 	/** See PlayOneShot. */
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> OneShotAnimation;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> AnvilFall;
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> AnvilStand;
+	UPROPERTY()
+	TObjectPtr<USoundBase> AnvilHitSound;
+	bool bStayDown = false;
 };

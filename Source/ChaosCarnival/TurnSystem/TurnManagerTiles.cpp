@@ -4,6 +4,8 @@
 #include "Player/Health/HealthComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Movement/BoardPawnMovementComponent.h"
+#include "TimerManager.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -38,8 +40,12 @@ void ATurnManager::HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> T
 {
 	AChaosCarnivalPlayerState* Player = Target.Get();
 	if (!Player || CurrentPhase != ETurnPhase::DroppingAnvil || GetBoardPlayerState(ActivePlayerIndex) != Player) return;
-	if (BlockHitWithShield(ActivePlayerIndex))
+	APawn* Pawn = RegisteredPlayers[ActivePlayerIndex]->GetPawn();
+	UBoardPawnMovementComponent* Movement = Pawn ? Pawn->FindComponentByClass<UBoardPawnMovementComponent>() : nullptr;
+	const bool bBlocked = BlockHitWithShield(ActivePlayerIndex);
+	if (bBlocked)
 	{
+		if (Movement) Movement->MulticastAnvilImpact(true, false);
 		ShowItemHit(Player, nullptr, GetShields(ActivePlayerIndex), true);
 	}
 	else if (UHealthComponent* Health = Player->GetHealthComponent())
@@ -48,11 +54,21 @@ void ATurnManager::HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> T
 		Hit.Amount = 5;
 		Hit.SourceType = EDamageSourceType::Trap;
 		Hit.DamageCauser = Player->CurrentTile;
-		ShowItemHit(Player, nullptr, Hit.Amount, false);
+		if (Movement) Movement->MulticastAnvilImpact(false, Health->GetHealth() <= Hit.Amount);
 		Health->ApplyDamage(Hit);
+		if (CurrentPhase != ETurnPhase::DroppingAnvil) return;
+		if (Movement && Movement->GetAnvilReactionDuration() > 0.f)
+		{
+			FTimerHandle Recovery;
+			GetWorldTimerManager().SetTimer(Recovery, FTimerDelegate::CreateWeakLambda(this, [this, Target]()
+			{
+				if (Target.IsValid() && CurrentPhase == ETurnPhase::DroppingAnvil && GetBoardPlayerState(ActivePlayerIndex) == Target.Get())
+					SetPhase(ETurnPhase::ResolvingTile);
+			}), Movement->GetAnvilReactionDuration(), false);
+			return;
+		}
 	}
-	// Lethal damage can already have ended the turn or the match.
-	if (CurrentPhase == ETurnPhase::DroppingAnvil) SetPhase(ETurnPhase::ResolvingTile);
+	SetPhase(ETurnPhase::ResolvingTile);
 }
 
 /**
