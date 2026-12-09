@@ -92,6 +92,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
 	FName SuspensionTileTag = TEXT("SuspensionTile");
 
+	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
+	FName AnvilTileTag = TEXT("AnvilTile");
+
 	/** Landing on a tile with this actor tag opens the shop for the player who landed there. */
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
 	FName ShopTileTag = TEXT("ShopTile");

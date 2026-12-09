@@ -41,7 +41,7 @@ public:
 	 * @param Amount Tickets taken, for items that steal. If blocked: how many shields the player has left.
 	 * @param bBlocked The player's shield took the hit. The bubble pops if it was their last.
 	 */
-	void PlayHit(const UItemDefinition& Item, int32 Amount, bool bBlocked);
+	void PlayHit(const UItemDefinition* Item, int32 Amount, bool bBlocked);
 
 	/** @brief True while a use action is playing. */
 	bool IsPlayingUse() const { return UseTimeLeft > 0.f; }

@@ -1,5 +1,9 @@
 #include "TurnManager.h"
 #include "Tiles/TileManager.h"
+#include "Tiles/FallingAnvil.h"
+#include "Player/Health/HealthComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -15,6 +19,40 @@ void ATurnManager::SuspendNextRound(AChaosCarnivalPlayerState& Player)
 	Player.SuspendedRound = RoundNumber + 1;
 	ReportSabotage(nullptr, &Player, FText::Format(NSLOCTEXT("TurnManager", "RoundSuspension",
 		"{0} sits out round {1}, including its minigames."), GetPlayerLabel(Player.BoardPlayerIndex), Player.SuspendedRound));
+}
+
+void ATurnManager::DropAnvil(AChaosCarnivalPlayerState& Player)
+{
+	if (!HasAuthority() || CurrentPhase != ETurnPhase::ResolvingTile || GetBoardPlayerState(ActivePlayerIndex) != &Player) return;
+	APawn* Pawn = RegisteredPlayers[ActivePlayerIndex]->GetPawn();
+	if (!IsValid(Pawn)) return;
+
+	const FVector Impact = Pawn->GetActorLocation() + FVector::UpVector * Pawn->GetSimpleCollisionHalfHeight();
+	AFallingAnvil* Anvil = GetWorld()->SpawnActor<AFallingAnvil>(Impact, Pawn->GetActorRotation());
+	if (!Anvil) return;
+	Anvil->OnImpact.BindUObject(this, &ATurnManager::HandleAnvilImpact, TWeakObjectPtr<AChaosCarnivalPlayerState>(&Player));
+	SetPhase(ETurnPhase::DroppingAnvil);
+}
+
+void ATurnManager::HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> Target)
+{
+	AChaosCarnivalPlayerState* Player = Target.Get();
+	if (!Player || CurrentPhase != ETurnPhase::DroppingAnvil || GetBoardPlayerState(ActivePlayerIndex) != Player) return;
+	if (BlockHitWithShield(ActivePlayerIndex))
+	{
+		ShowItemHit(Player, nullptr, GetShields(ActivePlayerIndex), true);
+	}
+	else if (UHealthComponent* Health = Player->GetHealthComponent())
+	{
+		FDamageInfo Hit;
+		Hit.Amount = 5;
+		Hit.SourceType = EDamageSourceType::Trap;
+		Hit.DamageCauser = Player->CurrentTile;
+		ShowItemHit(Player, nullptr, Hit.Amount, false);
+		Health->ApplyDamage(Hit);
+	}
+	// Lethal damage can already have ended the turn or the match.
+	if (CurrentPhase == ETurnPhase::DroppingAnvil) SetPhase(ETurnPhase::ResolvingTile);
 }
 
 /**

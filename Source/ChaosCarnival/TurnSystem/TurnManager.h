@@ -42,7 +42,9 @@ enum class ETurnPhase : uint8
 	// Every player is playing a minigame: either the active player landed on a minigame tile, or the round is over
 	PlayingMinigame,
 	// The game has ended, no more turns can be taken
-	GameOver        
+	GameOver,
+	// The landing trap is falling. Wait for impact before enabling End Turn.
+	DroppingAnvil
 };
 
 /**
@@ -327,6 +329,7 @@ public:
 	void AddSkippedTurns(int32 PlayerIndex, int32 Turns);
 
 	void SuspendNextRound(AChaosCarnivalPlayerState& Player);
+	void DropAnvil(AChaosCarnivalPlayerState& Player);
 
 	/**
 	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
@@ -392,6 +395,7 @@ protected:
 
 private:
 	void StartTurn();
+	void HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> Target);
 	void SetPhase(ETurnPhase NewPhase);
 
 	/** Applies the effect of an item the player at UserIndex just used on Target (server only). */

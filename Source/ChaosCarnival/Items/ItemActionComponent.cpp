@@ -192,7 +192,7 @@ void UItemActionComponent::EndUse()
 	}
 }
 
-void UItemActionComponent::PlayHit(const UItemDefinition& Item, int32 Amount, bool bBlocked)
+void UItemActionComponent::PlayHit(const UItemDefinition* Item, int32 Amount, bool bBlocked)
 {
 	if (bBlocked)
 	{
@@ -202,13 +202,13 @@ void UItemActionComponent::PlayHit(const UItemDefinition& Item, int32 Amount, bo
 		}
 		return;
 	}
-	if (StealsTickets(Item))
+	if (Item && StealsTickets(*Item))
 	{
-		Spiral(Item.HitPieces, FMath::Min(Amount, MaxTickets));
+		Spiral(Item->HitPieces, FMath::Min(Amount, MaxTickets));
 		return;
 	}
 	Squash();
-	Burst(Item.HitPieces, BurstPieces, 550.f, 450.f);
+	if (Item) Burst(Item->HitPieces, BurstPieces, 550.f, 450.f);
 }
 
 void UItemActionComponent::Squash()

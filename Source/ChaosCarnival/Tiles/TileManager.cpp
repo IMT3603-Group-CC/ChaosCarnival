@@ -26,7 +26,7 @@ void UBoardTicketEffect::Apply_Implementation(ATurnManager*, AActor*, AChaosCarn
 
 ATileManager::ATileManager()
 {
-	for (const FName Tag : {BlueTileTag, RedTileTag, ShopTileTag, MinigameTileTag, SuspensionTileTag})
+	for (const FName Tag : {BlueTileTag, RedTileTag, ShopTileTag, MinigameTileTag, SuspensionTileTag, AnvilTileTag})
 	{
 		TileTypes.AddDefaulted_GetRef().TileTag = Tag;
 	}
@@ -62,6 +62,12 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 	if (Turns.GetCurrentPhase() != ETurnPhase::ResolvingTile || Turns.GetActivePlayerIndex() != LandingPlayer ||
 		!IsValid(Tile) || !IsValid(Player) || Player->CurrentTile != Tile)
 	{
+		return false;
+	}
+
+	if (Tile->ActorHasTag(AnvilTileTag) && FMath::RandBool())
+	{
+		Turns.DropAnvil(*Player);
 		return false;
 	}
 

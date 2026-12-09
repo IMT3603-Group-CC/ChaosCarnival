@@ -333,9 +333,9 @@ void AChaosCarnivalPlayerController::ClientPlayItemHit_Implementation(APlayerSta
 	int32 Amount, bool bBlocked)
 {
 	UItemActionComponent* Action = UItemActionComponent::FindOrAdd(Victim ? Victim->GetPawn() : nullptr);
-	if (Action && Item)
+	if (Action)
 	{
-		Action->PlayHit(*Item, Amount, bBlocked);
+		Action->PlayHit(Item, Amount, bBlocked);
 	}
 }
 
