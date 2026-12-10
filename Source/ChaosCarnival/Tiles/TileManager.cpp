@@ -1,9 +1,13 @@
 #include "Tiles/TileManager.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
 #include "TurnSystem/TurnManager.h"
 #include "Minigames/MinigameManager.h"
 #include "GameFramework/PlayerController.h"
 #include "ShopTransactionComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
 
 void UBoardTileEffect::Apply_Implementation(ATurnManager*, AActor*, AChaosCarnivalPlayerState*)
@@ -26,9 +30,37 @@ void UBoardTicketEffect::Apply_Implementation(ATurnManager*, AActor*, AChaosCarn
 
 ATileManager::ATileManager()
 {
+	bReplicates = true;
+	bAlwaysRelevant = true;
 	for (const FName Tag : {BlueTileTag, RedTileTag, ShopTileTag, MinigameTileTag, SuspensionTileTag, AnvilTileTag})
 	{
 		TileTypes.AddDefaulted_GetRef().TileTag = Tag;
+	}
+}
+
+void ATileManager::BeginPlay()
+{
+	Super::BeginPlay();
+	RefreshJokerTiles();
+}
+
+void ATileManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ATileManager, ActiveJokerTileIndex);
+}
+
+void ATileManager::RefreshJokerTiles()
+{
+	for (int32 Index = 0; Index < JokerTiles.Num(); ++Index)
+	{
+		AActor* Tile = JokerTiles[Index];
+		UMaterialInterface* Material = Index == ActiveJokerTileIndex ? ActiveJokerMaterial : InactiveJokerMaterial;
+		if (!IsValid(Tile) || !Material) continue;
+		if (auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>())
+		{
+			Mesh->SetMaterial(0, Material);
+		}
 	}
 }
 
@@ -62,6 +94,18 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 	if (Turns.GetCurrentPhase() != ETurnPhase::ResolvingTile || Turns.GetActivePlayerIndex() != LandingPlayer ||
 		!IsValid(Tile) || !IsValid(Player) || Player->CurrentTile != Tile)
 	{
+		return false;
+	}
+
+	if (JokerTiles.IsValidIndex(ActiveJokerTileIndex) && Tile == JokerTiles[ActiveJokerTileIndex])
+	{
+		if (UJokerCardComponent* Cards = Player->GetJokerCardComponent())
+		{
+			ActiveJokerTileIndex = (ActiveJokerTileIndex + 1) % JokerTiles.Num();
+			RefreshJokerTiles();
+			ForceNetUpdate();
+			Cards->AddJokerCards(1);
+		}
 		return false;
 	}
 
