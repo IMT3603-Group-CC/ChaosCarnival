@@ -7,6 +7,7 @@ class AMinigameManager;
 class APlayerController;
 class ATurnManager;
 class AChaosCarnivalPlayerState;
+class UMaterialInterface;
 
 /** One immediate landing effect. Override Apply in a Blueprint subclass to define a new effect. */
 UCLASS(Abstract, Blueprintable, EditInlineNew, DefaultToInstanced)
@@ -76,6 +77,16 @@ public:
 
 	bool IsPortalEntrance(const AActor* Tile) const;
 
+	/** The first tile starts active. Each pickup advances to the next tile in this order. */
+	UPROPERTY(EditInstanceOnly, Category = "Tiles|Joker Cards")
+	TArray<TObjectPtr<AActor>> JokerTiles;
+
+	UPROPERTY(EditInstanceOnly, Category = "Tiles|Joker Cards")
+	TObjectPtr<UMaterialInterface> ActiveJokerMaterial;
+
+	UPROPERTY(EditInstanceOnly, Category = "Tiles|Joker Cards")
+	TObjectPtr<UMaterialInterface> InactiveJokerMaterial;
+
 	/** Landing on a tile with this actor tag starts a minigame. Add it to a tile in the level, or to a tile Blueprint's defaults. */
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
 	FName MinigameTileTag = TEXT("MinigameTile");
@@ -87,6 +98,16 @@ public:
 	/** Landing on a tile with this actor tag takes TileTicketAmount tickets, or all the player has if they have fewer. */
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
 	FName RedTileTag = TEXT("RedTile");
+
+	/** The player sits out the next board round and its minigames. */
+	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
+	FName SuspensionTileTag = TEXT("SuspensionTile");
+
+	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
+	FName AnvilTileTag = TEXT("AnvilTile");
+
+	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
+	FName SwapTileTag = TEXT("SwapTile");
 
 	/** Landing on a tile with this actor tag opens the shop for the player who landed there. */
 	UPROPERTY(EditAnywhere, Category = "Tiles|Built-in")
@@ -102,6 +123,16 @@ public:
 	/** Returns true if a tile started a minigame and the turn must wait for it. */
 	bool ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player, APlayerController* Controller, AMinigameManager* Minigames);
 
+protected:
+	virtual void BeginPlay() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 private:
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=RefreshJokerTiles, Category = "Tiles|Joker Cards")
+	int32 ActiveJokerTileIndex = 0;
+
+	UFUNCTION()
+	void RefreshJokerTiles();
+
 	void ApplyLandingEffects(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player);
 };

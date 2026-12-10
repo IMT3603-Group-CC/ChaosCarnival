@@ -1,5 +1,6 @@
 #include "TurnManager.h"
 #include "Tiles/TileManager.h"
+#include "Monsters/BoardMonsterManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -139,7 +140,7 @@ void ATurnManager::StartNextTile()
 	APawn* Pawn = IsValid(PC) ? PC->GetPawn() : nullptr;
 	AChaosCarnivalPlayerState* PS = IsValid(PC) ? PC->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
 	const TArray<AActor*> Choices = IsValid(PS) ? FBoardTileLinks::GetNextTiles(PS->CurrentTile) : TArray<AActor*>();
-	AActor* Destination = SelectedNextTile;
+	AActor* Destination = Choices.Contains(SelectedNextTile) ? SelectedNextTile.Get() : nullptr;
 	SelectedNextTile = nullptr;
 	if (!IsValid(Destination) && Choices.Num() > 1 && IsValid(Pawn))
 	{
@@ -173,10 +174,6 @@ void ATurnManager::StartNextTile()
 	{
 		Destination = Choices[0];
 	}
-	if (IsValid(Destination) && !Choices.Contains(Destination))
-	{
-		Destination = nullptr;
-	}
 	if (!IsValid(Pawn) || !IsValid(Destination))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Board movement stopped for player %d: pawn missing or end of tile links."), Index + 1);
@@ -207,6 +204,15 @@ void ATurnManager::CompleteTileStep()
 		return;
 	}
 	UBoardPawnMovementComponent* Movement = MovingPawn->FindComponentByClass<UBoardPawnMovementComponent>();
+	if (!FBoardTileLinks::IsWalkable(MovementDestination))
+	{
+		MovingPawn->SetActorLocation(GetTileStandingLocation(PS->CurrentTile, ActivePlayerIndex));
+		if (Movement) Movement->StopTravel(false);
+		MovingPawn = nullptr;
+		MovementDestination = nullptr;
+		StartNextTile();
+		return;
+	}
 	const bool bExitingPortal = Movement && Movement->IsPortalTravel();
 	if (Movement) Movement->StopTravel(true);
 
@@ -215,6 +221,7 @@ void ATurnManager::CompleteTileStep()
 	{
 		PS->PreviousTile = PS->CurrentTile;
 		PS->CurrentTile = MovementDestination;
+		if (IsValid(MonsterManager)) MonsterManager->ReachedTile(PS->CurrentTile);
 		RefreshTilePositions(PS->PreviousTile);
 		RefreshTilePositions(PS->CurrentTile);
 		PS->ForceNetUpdate();
@@ -230,6 +237,7 @@ void ATurnManager::CompleteTileStep()
 	PS->PreviousTile = PS->CurrentTile;
 	PS->CurrentTile = MovementDestination;
 	MovementDestination = nullptr;
+	if (MonsterManager) MonsterManager->ReachedTile(PS->CurrentTile);
 	MovingPawn = nullptr;
 	RefreshTilePositions(PS->PreviousTile);
 	RefreshTilePositions(PS->CurrentTile);

@@ -1,4 +1,5 @@
 #include "MatchWinnerLibrary.h"
+#include "Core/ChaosCarnivalGameState.h"
 
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/PlayerResources/JokerCardComponent.h"
@@ -161,5 +162,19 @@ TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersInMatch(const 
 		Players.Add(Player);
 	}
 
+	return Players;
+}
+
+TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetMinigamePlayers(const UObject* WorldContextObject)
+{
+	auto Players = GetPlayersInMatch(WorldContextObject);
+	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+	if (const auto* Board = World ? World->GetGameState<AChaosCarnivalGameState>() : nullptr)
+	{
+		Players.RemoveAll([Round = Board->GetRoundNumber()](const AChaosCarnivalPlayerState* Player)
+		{
+			return Player->SuspendedRound == Round;
+		});
+	}
 	return Players;
 }

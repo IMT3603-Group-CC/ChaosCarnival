@@ -1,0 +1,56 @@
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "TurnSystem/Testing/ItemTestBoard.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
+#include "Tiles/TileManager.h"
+#include "EngineUtils.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSwapTileTest, "ChaosCarnival.Board.SwapTile",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSwapTileTest::RunTest(const FString& Parameters)
+{
+	FItemTestBoard Board;
+	if (!Board.Build(*this, 4, 3, {}))
+	{
+		Board.Destroy();
+		return false;
+	}
+	auto* Turns = Board.Manager;
+	auto* Active = Board.States[0];
+	auto* Rival = Board.States[2];
+	Rival->CurrentTile = Board.Tiles[3];
+	Rival->PreviousTile = Board.Tiles[2];
+	TActorIterator<ATileManager> Tiles(Board.World);
+	Tiles->JokerTiles = {Board.Tiles[3]};
+	Board.Tiles[1]->Tags.Add(Tiles->SwapTileTag);
+	Turns->SkipItem(0);
+	Board.Move(0, 1);
+	const int32 Round = Turns->GetRoundNumber();
+	TestEqual(TEXT("Landing waits for a target"), Board.Phase(), ETurnPhase::ChoosingSwapPlayer);
+	TestFalse(TEXT("Another player cannot choose"), Turns->ChooseSwapPlayer(Board.Players[1], 2, Round));
+	TestFalse(TEXT("Cannot choose self"), Turns->ChooseSwapPlayer(Board.Players[0], 0, Round));
+	TestFalse(TEXT("Unknown seat is ignored"), Turns->ChooseSwapPlayer(Board.Players[0], 8, Round));
+	TestFalse(TEXT("A stale choice is ignored"), Turns->ChooseSwapPlayer(Board.Players[0], 2, Round - 1));
+	const int32 Cards = Active->GetJokerCardComponent()->GetJokerCards();
+	TestTrue(TEXT("Can choose the second rival"), Turns->ChooseSwapPlayer(Board.Players[0], 2, Round));
+	TestEqual(TEXT("Active takes rival tile"), Active->CurrentTile.Get(), Board.Tiles[3]);
+	TestEqual(TEXT("Rival takes swap tile"), Rival->CurrentTile.Get(), Board.Tiles[1]);
+	TestEqual(TEXT("Unchosen player stays in place"), Board.States[1]->CurrentTile.Get(), Board.Tiles[0]);
+	TestEqual(TEXT("Active takes rival heading"), Active->PreviousTile.Get(), Board.Tiles[2]);
+	TestEqual(TEXT("Rival takes incoming heading"), Rival->PreviousTile.Get(), Board.Tiles[0]);
+	TestEqual(TEXT("Moving to a Joker tile does not award cards"), Active->GetJokerCardComponent()->GetJokerCards(), Cards);
+	TestEqual(TEXT("Active pawn moves"), Board.Players[0]->GetPawn()->GetActorLocation().X, Board.Tiles[3]->GetActorLocation().X);
+	TestEqual(TEXT("Rival pawn moves"), Board.Players[2]->GetPawn()->GetActorLocation().X, Board.Tiles[1]->GetActorLocation().X);
+	TestFalse(TEXT("Choice applies only once"), Turns->ChooseSwapPlayer(Board.Players[0], 2, Round));
+	Turns->OnTileResolved();
+	Turns->SkipItem(1);
+	Board.Move(1, 1);
+	TestEqual(TEXT("Second player can choose"), Board.Phase(), ETurnPhase::ChoosingSwapPlayer);
+	Turns->EliminatePlayer(0);
+	TestEqual(TEXT("Last distant target leaving releases the turn"), Board.Phase(), ETurnPhase::ResolvingTile);
+	Board.Destroy();
+	return true;
+}
+
+#endif

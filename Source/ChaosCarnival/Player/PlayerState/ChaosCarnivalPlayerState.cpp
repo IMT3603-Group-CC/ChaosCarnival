@@ -157,5 +157,6 @@ void AChaosCarnivalPlayerState::GetLifetimeReplicatedProps(
 
 	DOREPLIFETIME(AChaosCarnivalPlayerState, CurrentTile);
 	DOREPLIFETIME(AChaosCarnivalPlayerState, BoardPlayerIndex);
+	DOREPLIFETIME(AChaosCarnivalPlayerState, SuspendedRound);
 	DOREPLIFETIME(AChaosCarnivalPlayerState, CharacterIndex);
 }

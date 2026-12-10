@@ -6,6 +6,7 @@
 #include "TurnManager.generated.h"
 
 class ATileManager;
+class ABoardMonsterManager;
 class USlotMachineMechanic;
 class AChaosCarnivalPlayerController;
 class AChaosCarnivalPlayerState;
@@ -42,7 +43,11 @@ enum class ETurnPhase : uint8
 	// Every player is playing a minigame: either the active player landed on a minigame tile, or the round is over
 	PlayingMinigame,
 	// The game has ended, no more turns can be taken
-	GameOver        
+	GameOver,
+	// The landing trap is falling. Wait for impact before enabling End Turn.
+	DroppingAnvil,
+	ChoosingSwapPlayer,
+	MonsterActing
 };
 
 /**
@@ -326,6 +331,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void AddSkippedTurns(int32 PlayerIndex, int32 Turns);
 
+	void SuspendNextRound(AChaosCarnivalPlayerState& Player);
+	void DropAnvil(AChaosCarnivalPlayerState& Player);
+	void LaunchToTile(int32 PlayerIndex, AActor* Tile, float Duration);
+	void OfferPositionSwap();
+	bool ChooseSwapPlayer(APlayerController* Requester, int32 TargetIndex, int32 OfferedRound);
+
 	/**
 	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
 	 *
@@ -389,7 +400,14 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class ABoardMonsterManager;
+	UPROPERTY(EditInstanceOnly, Category="Board")
+	TObjectPtr<ABoardMonsterManager> MonsterManager;
+	void ResolveBoardLanding(AActor* LandingTile);
 	void StartTurn();
+	void HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> Target);
+	bool CanSwapWith(int32 TargetIndex) const;
+	TWeakObjectPtr<AChaosCarnivalPlayerController> SwapChooser;
 	void SetPhase(ETurnPhase NewPhase);
 
 	/** Applies the effect of an item the player at UserIndex just used on Target (server only). */

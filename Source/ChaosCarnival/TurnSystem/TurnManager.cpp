@@ -1,5 +1,7 @@
 #include "TurnManager.h"
 #include "Tiles/TileManager.h"
+#include "Monsters/BoardMonsterManager.h"
+#include "Player/ChaosCarnivalPlayerController.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -48,6 +50,12 @@ void ATurnManager::BeginPlay()
 		}
 	}
 
+	if (!MonsterManager)
+	{
+		TActorIterator<ABoardMonsterManager> Placed(GetWorld());
+		if (Placed) MonsterManager = *Placed;
+	}
+	if (MonsterManager) MonsterManager->Connect(this, TileManager);
 	ApplyRequestedPlayerCount();
 
 	// Clients see the board's starting state (not started, round 1) before the first turn.
@@ -131,6 +139,7 @@ void ATurnManager::ApplyRequestedPlayerCount()
 
 void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (HasAuthority() && IsValid(MonsterManager)) MonsterManager->ResetMonsters(false);
 	GetWorldTimerManager().ClearTimer(BoardMovementTimer);
 	CancelItemAction();
 	bSlotChoicePending = false;
@@ -172,6 +181,12 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 		return;
 	}
 
+	if (CurrentPhase == ETurnPhase::ChoosingSwapPlayer && SwapChooser.IsValid())
+	{
+		SwapChooser->ClientShowSwapPlayers({}, RoundNumber);
+		SwapChooser.Reset();
+	}
+	if (CurrentPhase == ETurnPhase::MonsterActing && IsValid(MonsterManager)) MonsterManager->InterruptAction();
 	CurrentPhase = NewPhase;
 	UpdatePlayerStatuses();
 	PushTurnStateToGameState();
@@ -340,6 +355,7 @@ void ATurnManager::StartNextRound()
 		return;
 	}
 
+	if (MonsterManager) MonsterManager->CompleteRound(RoundNumber);
 	RoundNumber++;
 	ActivePlayerIndex = 0;
 
@@ -353,6 +369,8 @@ void ATurnManager::StartNextRound()
 	// Everyone left had to skip, so the whole round is skipped.
 	if (ActivePlayerIndex >= PlayerCount)
 	{
+		// No StartTurn will publish this round before the minigame selects its players.
+		PushTurnStateToGameState();
 		EndRound();
 		return;
 	}
@@ -398,6 +416,7 @@ void ATurnManager::HandleMinigameEnded()
  */
 void ATurnManager::EndGame()
 {
+	if (IsValid(MonsterManager)) MonsterManager->ResetMonsters(false);
 	CancelBoardMovement();
 	CancelSlotChoice();
 	CancelItemAction();

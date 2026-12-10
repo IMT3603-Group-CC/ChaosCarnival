@@ -10,6 +10,8 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "UObject/ConstructorHelpers.h"
@@ -38,6 +40,12 @@ UBoardPawnMovementComponent::UBoardPawnMovementComponent()
 		TEXT("/Game/FAB/Animations/RPGHeroSquadAnimations/AnimalHero/InPlace/Anim_RunForwardBattle_IP_AnimalHero"));
 	IdleAnimation = Idle.Object;
 	MovingAnimation = Run.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Fall(TEXT("/Game/Items/Carnival/CharacterActions/A_CC_AnvilFall"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Stand(TEXT("/Game/Items/Carnival/CharacterActions/A_CC_AnvilStand"));
+	static ConstructorHelpers::FObjectFinder<USoundBase> Hit(TEXT("/Game/Minigames/HighStriker/Sounds/S_HighStriker_Hit"));
+	AnvilFall = Fall.Object;
+	AnvilStand = Stand.Object;
+	AnvilHitSound = Hit.Object;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spiral(TEXT("/Game/Board/Portals/M_GateSpiral.M_GateSpiral"));
 	PortalPlane = Plane.Object;
@@ -104,6 +112,20 @@ void UBoardPawnMovementComponent::PlayOneShot(UAnimSequence* Animation)
 	UpdateAnimation(IsMoving());
 }
 
+void UBoardPawnMovementComponent::MulticastAnvilImpact_Implementation(bool bBlocked, bool bKnockedOut)
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	UGameplayStatics::PlaySoundAtLocation(this, AnvilHitSound, GetOwner()->GetActorLocation(), 1.f, 0.8f);
+	if (bBlocked) return;
+	bStayDown = bKnockedOut;
+	PlayOneShot(AnvilFall);
+}
+
+float UBoardPawnMovementComponent::GetAnvilReactionDuration() const
+{
+	return AnvilFall && AnvilStand ? AnvilFall->GetPlayLength() + AnvilStand->GetPlayLength() : 0.f;
+}
+
 void UBoardPawnMovementComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -116,7 +138,7 @@ double UBoardPawnMovementComponent::GetServerTime() const
 	return State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 }
 
-void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float Duration)
+void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float Duration, float InitialSpeedRatio)
 {
 	if (!GetOwner()->HasAuthority()) return;
 	Travel.bPortal = false;
@@ -124,6 +146,7 @@ void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float 
 	Travel.Destination = Destination;
 	Travel.StartTime = GetServerTime();
 	Travel.Duration = FMath::Max(Duration, 0.05f);
+	Travel.InitialSpeedRatio = FMath::Clamp(InitialSpeedRatio, 0.f, 1.f);
 	Travel.bKnockBack = false;
 	const FVector Direction = (Destination - Travel.Start).GetSafeNormal2D();
 	Travel.Facing = Direction.IsNearlyZero() ? GetOwner()->GetActorRotation() : Direction.Rotation();
@@ -192,6 +215,11 @@ void UBoardPawnMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (OneShotAnimation && Mesh && !bStayDown && !Mesh->IsPlaying())
+	{
+		if (OneShotAnimation == AnvilFall) PlayOneShot(AnvilStand);
+		else if (OneShotAnimation == AnvilStand) PlayOneShot(nullptr);
+	}
 	if (!IsMoving()) return;
 	const float Alpha = FMath::Clamp(static_cast<float>((GetServerTime() - Travel.StartTime) / Travel.Duration), 0.0f, 1.0f);
 	if (Travel.bPortal)
@@ -200,7 +228,8 @@ void UBoardPawnMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		UpdateAnimation(Alpha < 1.0f);
 		return;
 	}
-	FVector Location = FMath::Lerp(Travel.Start, Travel.Destination, Alpha);
+	const float Progress = Travel.bKnockBack ? Alpha : Alpha * FMath::Lerp(Travel.InitialSpeedRatio, 1.f, Alpha);
+	FVector Location = FMath::Lerp(Travel.Start, Travel.Destination, Progress);
 	if (Travel.bKnockBack)
 	{
 		// A hop: up and back down by the time it lands.

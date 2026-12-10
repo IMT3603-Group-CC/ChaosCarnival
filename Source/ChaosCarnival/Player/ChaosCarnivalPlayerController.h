@@ -8,6 +8,7 @@
 
 class AChaosCarnivalGameState;
 class ATurnManager;
+class ABoardMonster;
 class UItemDefinition;
 class ULightComponent;
 enum class ETurnPhase : uint8;
@@ -37,6 +38,19 @@ class CHAOSCARNIVAL_API AChaosCarnivalPlayerController : public APlayerControlle
 
 public:
 	AChaosCarnivalPlayerController();
+
+	UFUNCTION(BlueprintCallable, Category="Board|Monsters")
+	void StrikeBoardMonster();
+	void InvalidateBoardPathCache() { TilesToNextShopFrom.Reset(); }
+	UFUNCTION(Server, Reliable)
+	void ServerStrikeBoardMonster(ABoardMonster* Expected, int32 Round);
+
+	/** Labels are indexed by board seat. An empty list dismisses the picker. */
+	UFUNCTION(Client, Reliable)
+	void ClientShowSwapPlayers(const TArray<FText>& Names, int32 OfferedRound);
+
+	UFUNCTION(Server, Reliable, BlueprintCallable, Category="Board")
+	void ServerChooseSwapPlayer(int32 TargetIndex, int32 OfferedRound);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shop")
 	TObjectPtr<class UShopTransactionComponent> Shop;
@@ -302,6 +316,9 @@ protected:
 	virtual void PlayerTick(float DeltaTime) override;
 
 private:
+	TSharedPtr<class SWidget> SwapPrompt;
+	void HideSwapPrompt();
+
 	/** @brief The paths of the current fork, sorted left to right. Empty when there is no choice to make. */
 	UPROPERTY(Transient)
 	TArray<FBoardPathOption> PendingBoardPaths;

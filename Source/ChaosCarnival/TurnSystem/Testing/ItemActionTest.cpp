@@ -191,9 +191,9 @@ bool FItemActionTest::RunTest(const FString& Parameters)
 	Action->TickComponent(Bubble->UseAction.Seconds + 0.1f, LEVELTICK_All, nullptr);
 	TestFalse(TEXT("The action ends"), Action->IsPlayingUse());
 	TestTrue(TEXT("The bubble stays around the player"), Action->GetShield() == BubbleModel && Action->GetItemModel() == nullptr);
-	Action->PlayHit(*Confetti, 1, true);
+	Action->PlayHit(Confetti, 1, true);
 	TestNotNull(TEXT("The bubble stays while shields are left"), Action->GetShield());
-	Action->PlayHit(*Confetti, 0, true);
+	Action->PlayHit(Confetti, 0, true);
 	Action->TickComponent(0.5f, LEVELTICK_All, nullptr);
 	TestNull(TEXT("The bubble pops when its last hit is blocked"), Action->GetShield());
 	Board.Destroy();

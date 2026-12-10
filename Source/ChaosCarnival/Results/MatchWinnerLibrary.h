@@ -72,4 +72,7 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "Match Winner", meta = (WorldContext = "WorldContextObject"))
 	static TArray<AChaosCarnivalPlayerState*> GetPlayersInMatch(const UObject* WorldContextObject);
+
+	/** Players still in the match who can play a minigame in the current round. */
+	static TArray<AChaosCarnivalPlayerState*> GetMinigamePlayers(const UObject* WorldContextObject);
 };
