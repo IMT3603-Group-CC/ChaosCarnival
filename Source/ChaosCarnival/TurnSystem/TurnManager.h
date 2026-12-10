@@ -44,7 +44,8 @@ enum class ETurnPhase : uint8
 	// The game has ended, no more turns can be taken
 	GameOver,
 	// The landing trap is falling. Wait for impact before enabling End Turn.
-	DroppingAnvil
+	DroppingAnvil,
+	ChoosingSwapPlayer
 };
 
 /**
@@ -330,6 +331,8 @@ public:
 
 	void SuspendNextRound(AChaosCarnivalPlayerState& Player);
 	void DropAnvil(AChaosCarnivalPlayerState& Player);
+	void OfferPositionSwap();
+	bool ChooseSwapPlayer(APlayerController* Requester, int32 TargetIndex, int32 OfferedRound);
 
 	/**
 	 * Gets the PlayerState of the player with this turn index (their health, tickets and board tile).
@@ -396,6 +399,8 @@ protected:
 private:
 	void StartTurn();
 	void HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> Target);
+	bool CanSwapWith(int32 TargetIndex) const;
+	TWeakObjectPtr<AChaosCarnivalPlayerController> SwapChooser;
 	void SetPhase(ETurnPhase NewPhase);
 
 	/** Applies the effect of an item the player at UserIndex just used on Target (server only). */

@@ -1,5 +1,6 @@
 #include "TurnManager.h"
 #include "Tiles/TileManager.h"
+#include "Player/ChaosCarnivalPlayerController.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Minigames/MinigameManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -172,6 +173,11 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 		return;
 	}
 
+	if (CurrentPhase == ETurnPhase::ChoosingSwapPlayer && SwapChooser.IsValid())
+	{
+		SwapChooser->ClientShowSwapPlayers({}, RoundNumber);
+		SwapChooser.Reset();
+	}
 	CurrentPhase = NewPhase;
 	UpdatePlayerStatuses();
 	PushTurnStateToGameState();

@@ -9,6 +9,56 @@
 #include "Minigames/MinigameManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
+#include "Player/ChaosCarnivalPlayerController.h"
+
+bool ATurnManager::CanSwapWith(int32 TargetIndex) const
+{
+	const auto* Active = GetBoardPlayerState(ActivePlayerIndex);
+	const auto* Target = GetBoardPlayerState(TargetIndex);
+	return Active && Target && !IsPlayerEliminated(TargetIndex) && IsValid(Target->CurrentTile)
+		&& IsValid(Active->CurrentTile) && Active->CurrentTile != Target->CurrentTile
+		&& IsValid(RegisteredPlayers[ActivePlayerIndex]->GetPawn()) && IsValid(RegisteredPlayers[TargetIndex]->GetPawn());
+}
+
+void ATurnManager::OfferPositionSwap()
+{
+	if (!HasAuthority() || (CurrentPhase != ETurnPhase::ResolvingTile && CurrentPhase != ETurnPhase::ChoosingSwapPlayer)) return;
+	auto* Chooser = RegisteredPlayers.IsValidIndex(ActivePlayerIndex)
+		? Cast<AChaosCarnivalPlayerController>(RegisteredPlayers[ActivePlayerIndex]) : nullptr;
+	TArray<FText> Names;
+	for (int32 Index = 0; Chooser && Index < RegisteredPlayers.Num(); ++Index)
+	{
+		if (!CanSwapWith(Index)) continue;
+		// Keep the board index stable when a rival leaves while the picker is open.
+		Names.SetNum(Index + 1);
+		Names[Index] = GetPlayerLabel(Index);
+	}
+	if (Names.IsEmpty())
+	{
+		SetPhase(ETurnPhase::ResolvingTile);
+		return;
+	}
+	SwapChooser = Chooser;
+	SetPhase(ETurnPhase::ChoosingSwapPlayer);
+	Chooser->ClientShowSwapPlayers(Names, RoundNumber);
+}
+
+bool ATurnManager::ChooseSwapPlayer(APlayerController* Requester, int32 TargetIndex, int32 OfferedRound)
+{
+	if (!HasAuthority() || CurrentPhase != ETurnPhase::ChoosingSwapPlayer || !Requester
+		|| SwapChooser.Get() != Requester || OfferedRound != RoundNumber || !CanSwapWith(TargetIndex)) return false;
+
+	auto* Active = GetBoardPlayerState(ActivePlayerIndex);
+	auto* Target = GetBoardPlayerState(TargetIndex);
+	Swap(Active->CurrentTile, Target->CurrentTile);
+	Swap(Active->PreviousTile, Target->PreviousTile);
+	RefreshTilePositions(Active->CurrentTile);
+	RefreshTilePositions(Target->CurrentTile);
+	Active->ForceNetUpdate();
+	Target->ForceNetUpdate();
+	SetPhase(ETurnPhase::ResolvingTile);
+	return true;
+}
 
 FName ATurnManager::GetShopTileTag() const
 {

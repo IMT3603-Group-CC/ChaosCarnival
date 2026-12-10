@@ -90,6 +90,10 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 	{
 		EndTurn();
 	}
+	else if (CurrentPhase == ETurnPhase::ChoosingSwapPlayer)
+	{
+		OfferPositionSwap();
+	}
 
 	return true;
 }

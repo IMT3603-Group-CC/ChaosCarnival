@@ -394,6 +394,7 @@ void AChaosCarnivalPlayerController::ClearPendingSlotChoices()
 
 void AChaosCarnivalPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	HideSwapPrompt();
 	Shop->CloseShop();
 	if (HasPendingBoardPaths())
 	{

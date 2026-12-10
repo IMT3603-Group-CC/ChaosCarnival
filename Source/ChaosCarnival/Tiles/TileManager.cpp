@@ -32,7 +32,7 @@ ATileManager::ATileManager()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	for (const FName Tag : {BlueTileTag, RedTileTag, ShopTileTag, MinigameTileTag, SuspensionTileTag, AnvilTileTag})
+	for (const FName Tag : {BlueTileTag, RedTileTag, ShopTileTag, MinigameTileTag, SuspensionTileTag, AnvilTileTag, SwapTileTag})
 	{
 		TileTypes.AddDefaulted_GetRef().TileTag = Tag;
 	}
@@ -106,6 +106,12 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 			ForceNetUpdate();
 			Cards->AddJokerCards(1);
 		}
+		return false;
+	}
+
+	if (Tile->ActorHasTag(SwapTileTag))
+	{
+		Turns.OfferPositionSwap();
 		return false;
 	}
 
