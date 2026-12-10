@@ -59,7 +59,7 @@ void UChaosShopWidget::NativeOnInitialized()
     Balance = WidgetTree->ConstructWidget<UTextBlock>();
     Layout->AddChildToVerticalBox(Balance)->SetPadding(FMargin(0, 12));
     Feedback = WidgetTree->ConstructWidget<UTextBlock>();
-    Feedback->SetText(NSLOCTEXT("Shop", "Welcome", "Eight ways to turn the carnival upside down. Pick your chaos!"));
+    Feedback->SetText(NSLOCTEXT("Shop", "Welcome", "Nine ways to turn the carnival upside down. Pick your chaos!"));
     Feedback->SetAutoWrapText(true);
     Layout->AddChildToVerticalBox(Feedback)->SetPadding(FMargin(0, 0, 0, 16));
 

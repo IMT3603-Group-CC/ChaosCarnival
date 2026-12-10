@@ -19,7 +19,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FChaosShopTest, "ChaosCarnival.Shop.CatalogAndT
 bool FChaosShopTest::RunTest(const FString& Parameters)
 {
     const TArray<UItemDefinition*> Items = UChaosShopCatalog::GetChaosItems();
-    TestEqual(TEXT("Eight chaos items"), Items.Num(), 8);
+    TestEqual(TEXT("Nine chaos items"), Items.Num(), 9);
     TSet<UItemDefinition*> Unique;
     for (UItemDefinition* Item : Items)
     {
@@ -28,7 +28,7 @@ bool FChaosShopTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("Description exists"), Item->Description.IsEmpty());
         TestNotNull(*FString::Printf(TEXT("%s has an icon"), *Item->Name.ToString()), Item->Icon.LoadSynchronous());
     }
-    TestEqual(TEXT("Unique inventory identities"), Unique.Num(), 8);
+    TestEqual(TEXT("Unique inventory identities"), Unique.Num(), 9);
     UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
     if (!TestNotNull(TEXT("Test world"), World)) return false;
     AChaosCarnivalPlayerController* PC = World->SpawnActor<AChaosCarnivalPlayerController>();
@@ -78,7 +78,7 @@ bool FChaosShopTest::RunTest(const FString& Parameters)
     PC->Player = nullptr;
     LocalPlayer->PlayerController = nullptr;
     AShopTile* Tile = World->SpawnActor<AShopTile>();
-    TestEqual(TEXT("Shop tile has eight rows"), Tile->AvailableItems.Num(), 8);
+    TestEqual(TEXT("Shop tile has nine rows"), Tile->AvailableItems.Num(), 9);
     TestFalse(TEXT("Unknown legacy name rejected"), Tile->PurchaseItem(PC, TEXT("Fake"), 1));
     TestTrue(TEXT("Legacy purchase uses catalog"), Tile->PurchaseItem(PC, Items[0]->Name.ToString(), 0));
     World->DestroyWorld(false);

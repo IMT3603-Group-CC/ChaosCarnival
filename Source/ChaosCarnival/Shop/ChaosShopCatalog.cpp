@@ -153,6 +153,18 @@ URiggedReelItem::URiggedReelItem()
 	Magnitude = 2;
 }
 
+UChaosJuiceItem::UChaosJuiceItem()
+{
+	Name = LOCTEXT("ChaosJuiceName", "Chaos Juice");
+	Description = LOCTEXT("ChaosJuiceDescription", "Gulp down a fizzy carnival potion and get 25 health back.");
+	Icon = ItemIcon(TEXT("ChaosJuice"));
+	// The health comes back as the hearts float up, after the drink.
+	UseAction = MakeUseAction(TEXT("ChaosJuice"), 1.85f, 3.6f);
+	Price = 8;
+	Effect = EUtilityEffect::Heal;
+	Magnitude = 25;
+}
+
 TArray<UItemDefinition*> UChaosShopCatalog::GetChaosItems()
 {
 	return {
@@ -163,7 +175,8 @@ TArray<UItemDefinition*> UChaosShopCatalog::GetChaosItems()
 		GetMutableDefault<UGlueGeyserItem>(),
 		GetMutableDefault<URocketSkatesItem>(),
 		GetMutableDefault<UBubbleOfTroubleItem>(),
-		GetMutableDefault<URiggedReelItem>()
+		GetMutableDefault<URiggedReelItem>(),
+		GetMutableDefault<UChaosJuiceItem>()
 	};
 }
 

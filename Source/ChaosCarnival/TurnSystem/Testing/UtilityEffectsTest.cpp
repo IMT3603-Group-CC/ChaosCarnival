@@ -112,4 +112,62 @@ bool FUtilityEffectsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHealEffectTest,
+	"ChaosCarnival.Items.HealEffect",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+/**
+ * Chaos Juice gives the user health back, up to their maximum. At full health it would be wasted, so it can't be used then.
+ */
+bool FHealEffectTest::RunTest(const FString& Parameters)
+{
+	UUtilityItemDefinition* Juice = Cast<UUtilityItemDefinition>(UChaosShopCatalog::GetChaosItems().Last());
+	if (!TestTrue(TEXT("Chaos Juice is in the catalog"), Juice && Juice->Effect == EUtilityEffect::Heal))
+	{
+		return false;
+	}
+
+	FItemTestBoard Board;
+	if (!Board.Build(*this, 10, 2, {Juice}))
+	{
+		Board.Destroy();
+		return false;
+	}
+	ATurnManager* Manager = Board.Manager;
+	FString LastMessage;
+	Manager->OnSabotageReported.AddLambda([&LastMessage](AChaosCarnivalPlayerState*, AChaosCarnivalPlayerState*, const FText& Message)
+	{
+		LastMessage = Message.ToString();
+	});
+
+	// Player 1 has full health, so the juice stays in their inventory.
+	UHealthComponent* Health = Board.States[0]->GetHealthComponent();
+	TestFalse(TEXT("Chaos Juice can't be used at full health"), Manager->UseInventoryItem(0, Juice, nullptr));
+	TestEqual(TEXT("The player keeps it"), Board.Players[0]->Inventory->GetItemCount(Juice), 1);
+	TestEqual(TEXT("They can still pick an item"), Board.Phase(), ETurnPhase::ItemChoice);
+
+	// Once hurt, it gives its health back.
+	FDamageInfo Hit;
+	Hit.Amount = Juice->Magnitude + 15;
+	Health->ApplyDamage(Hit);
+	TestTrue(TEXT("Chaos Juice is used once the player is hurt"), Manager->UseInventoryItem(0, Juice, nullptr));
+	TestEqual(TEXT("It gives its health back"), Health->GetHealth(), Health->GetMaxHealth() - 15);
+	TestEqual(TEXT("It is used up"), Board.Players[0]->Inventory->GetItemCount(Juice), 0);
+	TestTrue(TEXT("Everyone is told how much health came back"), LastMessage.Contains(TEXT("Chaos Juice"))
+		&& LastMessage.Contains(FString::Printf(TEXT("+%d health"), Juice->Magnitude)));
+	TestEqual(TEXT("Then the turn moves on to the slot machine"), Board.Phase(), ETurnPhase::ReadyForSlot);
+	Board.FinishTurn(0);
+
+	// Player 2 is only a little hurt: it heals them up to their maximum, no further.
+	UHealthComponent* Player2Health = Board.States[1]->GetHealthComponent();
+	Hit.Amount = 10;
+	Player2Health->ApplyDamage(Hit);
+	TestTrue(TEXT("Chaos Juice is used when a little hurt"), Manager->UseInventoryItem(1, Juice, nullptr));
+	TestEqual(TEXT("It heals no further than the maximum"), Player2Health->GetHealth(), Player2Health->GetMaxHealth());
+	TestTrue(TEXT("The message counts only the health that came back"), LastMessage.Contains(TEXT("+10 health")));
+
+	Board.Destroy();
+	return true;
+}
+
 #endif
