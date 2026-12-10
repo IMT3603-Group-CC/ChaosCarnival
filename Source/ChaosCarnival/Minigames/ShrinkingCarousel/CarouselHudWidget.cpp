@@ -81,7 +81,7 @@ void UCarouselHudWidget::UpdateCountdown()
 
 	if (const AShrinkingCarouselMinigame* CurrentMinigame = Minigame.Get())
 	{
-		if (CurrentMinigame->IsCountingDown())
+		if (CurrentMinigame->IsCountingDownToGo())
 		{
 			Countdown = FText::AsNumber(FMath::CeilToInt(CurrentMinigame->GetCountdownRemaining()));
 		}

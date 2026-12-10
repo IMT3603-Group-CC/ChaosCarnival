@@ -3,6 +3,8 @@
 #include "Minigames/DuckShooting/DuckShooter.h"
 #include "Minigames/DuckShooting/DuckTarget.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 
 #define LOCTEXT_NAMESPACE "DuckShootingMinigame"
 
@@ -20,7 +22,7 @@ ADuckShootingMinigame::ADuckShootingMinigame()
 	);
 	Instructions = LOCTEXT(
 			"Instructions",
-			"Shoot as many ducks as you can before time runs out.\n"
+			"Wait for the clock to say GO, then shoot as many ducks as you can before time runs out.\n"
 			"Everyone shoots at the same ducks, so be quick. A shot duck pops and comes back a moment later.\n"
 			"Golden ducks are worth more. Miss 3 shots in a row and you lose 1 point. The most points wins."
 	);
@@ -28,6 +30,9 @@ ADuckShootingMinigame::ADuckShootingMinigame()
 	TimeLimit = 30.f;
 	bHigherScoreWins = true;
 	PawnClass = ADuckShooter::StaticClass();
+
+	// Everyone waits for GO on the countdown clock in the level, so nobody gets a head start on the ducks.
+	StartCountdownTime = 3.f;
 }
 
 /**
@@ -69,7 +74,30 @@ bool ADuckShootingMinigame::RegisterMissPenalty(AChaosCarnivalPlayerState* Playe
 }
 
 /**
- * Connects each player's pawn to the minigame. The MinigameManager has already given every player their pawn.
+ * Starts the barker's countdown on every player's machine, so its "GO!" comes when shots start to count.
+ * The minigame only runs on the server, so it tells each player through their pawn.
+ * @param Seconds How long until GO
+ */
+void ADuckShootingMinigame::OnMinigameCountdownStarted_Implementation(float Seconds)
+{
+	Super::OnMinigameCountdownStarted_Implementation(Seconds);
+
+	// Sent now and not at GO: the barker says "3, 2, 1" before GO, and is skipped once it is too late to hear that.
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	const double GoServerTime = (GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) + Seconds;
+	for (AChaosCarnivalPlayerState* Player : GetPlayers())
+	{
+		if (ADuckShooter* Shooter = Player ? Player->GetPawn<ADuckShooter>() : nullptr)
+		{
+			Shooter->ClientPlayCountdown(GoServerTime);
+		}
+	}
+}
+
+/**
+ * Runs at GO: connects each player's pawn to the minigame. The MinigameManager has already given every player their pawn.
+ * The time limit has just started, so each pawn's clock counts down the full time limit from GO.
+ * Until now the pawns had no minigame, so the server ignored shots fired during the countdown.
  */
 void ADuckShootingMinigame::OnMinigameStarted_Implementation()
 {

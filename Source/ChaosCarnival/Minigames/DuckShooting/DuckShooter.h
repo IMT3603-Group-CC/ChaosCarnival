@@ -34,6 +34,15 @@ public:
 	 */
 	void SetMinigame(ADuckShootingMinigame* InMinigame);
 
+	/**
+	 * Server to this player's machine: starts the barker's countdown there, so its "GO!" comes when shots start
+	 * to count. The minigame only runs on the server, so it tells each player through their pawn.
+	 *
+	 * @param GoServerTime When shots start to count, in server time
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientPlayCountdown(double GoServerTime);
+
 	/** Gets the points this player has scored. */
 	UFUNCTION(BlueprintPure, Category = "Duck Shooting")
 	int32 GetScore() const { return Score; }
@@ -59,7 +68,7 @@ protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
-	/** Shoots at whatever is under the cursor. Runs on the player's own machine. */
+	/** Shoots at whatever is under the cursor. Runs on the player's own machine. Does nothing before GO. */
 	void Shoot();
 
 	/**
@@ -94,7 +103,10 @@ private:
 	UPROPERTY(Replicated)
 	int32 MissStreak = 0;
 
-	/** When the minigame ends, in server time. Sent to the player's machine so their HUD can count down. */
+	/**
+	 * When the minigame ends, in server time. Sent to the player's machine so their HUD can count down.
+	 * 0 until GO, which is also how the player's machine knows shots don't count yet.
+	 */
 	UPROPERTY(Replicated)
 	double EndTime = 0.0;
 
