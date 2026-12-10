@@ -140,17 +140,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Turn Actions")
 	void RequestSpin();
 
-	/**
-	 * @brief Asks the server to end this player's turn after their move (ResolvingTile -> next player).
-	 * The server only accepts it from the active player in the ResolvingTile phase.
-	 */
-	UFUNCTION(Server, Reliable)
-	void ServerRequestEndTurn();
-
-	/** @brief UI: end the turn after moving. The server checks that it is this player's turn. */
-	UFUNCTION(BlueprintCallable, Category="Turn Actions")
-	void RequestEndTurn();
-
 	/** @brief Asks the server to mark this player as ready for the minigame on the ready-up screen. */
 	UFUNCTION(Server, Reliable)
 	void ServerRequestReadyForMinigame();
