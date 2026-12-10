@@ -1,4 +1,5 @@
 #include "TurnManager.h"
+#include "Monsters/BoardMonsterManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
 #include "Player/Health/HealthComponent.h"
 #include "Player/PlayerResources/TicketComponent.h"
@@ -387,6 +388,17 @@ int32 ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 		return 0;
 	}
 
+	LaunchToTile(PlayerIndex, Tile, bPlayItemActions ? KnockBackSecondsPerTile * Moved + 0.3f : 0.0f);
+	return Moved;
+}
+
+void ATurnManager::LaunchToTile(int32 PlayerIndex, AActor* Tile, float Duration)
+{
+	auto* PS = GetBoardPlayerState(PlayerIndex);
+	if (GetNetMode() == NM_Client || !PS || !FBoardTileLinks::IsWalkable(Tile)) return;
+	AActor* StartingTile = PS->CurrentTile;
+	TArray<AActor*> AllTiles;
+	UGameplayStatics::GetAllActorsOfClass(this, Tile->GetClass(), AllTiles);
 	PS->CurrentTile = Tile;
 	PS->ForceNetUpdate();
 
@@ -408,15 +420,13 @@ int32 ATurnManager::PushPlayerBack(int32 PlayerIndex, int32 Steps)
 		: nullptr;
 	if (UBoardPawnMovementComponent* Movement = IsValid(Pawn) ? Pawn->FindComponentByClass<UBoardPawnMovementComponent>() : nullptr)
 	{
-		Movement->KnockBack(GetTileStandingLocation(Tile, PlayerIndex),
-			bPlayItemActions ? KnockBackSecondsPerTile * Moved + 0.3f : 0.0f);
+		Movement->KnockBack(GetTileStandingLocation(Tile, PlayerIndex), Duration);
 	}
 
 	RefreshTilePositions(StartingTile);
 	RefreshTilePositions(Tile);
 
-	UE_LOG(LogTemp, Warning, TEXT("Player %d was pushed back %d tiles to %s."), PlayerIndex + 1, Moved, *Tile->GetName());
-	return Moved;
+	if (MonsterManager) MonsterManager->ReachedTile(Tile);
 }
 
 /**

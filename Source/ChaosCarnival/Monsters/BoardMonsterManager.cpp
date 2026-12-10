@@ -1,0 +1,376 @@
+#include "Monsters/BoardMonsterManager.h"
+#include "Monsters/BoardMonster.h"
+#include "TurnSystem/BoardPathTypes.h"
+#include "TurnSystem/TurnManager.h"
+#include "Tiles/TileManager.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Player/ChaosCarnivalPlayerController.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogBoardMonsters, Log, All);
+
+AActor* FMonsterRoutes::NextStep(AActor* Destination) const
+{
+	AActor* const* Prev = Parent.Find(Destination);
+	while (Prev && *Prev != Destination)
+	{
+		if (Parent.FindRef(*Prev) == *Prev)
+			return Destination;
+		Destination = *Prev;
+		Prev = Parent.Find(Destination);
+	}
+	return nullptr;
+}
+
+ABoardMonsterManager::ABoardMonsterManager()
+{
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	HunterClass = AGallowgrin::StaticClass();
+	ChargerClass = AKnellmare::StaticClass();
+	BlockerClass = AThornmantle::StaticClass();
+}
+
+void ABoardMonsterManager::Connect(ATurnManager* Board, ATileManager* Tiles)
+{
+	if (!HasAuthority() || !Board)
+		return;
+	ResetMonsters(false);
+	Turns = Board;
+	Board->MonsterManager = this;
+	TileManager = Tiles;
+	Turns->OnPlayerEliminated.AddUniqueDynamic(this, &ThisClass::PlayerOut);
+}
+
+void ABoardMonsterManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ABoardMonsterManager, ActiveMonster);
+	DOREPLIFETIME(ABoardMonsterManager, BlockedTile);
+}
+
+bool ABoardMonsterManager::IsStandingPlayer(int32 Index) const
+{
+	auto* PS = Turns ? Turns->GetBoardPlayerState(Index) : nullptr;
+	return IsValid(PS) && IsValid(PS->CurrentTile) && !Turns->IsPlayerEliminated(Index) && !PS->IsSpectator() &&
+	       IsValid(Turns->RegisteredPlayers[Index]->GetPawn());
+}
+
+bool ABoardMonsterManager::Occupied(AActor* Tile) const
+{
+	for (int32 I = 0; Turns && I < Turns->GetPlayerCount(); ++I)
+	{
+		// Even an eliminated pawn can still be standing on the board.
+		auto* PS = Turns->GetBoardPlayerState(I);
+		if (PS && PS->CurrentTile == Tile && IsValid(Turns->RegisteredPlayers[I]->GetPawn()))
+			return true;
+	}
+	return false;
+}
+
+TArray<AActor*> ABoardMonsterManager::Neighbors(AActor* Tile) const
+{
+	if (TileManager && TileManager->IsPortalEntrance(Tile))
+		return FBoardTileLinks::IsWalkable(TileManager->Portal.ExitTile) ? TArray<AActor*>{TileManager->Portal.ExitTile}
+		                                                                 : TArray<AActor*>{};
+	return FBoardTileLinks::GetNextTiles(Tile);
+}
+
+FMonsterRoutes ABoardMonsterManager::Routes(AActor* From, AActor* Exclude, bool AvoidPlayers, AActor* Goal) const
+{
+	FMonsterRoutes Result;
+	if (!FBoardTileLinks::IsWalkable(From) || From == Exclude)
+		return Result;
+	Result.Tiles.Add(From);
+	Result.Parent.Add(From, From);
+	Result.Distance.Add(From, 0);
+	for (int32 I = 0; I < Result.Tiles.Num(); ++I)
+	{
+		AActor* Here = Result.Tiles[I];
+		if (Here == Goal)
+			break;
+		for (AActor* Tile : Neighbors(Here))
+		{
+			if (!FBoardTileLinks::IsWalkable(Tile) || Tile == Exclude || Result.Parent.Contains(Tile) ||
+			    (AvoidPlayers && Tile != Goal && Occupied(Tile)))
+				continue;
+			Result.Parent.Add(Tile, Here);
+			Result.Distance.Add(Tile, Result.Distance.FindChecked(Here) + 1);
+			Result.Tiles.Add(Tile);
+		}
+	}
+	return Result;
+}
+
+bool ABoardMonsterManager::SafeToBlock(AActor* Candidate) const
+{
+	if (!Turns || !FBoardTileLinks::IsWalkable(Candidate) || Occupied(Candidate) || Candidate == Turns->StartTile ||
+	    RescueTiles.Contains(Candidate) || !BlockableTiles.Contains(Candidate))
+		return false;
+	const auto Map = Routes(Turns->StartTile);
+	if (!Map.Parent.Contains(Candidate))
+		return false;
+	// Check every live player's routes and future routes from the start, including forced portals.
+	TSet<AActor*> Origins{Turns->StartTile};
+	for (int32 I = 0; I < Turns->GetPlayerCount(); ++I)
+		if (IsStandingPlayer(I))
+			Origins.Add(Turns->GetBoardPlayerState(I)->CurrentTile);
+	for (AActor* From : Origins)
+	{
+		const auto Before = Routes(From);
+		const auto After = Routes(From, Candidate);
+		for (AActor* Tile : Before.Tiles)
+		{
+			const bool Essential =
+			    Tile == Turns->StartTile || RescueTiles.Contains(Tile) || Tile->ActorHasTag(Turns->GetShopTileTag()) ||
+			    Tile->ActorHasTag(TileManager ? TileManager->MinigameTileTag : FName(TEXT("MinigameTile"))) ||
+			    (TileManager && (Tile == TileManager->Portal.EntranceTile || Tile == TileManager->Portal.ExitTile));
+			if (Essential && !After.Parent.Contains(Tile))
+				return false;
+		}
+		for (AActor* Tile : After.Tiles)
+		{
+			if (TileManager && TileManager->IsPortalEntrance(Tile))
+				continue;
+			auto Next = FBoardTileLinks::GetNextTiles(Tile);
+			if (Next.Num() == 1 && Next[0] == Candidate)
+				return false;
+		}
+	}
+	return true;
+}
+
+AActor* ABoardMonsterManager::PickSpawn(AActor* Goal, bool Charger) const
+{
+	const auto Map = Routes(Turns->StartTile);
+	auto Pick = [&](const auto& Pool) -> AActor*
+	{
+		TArray<AActor*> Choices;
+		for (AActor* Tile : Pool)
+		{
+			if (!Map.Parent.Contains(Tile) || Occupied(Tile) || (TileManager && TileManager->IsPortalEntrance(Tile)))
+				continue;
+			auto Path = Routes(Tile, nullptr, true, Goal);
+			if (!Path.Parent.Contains(Goal))
+				continue;
+			if (Charger)
+			{
+				float Length = 0;
+				for (AActor* To = Goal; To != Tile; To = Path.Parent.FindChecked(To))
+					Length +=
+					    FVector::Distance(To->GetActorLocation(), Path.Parent.FindChecked(To)->GetActorLocation());
+				if (Length < ChargeDistance)
+					continue;
+			}
+			Choices.Add(Tile);
+		}
+		return Choices.IsEmpty() ? nullptr : Choices[FMath::RandHelper(Choices.Num())];
+	};
+	if (AActor* Configured = Pick(SpawnTiles))
+		return Configured;
+	return Pick(Map.Tiles);
+}
+
+AActor* ABoardMonsterManager::PickLaunchTile(AActor* From) const
+{
+	const auto Reach = Routes(From);
+	TArray<AActor*> Choices;
+	for (AActor* Tile : Reach.Tiles)
+	{
+		if (Tile != From && Reach.Distance.FindChecked(Tile) <= KnockbackRangeTiles && !Occupied(Tile) &&
+		    !ActivationTiles.Contains(Tile) && !(TileManager && TileManager->IsPortalEntrance(Tile)))
+			Choices.Add(Tile);
+	}
+	return Choices.IsEmpty() ? nullptr : Choices[FMath::RandHelper(Choices.Num())];
+}
+
+bool ABoardMonsterManager::Activate(AChaosCarnivalPlayerState* Player)
+{
+	if (ActiveMonster || bActivating || !ActivationTiles.Contains(Player->CurrentTile) ||
+	    Turns->GetRoundNumber() < NextActivationRound)
+		return false;
+	TGuardValue<bool> Guard(bActivating, true);
+	const float Hunter = HunterClass ? FMath::Max(0.f, GallowgrinWeight) : 0.f;
+	const float Charger = ChargerClass ? FMath::Max(0.f, KnellmareWeight) : 0.f;
+	const float Total = Hunter + Charger + (BlockerClass ? FMath::Max(0.f, ThornmantleWeight) : 0.f);
+	if (Total <= 0)
+		return false;
+	const double Roll = FMath::Min(double(FMath::FRand()), 0.99999999) * Total;
+	UClass* Type = Roll < Hunter             ? HunterClass.Get()
+	               : Roll < Hunter + Charger ? ChargerClass.Get()
+	                                         : BlockerClass.Get();
+	AActor* Spawn = nullptr;
+	if (Type->IsChildOf(AThornmantle::StaticClass()))
+	{
+		TArray<AActor*> Safe;
+		for (AActor* Tile : BlockableTiles)
+			if (SafeToBlock(Tile))
+				Safe.AddUnique(Tile);
+		if (!Safe.IsEmpty())
+			Spawn = Safe[FMath::RandHelper(Safe.Num())];
+	}
+	else
+		Spawn = PickSpawn(Player->CurrentTile, Type->IsChildOf(AKnellmare::StaticClass()));
+	if (!Spawn)
+	{
+		UE_LOG(LogBoardMonsters, Warning, TEXT("No safe spawn for %s on landing at %s"), *Type->GetName(),
+		       *Player->CurrentTile->GetName());
+		Notify(NSLOCTEXT("Monsters", "NoRoute", "The monster could not enter the board."));
+		return false;
+	}
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ActiveMonster =
+	    GetWorld()->SpawnActor<ABoardMonster>(Type, Spawn->GetActorLocation(), FRotator::ZeroRotator, Params);
+	if (!ActiveMonster)
+		return false;
+	ActiveMonster->OnDestroyed.AddUniqueDynamic(this, &ThisClass::MonsterRemoved);
+	ActiveMonster->Initialize(*this, Spawn, Player->BoardPlayerIndex);
+	RefreshStatus();
+	Notify(FText::Format(NSLOCTEXT("Monsters", "Awoke", "{0} has awakened!"), ActiveMonster->MonsterName));
+	ForceNetUpdate();
+	return true;
+}
+
+bool ABoardMonsterManager::StartLanding(AChaosCarnivalPlayerState* Player)
+{
+	if (!HasAuthority() || !Turns || Turns->GetCurrentPhase() != ETurnPhase::ResolvingTile || !IsValid(Player) ||
+	    !IsValid(Player->CurrentTile) || !Turns->IsActivePlayer(Player->BoardPlayerIndex) || bActionPending)
+		return false;
+	if (!ActiveMonster)
+		Activate(Player);
+	if (!IsValid(ActiveMonster) || ActiveMonster->State == EMonsterState::Blocking)
+		return false;
+	LandingTile = Player->CurrentTile;
+	bActionPending = true;
+	Turns->SetPhase(ETurnPhase::MonsterActing);
+	ActiveMonster->Act();
+	return true;
+}
+
+void ABoardMonsterManager::FinishAction()
+{
+	if (!bActionPending)
+		return;
+	bActionPending = false;
+	AActor* Original = LandingTile.Get();
+	LandingTile.Reset();
+	if (Turns && Turns->GetCurrentPhase() == ETurnPhase::MonsterActing)
+	{
+		Turns->SetPhase(ETurnPhase::ResolvingTile);
+		Turns->ResolveBoardLanding(Original);
+	}
+}
+
+void ABoardMonsterManager::InterruptAction()
+{
+	if (!bActionPending)
+		return;
+	bActionPending = false;
+	LandingTile.Reset();
+	if (ActiveMonster)
+		ActiveMonster->Interrupt();
+}
+
+void ABoardMonsterManager::ReachedTile(AActor* Tile)
+{
+	if (HasAuthority() && RescueTiles.Contains(Tile))
+		if (auto* Hunter = Cast<AGallowgrin>(ActiveMonster))
+			Hunter->Defeat();
+}
+
+void ABoardMonsterManager::CompleteRound(int32 Round)
+{
+	if (HasAuthority() && ActiveMonster)
+		ActiveMonster->RoundEnded(Round);
+}
+
+void ABoardMonsterManager::PlayerOut(int32 Index)
+{
+	if (auto* Hunter = Cast<AGallowgrin>(ActiveMonster); Hunter && Hunter->TargetIndex == Index)
+		Hunter->Retarget();
+}
+
+bool ABoardMonsterManager::Strike(APlayerController* PC, ABoardMonster* Expected, int32 Round)
+{
+	auto* PS = PC ? PC->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
+	auto* Hunter = Cast<AGallowgrin>(ActiveMonster);
+	return HasAuthority() && Turns && PS && Hunter && Hunter == Expected &&
+	       Turns->GetCurrentPhase() == ETurnPhase::ItemChoice && Turns->GetRoundNumber() == Round &&
+	       Turns->IsActivePlayer(PS->BoardPlayerIndex) && Turns->GetBoardPlayerState(PS->BoardPlayerIndex) == PS &&
+	       Hunter->HitBy(PS->BoardPlayerIndex, Round);
+}
+
+void ABoardMonsterManager::Notify(const FText& Message)
+{
+	UE_LOG(LogBoardMonsters, Log, TEXT("%s"), *Message.ToString());
+}
+
+void ABoardMonsterManager::Block(AActor* Tile)
+{
+	AActor* Old = BlockedTile;
+	BlockedTile = Tile;
+	OnRep_BlockedTile(Old);
+	ForceNetUpdate();
+}
+
+void ABoardMonsterManager::OnRep_BlockedTile(AActor* Previous)
+{
+	if (IsValid(Previous))
+		Previous->Tags.Remove(FBoardTileLinks::ThornBlockTag);
+	if (IsValid(BlockedTile))
+		BlockedTile->Tags.AddUnique(FBoardTileLinks::ThornBlockTag);
+	if (Previous != BlockedTile && GetWorld())
+		for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+			if (auto* PC = Cast<AChaosCarnivalPlayerController>(It->Get()))
+				PC->InvalidateBoardPathCache();
+}
+
+void ABoardMonsterManager::Retire(ABoardMonster& Monster)
+{
+	if (ActiveMonster != &Monster)
+		return;
+	ActiveMonster = nullptr;
+	Block(nullptr);
+	RefreshStatus();
+	NextActivationRound = Turns ? Turns->GetRoundNumber() + FMath::Max(0, CooldownRounds) : 0;
+	ForceNetUpdate();
+	FinishAction();
+}
+
+void ABoardMonsterManager::MonsterRemoved(AActor* Monster)
+{
+	if (Monster == ActiveMonster)
+		Retire(*ActiveMonster);
+}
+
+void ABoardMonsterManager::ResetMonsters(bool bResumeLanding)
+{
+	if (!HasAuthority())
+		return;
+	ActiveMonster = nullptr;
+	// Include defeated actors still playing their exit animation when a match ends or restarts.
+	for (TActorIterator<ABoardMonster> It(GetWorld()); It; ++It)
+		if (It->GetOwner() == this)
+			It->Destroy();
+	Block(nullptr);
+	NextActivationRound = 0;
+	RefreshStatus();
+	if (bResumeLanding)
+		FinishAction();
+	bActionPending = false;
+	LandingTile.Reset();
+}
+
+void ABoardMonsterManager::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (HasAuthority())
+		ResetMonsters(Reason == EEndPlayReason::Destroyed);
+	else if (IsValid(BlockedTile))
+		BlockedTile->Tags.Remove(FBoardTileLinks::ThornBlockTag);
+	Super::EndPlay(Reason);
+}

@@ -6,6 +6,7 @@
 #include "TurnManager.generated.h"
 
 class ATileManager;
+class ABoardMonsterManager;
 class USlotMachineMechanic;
 class AChaosCarnivalPlayerController;
 class AChaosCarnivalPlayerState;
@@ -45,7 +46,8 @@ enum class ETurnPhase : uint8
 	GameOver,
 	// The landing trap is falling. Wait for impact before enabling End Turn.
 	DroppingAnvil,
-	ChoosingSwapPlayer
+	ChoosingSwapPlayer,
+	MonsterActing
 };
 
 /**
@@ -331,6 +333,7 @@ public:
 
 	void SuspendNextRound(AChaosCarnivalPlayerState& Player);
 	void DropAnvil(AChaosCarnivalPlayerState& Player);
+	void LaunchToTile(int32 PlayerIndex, AActor* Tile, float Duration);
 	void OfferPositionSwap();
 	bool ChooseSwapPlayer(APlayerController* Requester, int32 TargetIndex, int32 OfferedRound);
 
@@ -397,6 +400,10 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class ABoardMonsterManager;
+	UPROPERTY(EditInstanceOnly, Category="Board")
+	TObjectPtr<ABoardMonsterManager> MonsterManager;
+	void ResolveBoardLanding(AActor* LandingTile);
 	void StartTurn();
 	void HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> Target);
 	bool CanSwapWith(int32 TargetIndex) const;

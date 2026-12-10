@@ -1,5 +1,6 @@
 #include "TurnManager.h"
 #include "Tiles/TileManager.h"
+#include "Monsters/BoardMonsterManager.h"
 #include "Tiles/FallingAnvil.h"
 #include "Player/Health/HealthComponent.h"
 #include "Engine/World.h"
@@ -56,6 +57,11 @@ bool ATurnManager::ChooseSwapPlayer(APlayerController* Requester, int32 TargetIn
 	RefreshTilePositions(Target->CurrentTile);
 	Active->ForceNetUpdate();
 	Target->ForceNetUpdate();
+	if (MonsterManager)
+	{
+		MonsterManager->ReachedTile(Active->CurrentTile);
+		MonsterManager->ReachedTile(Target->CurrentTile);
+	}
 	SetPhase(ETurnPhase::ResolvingTile);
 	return true;
 }
@@ -161,7 +167,15 @@ void ATurnManager::OnMovementFinished()
 	{
 		return;
 	}
-	APlayerController* Controller = RegisteredPlayers.IsValidIndex(LandingPlayer) ? RegisteredPlayers[LandingPlayer].Get() : nullptr;
+	if (IsValid(MonsterManager) && MonsterManager->StartLanding(PS)) return;
+	ResolveBoardLanding(LandingTile);
+}
+
+void ATurnManager::ResolveBoardLanding(AActor* LandingTile)
+{
+	auto* PS = GetBoardPlayerState(ActivePlayerIndex);
+	if (!PS || PS->CurrentTile != LandingTile) return;
+	APlayerController* Controller = RegisteredPlayers[ActivePlayerIndex];
 	if (IsValid(TileManager) && TileManager->ResolveLanding(*this, LandingTile, PS, Controller, MinigameManager))
 	{
 		bPlayingTileMinigame = true;

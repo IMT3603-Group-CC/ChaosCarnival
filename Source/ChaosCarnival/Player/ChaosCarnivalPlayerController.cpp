@@ -1,5 +1,7 @@
 #include "ChaosCarnivalPlayerController.h"
 #include "TurnSystem/TurnManager.h"
+#include "Monsters/BoardMonster.h"
+#include "Monsters/BoardMonsterManager.h"
 #include "Minigames/MinigameManager.h"
 #include "Minigames/SafeCracking/SafeCrackingPawn.h"
 #include "Minigames/Rollercoaster/RollercoasterPlayerComponent.h"
@@ -65,6 +67,7 @@ void AChaosCarnivalPlayerController::SetupInputComponent()
 	// Not consumed, so anything else listening to the wheel still gets it when the map is closed.
 	InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ThisClass::ZoomMapIn).bConsumeInput = false;
 	InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ThisClass::ZoomMapOut).bConsumeInput = false;
+	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ThisClass::StrikeBoardMonster);
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
@@ -111,6 +114,20 @@ void AChaosCarnivalPlayerController::ClientOfferBoardPaths_Implementation(const 
 	}
 
 	OnBoardPathsOffered.Broadcast(PendingBoardPaths);
+}
+
+void AChaosCarnivalPlayerController::StrikeBoardMonster()
+{
+	const auto* Game = GetWorld()->GetGameState<AChaosCarnivalGameState>();
+	const auto* Board = Cast<ABoardMonsterManager>(UGameplayStatics::GetActorOfClass(this, ABoardMonsterManager::StaticClass()));
+	if (Game && Board && Cast<AGallowgrin>(Board->ActiveMonster) && Game->GetTurnPhase()==ETurnPhase::ItemChoice)
+		ServerStrikeBoardMonster(Board->ActiveMonster, Game->GetRoundNumber());
+}
+
+void AChaosCarnivalPlayerController::ServerStrikeBoardMonster_Implementation(ABoardMonster* Expected, int32 Round)
+{
+	if (auto* Board = IsValid(Expected) ? Cast<ABoardMonsterManager>(Expected->GetOwner()) : nullptr)
+		Board->Strike(this, Expected, Round);
 }
 
 void AChaosCarnivalPlayerController::ChooseBoardPath(int32 ChoiceIndex)

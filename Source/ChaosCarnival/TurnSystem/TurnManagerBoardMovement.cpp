@@ -1,5 +1,6 @@
 #include "TurnManager.h"
 #include "Tiles/TileManager.h"
+#include "Monsters/BoardMonsterManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -220,6 +221,7 @@ void ATurnManager::CompleteTileStep()
 	{
 		PS->PreviousTile = PS->CurrentTile;
 		PS->CurrentTile = MovementDestination;
+		if (IsValid(MonsterManager)) MonsterManager->ReachedTile(PS->CurrentTile);
 		RefreshTilePositions(PS->PreviousTile);
 		RefreshTilePositions(PS->CurrentTile);
 		PS->ForceNetUpdate();
@@ -235,6 +237,7 @@ void ATurnManager::CompleteTileStep()
 	PS->PreviousTile = PS->CurrentTile;
 	PS->CurrentTile = MovementDestination;
 	MovementDestination = nullptr;
+	if (MonsterManager) MonsterManager->ReachedTile(PS->CurrentTile);
 	MovingPawn = nullptr;
 	RefreshTilePositions(PS->PreviousTile);
 	RefreshTilePositions(PS->CurrentTile);

@@ -8,6 +8,7 @@
 
 class AChaosCarnivalGameState;
 class ATurnManager;
+class ABoardMonster;
 class UItemDefinition;
 class ULightComponent;
 enum class ETurnPhase : uint8;
@@ -37,6 +38,12 @@ class CHAOSCARNIVAL_API AChaosCarnivalPlayerController : public APlayerControlle
 
 public:
 	AChaosCarnivalPlayerController();
+
+	UFUNCTION(BlueprintCallable, Category="Board|Monsters")
+	void StrikeBoardMonster();
+	void InvalidateBoardPathCache() { TilesToNextShopFrom.Reset(); }
+	UFUNCTION(Server, Reliable)
+	void ServerStrikeBoardMonster(ABoardMonster* Expected, int32 Round);
 
 	/** Labels are indexed by board seat. An empty list dismisses the picker. */
 	UFUNCTION(Client, Reliable)
