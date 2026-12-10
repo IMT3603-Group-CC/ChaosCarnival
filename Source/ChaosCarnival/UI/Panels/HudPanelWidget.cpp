@@ -118,6 +118,12 @@ int32 UHudPanelWidget::GetRoundNumber() const
 	return GameState ? GameState->GetRoundNumber() : 0;
 }
 
+int32 UHudPanelWidget::GetMaxRounds() const
+{
+	const AChaosCarnivalGameState* GameState = GetChaosGameState();
+	return GameState ? GameState->GetMaxRounds() : 0;
+}
+
 bool UHudPanelWidget::IsLocalPlayersTurn() const
 {
 	const int32 LocalIndex = GetLocalBoardPlayerIndex();

@@ -22,6 +22,7 @@
 #endif
 
 const TCHAR* AChaosCarnivalGameModeBase::PlayersOptionKey = TEXT("Players");
+const TCHAR* AChaosCarnivalGameModeBase::RoundsOptionKey = TEXT("Rounds");
 
 
 AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
@@ -47,6 +48,7 @@ AChaosCarnivalGameModeBase::AChaosCarnivalGameModeBase()
  * The player selection menu opens the board level with the option "Players=N".
  * When the option is missing, "-Players=N" on the command line is used instead.
  * Direct editor play uses the session's player count. Other launches keep the level default.
+ * The lobby adds "Rounds=N" the same way, with the number of rounds the host chose; "-Rounds=N" works too.
  */
 void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
@@ -62,6 +64,19 @@ void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString&
 		if (FParse::Value(FCommandLine::Get(), TEXT("-Players="), CommandLineCount))
 		{
 			RequestedPlayerCount = CommandLineCount;
+		}
+	}
+
+	if (UGameplayStatics::HasOption(Options, RoundsOptionKey))
+	{
+		RequestedRoundCount = UGameplayStatics::GetIntOption(Options, RoundsOptionKey, INDEX_NONE);
+	}
+	else
+	{
+		int32 CommandLineRounds = INDEX_NONE;
+		if (FParse::Value(FCommandLine::Get(), TEXT("-Rounds="), CommandLineRounds))
+		{
+			RequestedRoundCount = CommandLineRounds;
 		}
 	}
 
@@ -85,6 +100,10 @@ void AChaosCarnivalGameModeBase::InitGame(const FString& MapName, const FString&
 	if (RequestedPlayerCount != INDEX_NONE)
 	{
 		UE_LOG(LogTemp, Log, TEXT("GameMode: requested player count is %d."), RequestedPlayerCount);
+	}
+	if (RequestedRoundCount != INDEX_NONE)
+	{
+		UE_LOG(LogTemp, Log, TEXT("GameMode: requested round count is %d."), RequestedRoundCount);
 	}
 }
 

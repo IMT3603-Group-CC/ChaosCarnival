@@ -1,6 +1,7 @@
 #include "LobbyGameMode.h"
 
 #include "Multiplayer/LanSessionSubsystem.h"
+#include "Multiplayer/LobbyGameState.h"
 #include "Multiplayer/LobbyPlayerController.h"
 #include "Multiplayer/LobbyPlayerState.h"
 #include "Settings/ChaosCarnivalSettings.h"
@@ -20,6 +21,48 @@ ALobbyGameMode::ALobbyGameMode()
 	DefaultPawnClass = nullptr;
 	PlayerControllerClass = ALobbyPlayerController::StaticClass();
 	PlayerStateClass = ALobbyPlayerState::StaticClass();
+	GameStateClass = ALobbyGameState::StaticClass();
+}
+
+const TArray<int32>& ALobbyGameMode::GetRoundChoices()
+{
+	static const TArray<int32> Choices = {10, 15, 20};
+	return Choices;
+}
+
+int32 ALobbyGameMode::GetNextRoundCount(int32 Current, int32 Direction)
+{
+	const TArray<int32>& Choices = GetRoundChoices();
+	const int32 Index = Choices.Find(Current);
+	if (Index == INDEX_NONE)
+	{
+		return Choices[0];
+	}
+	const int32 Step = Direction < 0 ? -1 : 1;
+	return Choices[(Index + Step + Choices.Num()) % Choices.Num()];
+}
+
+int32 ALobbyGameMode::GetRoundCount() const
+{
+	const ALobbyGameState* LobbyState = GetGameState<ALobbyGameState>();
+	return LobbyState ? LobbyState->GetRoundCount() : GetRoundChoices()[0];
+}
+
+bool ALobbyGameMode::ChangeRoundCount(int32 Direction)
+{
+	ALobbyGameState* LobbyState = GetGameState<ALobbyGameState>();
+	if (bStarting || !LobbyState)
+	{
+		return false;
+	}
+
+	const int32 NewCount = GetNextRoundCount(LobbyState->GetRoundCount(), Direction);
+	if (NewCount == LobbyState->GetRoundCount())
+	{
+		return false;
+	}
+	LobbyState->SetRoundCount(NewCount);
+	return true;
 }
 
 /**
@@ -227,7 +270,7 @@ bool ALobbyGameMode::CanStartGame() const
 
 /**
  * Starts the game: hides it from other players' lists, then takes everyone to the board.
- * The board's TurnManager waits for exactly this many players.
+ * The board's TurnManager waits for exactly this many players, and ends the game after the rounds the host chose.
  *
  * @return true if the game is starting
  */
@@ -261,8 +304,8 @@ bool ALobbyGameMode::StartGame()
 		}
 	}
 
-	const FString TravelUrl = FString::Printf(TEXT("%s?listen?Players=%d"), *BoardPath, GetNumPlayers());
-	UE_LOG(LogTemp, Log, TEXT("Lobby: starting the game with %d players (%s)."), GetNumPlayers(), *TravelUrl);
+	const FString TravelUrl = FString::Printf(TEXT("%s?listen?Players=%d?Rounds=%d"), *BoardPath, GetNumPlayers(), GetRoundCount());
+	UE_LOG(LogTemp, Log, TEXT("Lobby: starting the game with %d players and %d rounds (%s)."), GetNumPlayers(), GetRoundCount(), *TravelUrl);
 
 	GetWorld()->ServerTravel(TravelUrl);
 	return true;

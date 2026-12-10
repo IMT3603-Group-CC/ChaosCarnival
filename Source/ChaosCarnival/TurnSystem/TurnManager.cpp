@@ -59,6 +59,7 @@ void ATurnManager::BeginPlay()
 	}
 	if (MonsterManager) MonsterManager->Connect(this, TileManager);
 	ApplyRequestedPlayerCount();
+	ApplyRequestedRoundCount();
 
 	// Clients see the board's starting state (not started, round 1) before the first turn.
 	PushTurnStateToGameState();
@@ -139,6 +140,25 @@ void ATurnManager::ApplyRequestedPlayerCount()
 	UE_LOG(LogTemp, Log, TEXT("TurnManager: playing with %d players."), PlayerCount);
 }
 
+void ATurnManager::ApplyRequestedRoundCount()
+{
+	const AChaosCarnivalGameModeBase* GameMode = GetWorld()->GetAuthGameMode<AChaosCarnivalGameModeBase>();
+	const int32 Requested = GameMode ? GameMode->GetRequestedRoundCount() : INDEX_NONE;
+	if (Requested == INDEX_NONE)
+	{
+		return;
+	}
+
+	// Any number of rounds is allowed, so "-Rounds=1" still tests the ending quickly.
+	MaxRounds = FMath::Max(Requested, 1);
+	if (MaxRounds != Requested)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TurnManager: requested round count %d is out of range, using %d."), Requested, MaxRounds);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("TurnManager: playing %d rounds."), MaxRounds);
+}
+
 void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (HasAuthority() && IsValid(MonsterManager)) MonsterManager->ResetMonsters(false);
@@ -212,7 +232,7 @@ bool ATurnManager::IsTurnRunning() const
 }
 
 /**
- * Copies the phase, the active player and the round to the ChaosCarnivalGameState, which replicates them
+ * Copies the phase, the active player, the round and the round count to the ChaosCarnivalGameState, which replicates them
  * to every client. The active player is INDEX_NONE while no turn is running.
  * Does nothing without a ChaosCarnivalGameState (e.g. automation tests with a plain game state).
  *
@@ -236,7 +256,7 @@ void ATurnManager::PushTurnStateToGameState()
 
 	// After the last turn of a round ActivePlayerIndex is PlayerCount, which is not a player.
 	const bool bHasActivePlayer = IsTurnRunning() && ActivePlayerIndex >= 0 && ActivePlayerIndex < PlayerCount;
-	ChaosGameState->SetTurnState(CurrentPhase, bHasActivePlayer ? ActivePlayerIndex : INDEX_NONE, RoundNumber);
+	ChaosGameState->SetTurnState(CurrentPhase, bHasActivePlayer ? ActivePlayerIndex : INDEX_NONE, RoundNumber, MaxRounds);
 }
 
 /**
