@@ -45,7 +45,7 @@ enum class ETurnPhase : uint8
 	PlayingMinigame,
 	// The game has ended, no more turns can be taken
 	GameOver,
-	// The landing trap is falling. Wait for impact before enabling End Turn.
+	// The landing trap is falling. The turn waits for the impact before it can end.
 	DroppingAnvil,
 	ChoosingSwapPlayer,
 	MonsterActing
@@ -226,7 +226,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void OnMovementFinished();
 
-	/** Called when the landing tile's effect is done. Ends the turn. */
+	/**
+	 * Called when the landing tile's effect is done. Ends the turn.
+	 * The turn calls it by itself AutoEndTurnDelay seconds after the landing, unless a shop holds the turn.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void OnTileResolved();
 
@@ -369,6 +372,23 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	FName GetShopTileTag() const;
 
+	/**
+	 * Server: the active player's shop is opening on their landing tile. The turn waits until they close it,
+	 * instead of ending by itself after AutoEndTurnDelay.
+	 * Ignored unless Controller is the active player's and the turn is in ResolvingTile.
+	 *
+	 * @param Controller The controller of the player whose shop is opening
+	 */
+	void WaitForShop(APlayerController* Controller);
+
+	/**
+	 * Server: the player closed their shop (or it could not open), so the turn ends AutoEndTurnDelay seconds from now.
+	 * Ignored unless the turn is waiting for this controller's shop.
+	 *
+	 * @param Controller The controller of the player whose shop closed
+	 */
+	void ShopClosed(APlayerController* Controller);
+
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Board")
 	TObjectPtr<AActor> StartTile = nullptr;
@@ -416,6 +436,19 @@ private:
 	bool CanSwapWith(int32 TargetIndex) const;
 	TWeakObjectPtr<AChaosCarnivalPlayerController> SwapChooser;
 	void SetPhase(ETurnPhase NewPhase);
+
+	/**
+	 * Server: starts the countdown to the end of the turn again, or stops it. It only runs in ResolvingTile while no
+	 * shop holds the turn. SetPhase calls this on every phase change, so the countdown starts again whenever the turn
+	 * comes back to ResolvingTile, e.g. after an anvil, a monster or a swap.
+	 */
+	void UpdateAutoEndTurn();
+
+	/** Ends the turn (OnTileResolved) AutoEndTurnDelay seconds after the landing. */
+	FTimerHandle AutoEndTurnTimer;
+
+	/** The player whose open shop holds the turn in ResolvingTile, or null (server only). */
+	TWeakObjectPtr<APlayerController> ShopWaitingFor;
 
 	/** Applies the effect of an item the player at UserIndex just used on Target (server only). */
 	void ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActor* Target);
@@ -615,6 +648,13 @@ private:
 	 */
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	int32 MaxRounds = 10;
+
+	/**
+	 * Seconds after the landing before the turn passes to the next player by itself, so everyone sees what the tile
+	 * did. An open shop holds the turn until it closes. 0 turns it off: then only a call to OnTileResolved ends the turn.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "0", Units = "s"))
+	float AutoEndTurnDelay = 2.f;
 
 	UPROPERTY(EditAnywhere, Category = "Turn")
 	TObjectPtr<AActor> SlotMachineActor;

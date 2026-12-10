@@ -13,10 +13,6 @@ void UActionPanelWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	if (SkipItemButton)
-	{
-		SkipItemButton->OnClicked.AddUniqueDynamic(this, &UActionPanelWidget::HandleSkipItemClicked);
-	}
 	if (UseItemButton)
 	{
 		UseItemButton->OnClicked.AddUniqueDynamic(this, &UActionPanelWidget::HandleUseItemClicked);
@@ -24,10 +20,6 @@ void UActionPanelWidget::NativeOnInitialized()
 	if (SpinButton)
 	{
 		SpinButton->OnClicked.AddUniqueDynamic(this, &UActionPanelWidget::HandleSpinClicked);
-	}
-	if (EndTurnButton)
-	{
-		EndTurnButton->OnClicked.AddUniqueDynamic(this, &UActionPanelWidget::HandleEndTurnClicked);
 	}
 
 	// The inventory can replicate after the turn state, so the buttons are set up again when it changes.
@@ -71,7 +63,6 @@ void UActionPanelWidget::RefreshActions(ETurnPhase Phase)
 
 	const bool bItemChoice = Phase == ETurnPhase::ItemChoice;
 	const bool bReadyForSlot = Phase == ETurnPhase::ReadyForSlot;
-	const bool bResolvingTile = Phase == ETurnPhase::ResolvingTile;
 
 	// Items can only be picked during item choice, e.g. the turn may have ended while the screen was open.
 	if (!bItemChoice || !IsLocalPlayersTurn())
@@ -79,38 +70,26 @@ void UActionPanelWidget::RefreshActions(ETurnPhase Phase)
 		CloseItemUseScreen();
 	}
 
-	if (!IsLocalPlayersTurn() || !(bItemChoice || bReadyForSlot || bResolvingTile))
+	// After the move there is nothing to press: the server ends the turn by itself.
+	if (!IsLocalPlayersTurn() || !(bItemChoice || bReadyForSlot))
 	{
 		HidePanel();
 		return;
 	}
 
-	// Without items there is nothing to choose: Skip item is not needed and Spin is available straight away.
+	// Spin is always there, so not using an item is just spinning. Use item is greyed out without items.
 	const bool bHasItems = bItemChoice && CanUseItem();
-	SetButtonEnabled(SkipItemButton, bHasItems);
 	SetButtonEnabled(UseItemButton, bHasItems);
-	SetButtonEnabled(SpinButton, bReadyForSlot || (bItemChoice && !bHasItems));
-	SetButtonEnabled(EndTurnButton, bResolvingTile);
+	SetButtonEnabled(SpinButton, true);
 
 	if (StatusText)
 	{
-		StatusText->SetText(bHasItems ? LOCTEXT("ItemChoiceStatus", "Your turn: use or skip an item")
-			: (bItemChoice || bReadyForSlot) ? LOCTEXT("ReadyForSlotStatus", "Spin!")
-			: LOCTEXT("ResolvingTileStatus", "Done? End your turn"));
+		StatusText->SetText(bHasItems ? LOCTEXT("ItemChoiceStatus", "Your turn: use an item or spin")
+			: LOCTEXT("ReadyForSlotStatus", "Spin!"));
 	}
 
 	ShowPanel();
 	OnActionStateChanged(Phase);
-}
-
-void UActionPanelWidget::HandleSkipItemClicked()
-{
-	LockButtons();
-	if (AChaosCarnivalPlayerController* PlayerController = GetChaosPlayerController())
-	{
-		// On the host this runs straight away and the new turn state may already have re-enabled the buttons.
-		PlayerController->RequestSkipItem();
-	}
 }
 
 void UActionPanelWidget::HandleUseItemClicked()
@@ -160,22 +139,13 @@ void UActionPanelWidget::HandleSpinClicked()
 	LockButtons();
 	if (AChaosCarnivalPlayerController* PlayerController = GetChaosPlayerController())
 	{
-		// Spin is enabled in ItemChoice only when the player has no items. The server still waits for an item
-		// choice, so skip it first. Both requests are reliable RPCs on the same controller, so they arrive in order.
+		// In ItemChoice the server still waits for an item choice, so skip it first.
+		// Both requests are reliable RPCs on the same controller, so they arrive in order.
 		if (bSkipItemFirst)
 		{
 			PlayerController->RequestSkipItem();
 		}
 		PlayerController->RequestSpin();
-	}
-}
-
-void UActionPanelWidget::HandleEndTurnClicked()
-{
-	LockButtons();
-	if (AChaosCarnivalPlayerController* PlayerController = GetChaosPlayerController())
-	{
-		PlayerController->RequestEndTurn();
 	}
 }
 
@@ -192,10 +162,8 @@ void UActionPanelWidget::HandleInventoryChanged()
 
 void UActionPanelWidget::LockButtons()
 {
-	SetButtonEnabled(SkipItemButton, false);
 	SetButtonEnabled(UseItemButton, false);
 	SetButtonEnabled(SpinButton, false);
-	SetButtonEnabled(EndTurnButton, false);
 
 	// Set before the request is sent: on the host the answer arrives inside the request and clears it again.
 	if (UWorld* World = GetWorld())

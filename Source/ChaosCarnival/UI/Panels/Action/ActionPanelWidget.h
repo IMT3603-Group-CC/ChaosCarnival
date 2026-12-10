@@ -9,13 +9,14 @@ class UTextBlock;
 class UItemUseWidget;
 
 /**
- * @brief The local player's turn buttons: Skip item, Use item, Spin and End turn.
- * Shown only on this player's turn while they can act (ItemChoice, ReadyForSlot or ResolvingTile), hidden otherwise.
+ * @brief The local player's turn buttons: Use item and Spin.
+ * Shown only on this player's turn while they can act (ItemChoice or ReadyForSlot), hidden otherwise.
+ * There is no Skip item button: Spin skips the item choice. Use item is greyed out when the player has no items.
+ * After the move there is nothing to press: the turn ends by itself (ATurnManager::AutoEndTurnDelay).
  * The buttons send requests to the server; the server checks that it really is this player's turn.
  *
  * Make a Widget Blueprint with this class as parent (WBP_ActionPanel) that contains:
- * - Buttons named "SkipItemButton", "UseItemButton" and "SpinButton"
- * - optionally a Button named "EndTurnButton"
+ * - Buttons named "UseItemButton" and "SpinButton"
  * - optionally a Text Block named "StatusText"
  * Register it as Action Panel Class in Project Settings > Game > Chaos Carnival > HUD | Panels.
  */
@@ -31,7 +32,7 @@ protected:
 	/** @brief Stops the re-enable timer. */
 	virtual void NativeDestruct() override;
 
-	/** @brief Shows the panel on this player's ItemChoice, ReadyForSlot or ResolvingTile and enables the buttons for that phase. */
+	/** @brief Shows the panel on this player's ItemChoice or ReadyForSlot and enables the buttons for that phase. */
 	virtual void NativeOnTurnStateChanged(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber) override;
 
 	/** @brief True if the Use item button may be enabled in ItemChoice: this player has at least one item. */
@@ -40,7 +41,7 @@ protected:
 
 	/**
 	 * @brief Called after the panel was shown and its buttons were set up for a phase, e.g. to play an animation.
-	 * @param Phase ItemChoice, ReadyForSlot or ResolvingTile.
+	 * @param Phase ItemChoice or ReadyForSlot.
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category="Action Panel")
 	void OnActionStateChanged(ETurnPhase Phase);
@@ -49,24 +50,16 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Action Panel")
 	void OnUseItemRequested();
 
-	/** @brief Must be named "SkipItemButton". Enabled in ItemChoice when CanUseItem is true. */
-	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Action Panel")
-	TObjectPtr<UButton> SkipItemButton;
-
 	/** @brief Must be named "UseItemButton". Enabled in ItemChoice when CanUseItem is true. */
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Action Panel")
 	TObjectPtr<UButton> UseItemButton;
 
 	/**
-	 * @brief Must be named "SpinButton". Enabled in ReadyForSlot, and already in ItemChoice when CanUseItem is false:
-	 * then clicking it skips the item choice and spins.
+	 * @brief Must be named "SpinButton". Enabled in ItemChoice and ReadyForSlot.
+	 * In ItemChoice, clicking it skips the item choice and spins.
 	 */
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Action Panel")
 	TObjectPtr<UButton> SpinButton;
-
-	/** @brief Optional, named "EndTurnButton". Enabled in ResolvingTile (after the move). */
-	UPROPERTY(meta=(BindWidgetOptional), BlueprintReadOnly, Category="Action Panel")
-	TObjectPtr<UButton> EndTurnButton;
 
 	/** @brief Optional, named "StatusText": tells the player what to do. */
 	UPROPERTY(meta=(BindWidgetOptional), BlueprintReadOnly, Category="Action Panel")
@@ -81,16 +74,10 @@ protected:
 
 private:
 	UFUNCTION()
-	void HandleSkipItemClicked();
-
-	UFUNCTION()
 	void HandleUseItemClicked();
 
 	UFUNCTION()
 	void HandleSpinClicked();
-
-	UFUNCTION()
-	void HandleEndTurnClicked();
 
 	/** @brief Sets the buttons up again in ItemChoice, e.g. when the inventory replicates after the turn state. */
 	UFUNCTION()
