@@ -1,5 +1,9 @@
 #include "Monsters/BoardMonster.h"
 #include "Monsters/BoardMonsterManager.h"
+#include "Monsters/MonsterSpawnCamera.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
 #include "TurnSystem/BoardPathTypes.h"
 #include "TurnSystem/TurnManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -179,8 +183,34 @@ void ABoardMonster::MulticastCue_Implementation(bool Hit, bool Hurt, float Pitch
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), Hit ? 1.f : .38f, Pitch);
 }
 
+void ABoardMonster::MulticastShowSpawnCamera_Implementation(double ServerEndTime)
+{
+	UWorld* World = GetWorld();
+	if (GetNetMode() == NM_DedicatedServer)
+		return;
+	const auto* GameState = World->GetGameState();
+	const double Remaining = ServerEndTime - (GameState ? GameState->GetServerWorldTimeSeconds() : World->GetTimeSeconds());
+	if (Remaining <= 0)
+		return;
+	for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!PC || !PC->IsLocalController() || !PC->PlayerCameraManager)
+			continue;
+		auto* Camera = PC->PlayerCameraManager.Get();
+		const auto Class = UMonsterSpawnCamera::StaticClass();
+		auto* Modifier = Camera->FindCameraModifierByClass(Class);
+		if (!Modifier)
+			Modifier = Camera->AddNewCameraModifier(Class);
+		if (auto* Shot = Cast<UMonsterSpawnCamera>(Modifier))
+			Shot->Show(*this, World->GetTimeSeconds() + Remaining);
+	}
+}
+
 void ABoardMonster::Wait(float Seconds)
 {
+	if (State == EMonsterState::Spawning || State == EMonsterState::SelectingTile)
+		Seconds = FMath::Max(Seconds, Manager->SpawnCameraSeconds);
 	GetWorldTimerManager().SetTimer(Timer, this, &ABoardMonster::Think, FMath::Max(.02f, Seconds), false);
 }
 

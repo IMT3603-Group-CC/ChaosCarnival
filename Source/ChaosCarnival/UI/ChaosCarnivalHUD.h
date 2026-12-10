@@ -58,6 +58,7 @@ public:
 	}
 
 protected:
+	virtual void DrawHUD() override;
 	virtual void BeginPlay() override;
 
 	/** @brief Removes the panels from the screen. */

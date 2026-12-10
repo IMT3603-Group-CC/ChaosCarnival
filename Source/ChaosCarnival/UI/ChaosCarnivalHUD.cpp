@@ -2,6 +2,9 @@
 #include "CarnivalHudWidget.h"
 #include "Monsters/BoardMonsterManager.h"
 #include "Monsters/BoardMonster.h"
+#include "Monsters/MonsterSpawnCamera.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/Canvas.h"
 #include "EngineUtils.h"
 #include "UI/SabotageFeed/SabotageFeedWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
@@ -49,6 +52,31 @@ void AChaosCarnivalHUD::BeginPlay()
 			Manager->OnStatusChanged.AddUObject(this, &ThisClass::RefreshMonsterStatus);
 			RefreshMonsterStatus();
 		}
+	}
+}
+
+void AChaosCarnivalHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	auto* Thorn = MonsterManager.IsValid() ? Cast<AThornmantle>(MonsterManager->ActiveMonster) : nullptr;
+	if (!Canvas || !Thorn || Thorn->State != EMonsterState::SelectingTile)
+		return;
+	APlayerController* PC = GetOwningPlayerController();
+	auto* Camera = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	if (!Camera || Camera->GetCameraLocation().Z - Thorn->GetActorLocation().Z < 1500)
+		return;
+	const auto* Shot = Camera->FindCameraModifierByClass(UMonsterSpawnCamera::StaticClass());
+	if (!Shot || Shot->IsDisabled())
+		return;
+
+	const FVector Screen = Canvas->Project(Thorn->GetActorLocation());
+	const FVector2D Tip(Screen.X, Screen.Y - 5);
+	const float Size = FMath::Clamp(Canvas->SizeY * .016f, 7.f, 18.f);
+	for (float Side : {-1.f, 1.f})
+	{
+		const FVector2D Wing = Tip + FVector2D(Side * Size, -Size);
+		Canvas->K2_DrawLine(Wing, Tip, 5.f, FLinearColor::Black);
+		Canvas->K2_DrawLine(Wing, Tip, 3.f, FLinearColor(.52f, 1.f, .22f));
 	}
 }
 

@@ -65,6 +65,9 @@ public:
 	/** Earliest new activation is the retirement round plus this value. Zero allows another landing this round. */
 	UPROPERTY(EditAnywhere, Category="Activation", meta=(ClampMin="0"))
 	int32 CooldownRounds = 0;
+	/** Time to show all players the spawn tile before the monster acts. Zero disables the cutaway. */
+	UPROPERTY(EditAnywhere, Category="Activation", meta=(ClampMin="0", Units="s"))
+	float SpawnCameraSeconds = 2.f;
 	UPROPERTY(EditAnywhere, Category="Gallowgrin")
 	TSubclassOf<AGallowgrin> HunterClass;
 	UPROPERTY(EditAnywhere, Category="Gallowgrin", meta=(ClampMin="1"))

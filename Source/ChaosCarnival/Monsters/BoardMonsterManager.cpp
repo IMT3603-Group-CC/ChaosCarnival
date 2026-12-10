@@ -230,6 +230,8 @@ bool ABoardMonsterManager::Activate(AChaosCarnivalPlayerState* Player)
 		return false;
 	ActiveMonster->OnDestroyed.AddUniqueDynamic(this, &ThisClass::MonsterRemoved);
 	ActiveMonster->Initialize(*this, Spawn, Player->BoardPlayerIndex);
+	if (SpawnCameraSeconds > 0)
+		ActiveMonster->MulticastShowSpawnCamera(GetWorld()->GetTimeSeconds() + SpawnCameraSeconds);
 	RefreshStatus();
 	Notify(FText::Format(NSLOCTEXT("Monsters", "Awoke", "{0} has awakened!"), ActiveMonster->MonsterName));
 	ForceNetUpdate();

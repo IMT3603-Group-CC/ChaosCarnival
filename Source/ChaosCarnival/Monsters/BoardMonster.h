@@ -37,6 +37,8 @@ public:
 	virtual void RoundEnded(int32 Round) {}
 	virtual void Interrupt();
 	virtual FText Status() const;
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastShowSpawnCamera(double ServerEndTime);
 	void Withdraw();
 	UPROPERTY(Replicated, BlueprintReadOnly, Category="Monster")
 	TObjectPtr<AActor> CurrentTile;
