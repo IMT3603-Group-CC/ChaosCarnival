@@ -2,13 +2,20 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Settings/ChaosCarnivalSettings.h"
+#include "Styling/CoreStyle.h"
 #include "TurnSystem/BoardPathTypes.h"
 #include "TurnSystem/TurnManager.h"
+#include "UI/CarnivalPalette.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
 
 namespace MainMenuFlyoverConstants
 {
@@ -29,6 +36,30 @@ namespace MainMenuFlyoverConstants
 
 	/** How many least-visited tiles ahead of a sweep's landing spot count when picking it. About 12 tiles is 4000 cm of path. */
 	constexpr int32 MaxFreshTiles = 12;
+
+	/** Above the menu widgets and the tent curtain. */
+	constexpr int32 SplashZOrder = 10000;
+}
+
+namespace MainMenuFlyoverSplash
+{
+	/**
+	 * The games that have shown the splash screen. A game instance lasts from start to quit, so coming back to the menu
+	 * from a match skips it. Several, because play in editor runs one game per window.
+	 */
+	TArray<TWeakObjectPtr<const UGameInstance>> GamesShown;
+
+	/** True the first time it is asked for this game, false after that. */
+	bool TakeFirstShow(const UGameInstance* GameInstance)
+	{
+		GamesShown.RemoveAll([](const TWeakObjectPtr<const UGameInstance>& Game) { return !Game.IsValid(); });
+		if (!GameInstance || GamesShown.Contains(GameInstance))
+		{
+			return false;
+		}
+		GamesShown.Add(GameInstance);
+		return true;
+	}
 }
 
 AMainMenuFlyover::AMainMenuFlyover()
@@ -51,6 +82,8 @@ void AMainMenuFlyover::BeginPlay()
 	Super::BeginPlay();
 
 	Random = RandomSeed != 0 ? FRandomStream(RandomSeed) : FRandomStream(FMath::Rand());
+
+	ShowSplash();
 
 	// Until the board is in, the camera stays where the actor was placed.
 	CurrentPose.Location = Camera->GetComponentLocation();
@@ -100,6 +133,8 @@ void AMainMenuFlyover::BeginPlay()
  */
 void AMainMenuFlyover::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	RemoveSplash();
+
 	if (BoardStreaming)
 	{
 		BoardStreaming->OnLevelShown.RemoveAll(this);
@@ -118,12 +153,13 @@ void AMainMenuFlyover::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	ClaimView();
+	TickSplash(DeltaSeconds);
 
 	switch (State)
 	{
 	case EFlightState::Loading:
-		// In case the level was shown before OnLevelShown was bound.
-		if (BoardStreaming && BoardStreaming->IsLevelVisible())
+		// In case the level was shown before OnLevelShown was bound, or while the splash screen was up.
+		if (!IsSplashCovering() && BoardStreaming && BoardStreaming->IsLevelVisible())
 		{
 			HandleBoardShown();
 		}
@@ -195,13 +231,144 @@ void AMainMenuFlyover::FadeIn()
 	}
 }
 
+void AMainMenuFlyover::ShowSplash()
+{
+	UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!bShowSplash || !Viewport || !MainMenuFlyoverSplash::TakeFirstShow(GetGameInstance()))
+	{
+		return;
+	}
+
+	SplashState = ESplashState::Showing;
+	SplashElapsed = 0.f;
+	SplashTextOpacity = SplashTextFadeTime > 0.f ? 0.f : 1.f;
+	SplashBlackOpacity = 1.f;
+
+	TWeakObjectPtr<AMainMenuFlyover> WeakThis(this);
+	auto TextColor = [WeakThis](const FLinearColor& Color)
+	{
+		return FSlateColor(Color.CopyWithNewOpacity(WeakThis.IsValid() ? WeakThis->SplashTextOpacity : 0.f));
+	};
+
+	FSlateFontInfo TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 64);
+	TitleFont.LetterSpacing = 60;
+	FSlateFontInfo SubtitleFont = FCoreStyle::GetDefaultFontStyle("Italic", 32);
+	SubtitleFont.LetterSpacing = 200;
+
+	// Visible, so the menu under it can't be clicked while it is up.
+	SplashOverlay = SNew(SBorder)
+		.Visibility(EVisibility::Visible)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor_Lambda([WeakThis]
+		{
+			return FSlateColor(FLinearColor(0.f, 0.f, 0.f, WeakThis.IsValid() ? WeakThis->SplashBlackOpacity : 0.f));
+		})
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(SplashTitle)
+				.Font(TitleFont)
+				.ColorAndOpacity_Lambda([TextColor] { return TextColor(CarnivalPalette::TarnishedGold); })
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			.Padding(0.f, 20.f, 0.f, 0.f)
+			[
+				SNew(STextBlock)
+				.Text(SplashSubtitle)
+				.Font(SubtitleFont)
+				.ColorAndOpacity_Lambda([TextColor] { return TextColor(CarnivalPalette::AgedIvory); })
+			]
+		];
+
+	Viewport->AddViewportWidgetContent(SplashOverlay.ToSharedRef(), MainMenuFlyoverConstants::SplashZOrder);
+}
+
+void AMainMenuFlyover::TickSplash(float DeltaSeconds)
+{
+	if (SplashState == ESplashState::None)
+	{
+		return;
+	}
+
+	SplashElapsed += DeltaSeconds;
+	const auto Progress = [this](float Duration)
+	{
+		return Duration > 0.f ? FMath::Clamp(SplashElapsed / Duration, 0.f, 1.f) : 1.f;
+	};
+
+	switch (SplashState)
+	{
+	case ESplashState::Showing:
+		{
+			SplashTextOpacity = Progress(SplashTextFadeTime);
+			const bool bBoardReady = State != EFlightState::Loading || (BoardStreaming && BoardStreaming->IsLevelVisible());
+			if (bBoardReady && SplashElapsed >= SplashTextFadeTime + SplashHoldTime)
+			{
+				SplashState = ESplashState::Hiding;
+				SplashElapsed = 0.f;
+			}
+			break;
+		}
+	case ESplashState::Hiding:
+		SplashTextOpacity = 1.f - Progress(SplashTextFadeTime);
+		if (SplashElapsed >= SplashTextFadeTime)
+		{
+			// Tick starts the flight and the camera fade-in this frame; the black fades out with it.
+			SplashState = ESplashState::Revealing;
+			SplashElapsed = 0.f;
+			SplashTextOpacity = 0.f;
+		}
+		break;
+	case ESplashState::Revealing:
+		SplashBlackOpacity = 1.f - Progress(FadeInTime);
+		if (SplashElapsed >= FadeInTime)
+		{
+			RemoveSplash();
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void AMainMenuFlyover::RemoveSplash()
+{
+	SplashState = ESplashState::None;
+	if (!SplashOverlay.IsValid())
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	if (UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr)
+	{
+		Viewport->RemoveViewportWidgetContent(SplashOverlay.ToSharedRef());
+	}
+	SplashOverlay.Reset();
+}
+
+bool AMainMenuFlyover::IsSplashCovering() const
+{
+	return SplashState == ESplashState::Showing || SplashState == ESplashState::Hiding;
+}
+
 /**
  * Reads the board's tiles from its TurnManager's Start Tile and starts the intro swoop.
  * Without tiles, shows the board from up high instead.
  */
 void AMainMenuFlyover::HandleBoardShown()
 {
-	if (State != EFlightState::Loading)
+	// While the splash screen is up, Tick starts the flight once it is gone, so the swoop is seen from the start.
+	if (State != EFlightState::Loading || IsSplashCovering())
 	{
 		return;
 	}
