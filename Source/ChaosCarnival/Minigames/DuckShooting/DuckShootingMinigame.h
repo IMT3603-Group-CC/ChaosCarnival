@@ -12,6 +12,7 @@ class ADuckTarget;
  *
  * Every player controls an ADuckShooter at one of the spawn points and shoots the same ducks (ADuckTarget)
  * placed in the level. A hit gives the player the duck's points, and the duck disappears for a moment.
+ * Shots only count from GO, after the minigame's countdown (Start Countdown Time), and the time limit starts at GO.
  */
 UCLASS()
 class CHAOSCARNIVAL_API ADuckShootingMinigame : public AMinigameBase
@@ -45,7 +46,10 @@ public:
 	int32 GetMissPenalty() const { return MissPenalty; }
 
 protected:
-	/** Connects each player's pawn to the minigame, so their hits count. */
+	/** Starts the barker's countdown on every player's machine, so its "GO!" comes when shots start to count. */
+	virtual void OnMinigameCountdownStarted_Implementation(float Seconds) override;
+
+	/** Runs at GO: connects each player's pawn to the minigame, so their hits count and their clock starts. */
 	virtual void OnMinigameStarted_Implementation() override;
 	
 	/** How many misses in a row cost a player points. */
