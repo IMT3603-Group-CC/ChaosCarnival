@@ -108,10 +108,12 @@ void AChaosCarnivalPlayerController::ClientOfferBoardPaths_Implementation(const 
 	ClientMessage(Message);
 
 	// The panel shows the choice with buttons; the debug text is only a fallback without one.
+#if !UE_BUILD_SHIPPING
 	if (GEngine && !HasPathDecisionPanel())
 	{
 		GEngine->AddOnScreenDebugMessage(BoardPathDebugMessageKey, 3600.f, FColor::Yellow, Message);
 	}
+#endif
 
 	OnBoardPathsOffered.Broadcast(PendingBoardPaths);
 }
@@ -314,10 +316,12 @@ void AChaosCarnivalPlayerController::ClientOfferSlotChoices_Implementation(const
 			TEXT("No Slot Choice panel to pick a value (%s). Set Slot Choice Panel Class in Project Settings > Chaos Carnival, ")
 			TEXT("or untick Use Umg Slot Choice on the TurnManager."), *ValuesText);
 		UE_LOG(LogTemp, Warning, TEXT("%s"), *Warning);
+#if !UE_BUILD_SHIPPING
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(SlotChoiceDebugMessageKey, 3600.f, FColor::Orange, Warning);
 		}
+#endif
 	}
 
 	OnSlotChoicesOffered.Broadcast(PendingSlotChoices);
