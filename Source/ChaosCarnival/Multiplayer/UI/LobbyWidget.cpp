@@ -2,6 +2,7 @@
 
 #include "Multiplayer/LanSessionSubsystem.h"
 #include "Multiplayer/LobbyGameMode.h"
+#include "Multiplayer/LobbyPlayerController.h"
 #include "Multiplayer/LobbyPlayerState.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
@@ -9,11 +10,109 @@
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 
 #define LOCTEXT_NAMESPACE "LobbyWidget"
+
+/** Passes every key press to the lobby screen, before any widget sees it, and never stops the key. */
+class FLobbySecretCodeListener : public IInputProcessor
+{
+public:
+	explicit FLobbySecretCodeListener(ULobbyWidget& InLobby) : Lobby(&InLobby) {}
+
+	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
+
+	virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override
+	{
+		// Holding a key down repeats it; that is still one key typed.
+		if (ULobbyWidget* LobbyWidget = Lobby.Get(); LobbyWidget && !InKeyEvent.IsRepeat())
+		{
+			LobbyWidget->HandleKeyPressed(InKeyEvent.GetKey());
+		}
+		return false;
+	}
+
+	virtual const TCHAR* GetDebugName() const override { return TEXT("LobbySecretCode"); }
+
+private:
+	TWeakObjectPtr<ULobbyWidget> Lobby;
+};
+
+const TArray<FKey>& ULobbyWidget::GetSecretCode()
+{
+	static const TArray<FKey> Code = {EKeys::Up, EKeys::Up, EKeys::Down, EKeys::Down, EKeys::Left, EKeys::Right, EKeys::Left, EKeys::Right};
+	return Code;
+}
+
+bool ULobbyWidget::AddSecretCodeKey(TArray<FKey>& TypedKeys, const FKey& Key)
+{
+	const FKey Arrow = Key == EKeys::Gamepad_DPad_Up ? EKeys::Up
+		: Key == EKeys::Gamepad_DPad_Down ? EKeys::Down
+		: Key == EKeys::Gamepad_DPad_Left ? EKeys::Left
+		: Key == EKeys::Gamepad_DPad_Right ? EKeys::Right
+		: Key;
+
+	const TArray<FKey>& Code = GetSecretCode();
+	TypedKeys.Add(Arrow);
+	if (TypedKeys.Num() > Code.Num())
+	{
+		TypedKeys.RemoveAt(0, TypedKeys.Num() - Code.Num());
+	}
+	if (TypedKeys != Code)
+	{
+		return false;
+	}
+	TypedKeys.Reset();
+	return true;
+}
+
+void ULobbyWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	if (FSlateApplication::IsInitialized() && !SecretCodeListener)
+	{
+		SecretCodeListener = MakeShared<FLobbySecretCodeListener>(*this);
+		FSlateApplication::Get().RegisterInputPreProcessor(SecretCodeListener);
+	}
+}
+
+void ULobbyWidget::NativeDestruct()
+{
+	if (SecretCodeListener && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().UnregisterInputPreProcessor(SecretCodeListener);
+	}
+	SecretCodeListener.Reset();
+	TypedKeys.Reset();
+
+	Super::NativeDestruct();
+}
+
+void ULobbyWidget::HandleKeyPressed(const FKey& Key)
+{
+	// Every key press on this computer comes here. In the editor several players can play in their own windows,
+	// so only count the keys typed in this player's window.
+	const UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	const TSharedPtr<SWindow> Window = Viewport ? Viewport->GetWindow() : nullptr;
+	if (!Window || Window != FSlateApplication::Get().GetActiveTopLevelRegularWindow())
+	{
+		return;
+	}
+
+	if (AddSecretCodeKey(TypedKeys, Key))
+	{
+		if (ALobbyPlayerController* Controller = Cast<ALobbyPlayerController>(GetOwningPlayer()))
+		{
+			Controller->ServerUnlockSecretCharacters();
+		}
+	}
+}
 
 /**
  * Connects the buttons, and shows the host's address on the host's screen so the others can join by address.

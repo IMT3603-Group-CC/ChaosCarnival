@@ -28,7 +28,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerCharacterTest,
 bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 {
 	const TArray<FPlayerCharacterOption>& Characters = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters;
-	if (!TestEqual(TEXT("Four player characters are set up"), Characters.Num(), 4)) return false;
+	const TArray<int32> Open = UChaosCarnivalSettings::GetOpenCharacters();
+	if (!TestEqual(TEXT("Seven player characters are set up"), Characters.Num(), 7) ||
+		!TestEqual(TEXT("Three of them are secret easter eggs"), Characters.Num() - Open.Num(), 3))
+	{
+		return false;
+	}
+	const int32 SecretCharacter = Characters.IndexOfByPredicate([](const FPlayerCharacterOption& Character) { return Character.bSecret; });
 	for (const FPlayerCharacterOption& Character : Characters)
 	{
 		USkeletalMesh* Mesh = Character.Mesh.LoadSynchronous();
@@ -88,14 +94,35 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 		for (int32 Index = 0; Index < 4; ++Index)
 		{
 			auto* PC = World->SpawnActor<AChaosCarnivalPlayerController>();
-			PC->PlayerState = World->SpawnActor<AChaosCarnivalPlayerState>();
+			AChaosCarnivalPlayerState* NewState = World->SpawnActor<AChaosCarnivalPlayerState>();
+			PC->PlayerState = NewState;
+			// In the last match the first player picked a secret character in the lobby.
+			const bool bLobbySecret = Match == 4 && Index == 0;
+			if (bLobbySecret)
+			{
+				NewState->SetCharacterIndex(SecretCharacter);
+			}
 			PC->Possess(World->SpawnActor<ACharacter>(PlayerClass, FVector::ZeroVector, FRotator::ZeroRotator, Spawn));
+			if (bLobbySecret)
+			{
+				// Like on the board, where the pawn has begun play before it is registered. Its board movement,
+				// added when it is registered, then asks for the character's animations.
+				PC->GetPawn()->DispatchBeginPlay();
+			}
 			Manager->RegisterPlayer(PC);
 			Players.Add(PC);
 
 			const AChaosCarnivalPlayerState* State = PC->GetPlayerState<AChaosCarnivalPlayerState>();
 			const int32 CharacterIndex = State->GetCharacterIndex();
 			if (!TestTrue(TEXT("Registered player gets a character"), Characters.IsValidIndex(CharacterIndex))) continue;
+			if (bLobbySecret)
+			{
+				TestEqual(TEXT("A secret character picked in the lobby is kept"), CharacterIndex, SecretCharacter);
+			}
+			else
+			{
+				TestTrue(TEXT("Secret characters are never given out at random"), Open.Contains(CharacterIndex));
+			}
 			TestFalse(TEXT("No two players get the same character"), Used.Contains(CharacterIndex));
 			Used.Add(CharacterIndex);
 			TestFalse(TEXT("Character has a name"), State->GetCharacterName().IsEmpty());
@@ -128,7 +155,7 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 					static_cast<UAnimationAsset*>(Character.IdleAnimation.Get()));
 			}
 		}
-		TestEqual(TEXT("All four characters are used"), Used.Num(), 4);
+		TestEqual(TEXT("Four different characters are used"), Used.Num(), 4);
 
 		// The board camera keeps its angle when the pawn turns onto a new tile, like a board game.
 		{

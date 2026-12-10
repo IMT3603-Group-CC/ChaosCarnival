@@ -26,6 +26,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerChangeCharacter(int32 Direction);
 
+	/** Tells the server this player typed the secret code, which lets them pick the secret characters. */
+	UFUNCTION(Server, Reliable)
+	void ServerUnlockSecretCharacters();
+
 	/**
 	 * Hides the lobby screen and gives the keyboard and mouse back to the game. Without this the board would
 	 * ignore the game's input, because the lobby screen takes it all. Called before travelling to the board.

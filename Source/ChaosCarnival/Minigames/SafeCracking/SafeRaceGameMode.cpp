@@ -39,7 +39,8 @@ void ASafeRaceGameMode::HandleStartingNewPlayer_Implementation(APlayerController
 	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
 	if (auto* PS = NewPlayer->GetPlayerState<AChaosCarnivalPlayerState>())
 	{
-		const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
-		if (PS->GetCharacterIndex() == INDEX_NONE && CharacterCount > 0) PS->SetCharacterIndex(Competitors % CharacterCount);
+		// Never a secret character: those are only picked in the lobby.
+		const TArray<int32> Open = UChaosCarnivalSettings::GetOpenCharacters();
+		if (PS->GetCharacterIndex() == INDEX_NONE && Open.Num() > 0) PS->SetCharacterIndex(Open[Competitors % Open.Num()]);
 	}
 }

@@ -19,6 +19,14 @@ void ALobbyPlayerController::ServerChangeCharacter_Implementation(int32 Directio
 	}
 }
 
+void ALobbyPlayerController::ServerUnlockSecretCharacters_Implementation()
+{
+	if (ALobbyGameMode* Lobby = GetWorld()->GetAuthGameMode<ALobbyGameMode>())
+	{
+		Lobby->UnlockSecretCharacters(GetPlayerState<ALobbyPlayerState>());
+	}
+}
+
 /**
  * Shows the lobby camera and the lobby screen on this player's machine, with the mouse.
  */

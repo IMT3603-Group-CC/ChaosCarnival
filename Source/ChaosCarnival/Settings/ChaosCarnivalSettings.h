@@ -57,6 +57,13 @@ struct CHAOSCARNIVAL_API FPlayerCharacterOption
 	/** @brief The face on the player's HUD card. Leave empty to show the player's initials instead. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
 	TSoftObjectPtr<UTexture2D> Portrait;
+
+	/**
+	 * @brief An easter egg character: never given out at random. In the lobby, only a player who has typed the secret
+	 * code (up, up, down, down, left, right, left, right) can pick it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Character")
+	bool bSecret = false;
 };
 
 /**
@@ -98,8 +105,9 @@ public:
 	int32 MaxHealth = 100;
 
 	/**
-	 * @brief Characters players are shown as. Each player in a match gets a different one, picked at random.
-	 * With more players than characters, characters are reused. Leave empty to keep the pawn Blueprint's own model.
+	 * @brief Characters players are shown as. Each player in a match gets a different one, picked at random from the
+	 * ones that aren't secret. With more players than characters, characters are reused.
+	 * Leave empty to keep the pawn Blueprint's own model.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category="Players", meta=(TitleProperty="DisplayName"))
 	TArray<FPlayerCharacterOption> PlayerCharacters;
@@ -110,6 +118,12 @@ public:
 	 * @return The character, or null if the index is out of range.
 	 */
 	static const FPlayerCharacterOption* GetPlayerCharacter(int32 CharacterIndex);
+
+	/**
+	 * @brief The characters that can be given out at random: all of PlayerCharacters except the secret ones.
+	 * @return Indexes into PlayerCharacters, in order.
+	 */
+	static TArray<int32> GetOpenCharacters();
 
 	/**
 	 * @brief Panel with the skip item, use item and spin buttons. Leave empty to play without it.

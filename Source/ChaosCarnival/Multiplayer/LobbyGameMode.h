@@ -50,13 +50,22 @@ public:
 
 	/**
 	 * Changes the player's character to the next one nobody else has, going forwards or backwards through the list.
-	 * Server only.
+	 * Skips the secret characters until the player has typed the secret code. Server only.
 	 *
 	 * @param Player The player changing character
 	 * @param Direction 1 for the next character, -1 for the previous one
 	 * @return true if the character changed; false if every other character is taken
 	 */
 	bool ChangeCharacter(ALobbyPlayerState* Player, int32 Direction);
+
+	/**
+	 * The player typed the secret code: lets them pick the secret characters, and changes their character to the first
+	 * secret one nobody else has, so they see it worked. Server only.
+	 *
+	 * @param Player The player who typed the code
+	 * @return true if their character changed to a secret one; false if every secret character is taken
+	 */
+	bool UnlockSecretCharacters(ALobbyPlayerState* Player);
 
 	/**
 	 * Steps through the characters from From, wrapping round at the ends, and returns the first one not in Taken.
@@ -71,8 +80,9 @@ public:
 
 private:
 	friend class FLobbyCharacterTest;
+	friend class FLobbySecretCharactersTest;
 
-	/** Gives a player who joined the lowest free slab and a random character nobody else has. */
+	/** Gives a player who joined the lowest free slab and a random character nobody else has, never a secret one. */
 	void SeatPlayer(ALobbyPlayerState* Player);
 
 	/**
