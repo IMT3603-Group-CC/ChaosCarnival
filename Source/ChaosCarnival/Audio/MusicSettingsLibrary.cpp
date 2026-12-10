@@ -1,6 +1,7 @@
 #include "Audio/MusicSettingsLibrary.h"
 
 #include "Audio/BoardMusicComponent.h"
+#include "Audio/MainMenuMusicSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -32,14 +33,18 @@ void UMusicSettingsLibrary::SetMusicVolume(const UObject* WorldContextObject, fl
 		GConfig->Flush(false, GGameUserSettingsIni);
 	}
 
-	// Apply to the music playing now, if a match is running. Music started later reads the saved value.
-	const UWorld* World = GEngine
+	// Apply to the music playing now, on the board or in the main menu. Music started later reads the saved value.
+	UWorld* World = GEngine
 		? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull)
 		: nullptr;
 	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
 	if (UBoardMusicComponent* BoardMusic = GameState ? GameState->FindComponentByClass<UBoardMusicComponent>() : nullptr)
 	{
 		BoardMusic->ApplyMusicVolume();
+	}
+	if (UMainMenuMusicSubsystem* MenuMusic = World ? World->GetSubsystem<UMainMenuMusicSubsystem>() : nullptr)
+	{
+		MenuMusic->ApplyMusicVolume();
 	}
 }
 
