@@ -185,6 +185,48 @@ void ATurnManager::ResolveBoardLanding(AActor* LandingTile)
 }
 
 /**
+ * Starts the countdown to the end of the turn again, or stops it.
+ * Called on every phase change, so leaving ResolvingTile always stops it.
+ */
+void ATurnManager::UpdateAutoEndTurn()
+{
+	if (GetNetMode() == NM_Client) return;
+	FTimerManager& Timers = GetWorldTimerManager();
+	Timers.ClearTimer(AutoEndTurnTimer);
+	// The player is still in the shop: ShopClosed starts the countdown when they leave it.
+	if (CurrentPhase != ETurnPhase::ResolvingTile || ShopWaitingFor.IsValid() || AutoEndTurnDelay <= 0.f) return;
+	Timers.SetTimer(AutoEndTurnTimer, this, &ATurnManager::OnTileResolved, AutoEndTurnDelay, false);
+}
+
+/**
+ * Holds the turn while the active player's shop is open. TileManager calls this just before it opens the shop,
+ * so the turn cannot end between the landing and the shop opening on the player's machine.
+ */
+void ATurnManager::WaitForShop(APlayerController* Controller)
+{
+	if (GetNetMode() == NM_Client || CurrentPhase != ETurnPhase::ResolvingTile || !Controller
+		|| !RegisteredPlayers.IsValidIndex(ActivePlayerIndex) || RegisteredPlayers[ActivePlayerIndex] != Controller)
+	{
+		return;
+	}
+	ShopWaitingFor = Controller;
+	UpdateAutoEndTurn();
+	UE_LOG(LogTemp, Log, TEXT("TurnManager: Player %d is shopping. The turn waits until the shop closes."),
+		ActivePlayerIndex + 1);
+}
+
+/**
+ * Lets the turn end again once the shop it waited for has closed.
+ */
+void ATurnManager::ShopClosed(APlayerController* Controller)
+{
+	if (GetNetMode() == NM_Client || !Controller || ShopWaitingFor.Get() != Controller) return;
+	ShopWaitingFor.Reset();
+	UpdateAutoEndTurn();
+	UE_LOG(LogTemp, Log, TEXT("TurnManager: Player %d closed the shop. The turn can end again."), ActivePlayerIndex + 1);
+}
+
+/**
  * Called when the landing tile's effect is done. Ends the turn.
  */
 void ATurnManager::OnTileResolved()
