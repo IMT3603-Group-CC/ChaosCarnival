@@ -370,7 +370,9 @@ void UButtonSoundSubsystem::Deinitialize()
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Items/ItemDefinition.h"
 #include "Misc/AutomationTest.h"
+#include "Shop/ChaosShopCatalog.h"
 #include "Sound/SoundWave.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameSoundsTest,
@@ -378,8 +380,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameSoundsTest,
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 /**
- * Every sound in Project Settings > Chaos Carnival Sounds is a recording that loads, the looping ones loop,
- * and the barker's "GO!" is inside the countdown recording.
+ * Every sound in Project Settings > Chaos Carnival Sounds and on the shop's items is a recording that loads,
+ * the looping ones loop, and the barker's "GO!" is inside the countdown recording.
  */
 bool FGameSoundsTest::RunTest(const FString& Parameters)
 {
@@ -410,6 +412,20 @@ bool FGameSoundsTest::RunTest(const FString& Parameters)
 	const USoundBase* Countdown = UGameSounds::PickTake(Sounds.Countdown);
 	TestTrue(TEXT("GO! is inside the countdown recording"), Countdown && Sounds.CountdownGoSeconds < Countdown->GetDuration());
 
+	for (const UItemDefinition* Item : UChaosShopCatalog::GetChaosItems())
+	{
+		const FString Name = Item->Name.ToString();
+		TestFalse(*FString::Printf(TEXT("%s makes a sound when used"), *Name), Item->UseAction.Sounds.IsEmpty());
+		for (const FItemActionSound& Sound : Item->UseAction.Sounds)
+		{
+			TestNotNull(*FString::Printf(TEXT("%s: %s loads"), *Name, *Sound.Sound.ToString()), Sound.Sound.LoadSynchronous());
+			TestTrue(*FString::Printf(TEXT("%s: its sound plays during the action"), *Name), Sound.Seconds < Item->UseAction.Seconds);
+		}
+		if (Item->Type == EItemType::Trap)
+		{
+			TestNotNull(*FString::Printf(TEXT("%s makes a sound when it goes off"), *Name), Item->HitSound.LoadSynchronous());
+		}
+	}
 	return true;
 }
 

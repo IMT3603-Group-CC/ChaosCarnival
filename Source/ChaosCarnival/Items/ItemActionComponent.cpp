@@ -1,4 +1,5 @@
 #include "Items/ItemActionComponent.h"
+#include "Audio/GameSounds.h"
 #include "Items/ItemDefinition.h"
 #include "Items/TrapItemDefinition.h"
 #include "Items/UtilityItemDefinition.h"
@@ -10,6 +11,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Character.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -146,6 +148,16 @@ void UItemActionComponent::PlayUse(const UItemDefinition& Item, const AActor* Fa
 		}
 	}
 
+	// A taunt at the rival, then the item's own sounds, each at its moment in the action.
+	if (Item.Type == EItemType::Weapon)
+	{
+		UGameSounds::Play(this, UGameSounds::Get().Taunt);
+	}
+	for (const FItemActionSound& Sound : Action.Sounds)
+	{
+		UGameSounds::PlaySound(this, Sound.Sound.LoadSynchronous(), 1.f, Sound.Seconds);
+	}
+
 	// The bubble stays up after the action until it blocks a hit.
 	bKeepItemAsShield = IsShield(Item);
 	if (bKeepItemAsShield)
@@ -194,6 +206,11 @@ void UItemActionComponent::EndUse()
 
 void UItemActionComponent::PlayHit(const UItemDefinition* Item, int32 Amount, bool bBlocked)
 {
+	// A trap goes off even when a shield blocks it.
+	if (Item && !Item->HitSound.IsNull())
+	{
+		UGameSounds::PlaySound(this, Item->HitSound.LoadSynchronous());
+	}
 	if (bBlocked)
 	{
 		if (Amount <= 0)
@@ -236,6 +253,7 @@ void UItemActionComponent::PopShield()
 	{
 		PoppingShield->DestroyComponent();
 	}
+	UGameSounds::Play(this, UGameSounds::Get().ShieldPop);
 	PoppingShield = Shield;
 	Shield = nullptr;
 	PoppingScale = PoppingShield->GetRelativeScale3D();
