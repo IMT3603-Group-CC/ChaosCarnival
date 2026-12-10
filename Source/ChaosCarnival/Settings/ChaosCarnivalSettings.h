@@ -126,7 +126,7 @@ public:
 	static TArray<int32> GetOpenCharacters();
 
 	/**
-	 * @brief Panel with the skip item, use item and spin buttons. Leave empty to play without it.
+	 * @brief Panel with the use item and spin buttons. Leave empty to play without it.
 	 * The HUD creates every panel set here; see Source/ChaosCarnival/UI/Panels/README.md.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category="HUD|Panels")
