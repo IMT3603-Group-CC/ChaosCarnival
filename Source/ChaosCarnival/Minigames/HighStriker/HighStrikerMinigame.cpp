@@ -31,6 +31,9 @@ AHighStrikerMinigame::AHighStrikerMinigame()
 	TimeLimit = 0.f;
 	bHigherScoreWins = true;
 	PawnClass = AHighStrikerPawn::StaticClass();
+
+	// Everyone waits for GO on the countdown clock in the level, so nobody gets a head start on the mashing.
+	StartCountdownTime = 3.f;
 }
 
 /**
@@ -67,7 +70,6 @@ void AHighStrikerMinigame::BeginPlay()
  */
 void AHighStrikerMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	GetWorldTimerManager().ClearTimer(CountdownTimer);
 	GetWorldTimerManager().ClearTimer(StandaloneStartTimer);
 	GetWorldTimerManager().ClearTimer(MashTimer);
 	GetWorldTimerManager().ClearTimer(FinishTimer);
@@ -96,7 +98,9 @@ void AHighStrikerMinigame::StartWithEveryone()
 void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 {
 	AChaosCarnivalPlayerState* Player = Pawn ? Pawn->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
-	if (!IsRunning() || !bMashStarted || bMashOver || !Player || !GetPlayers().Contains(Player))
+
+	// The minigame only runs from GO, so presses during the countdown don't count.
+	if (!IsRunning() || bMashOver || !Player || !GetPlayers().Contains(Player))
 	{
 		return;
 	}
@@ -121,7 +125,29 @@ void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 
 
 /**
- * Lines up the towers of the players who are in, for the last time, and connects each pawn to the minigame.
+ * Starts the barker's countdown on every player's machine, so its "GO!" comes when presses start to count.
+ * The minigame only runs on the server, so it tells each player through their tower.
+ * @param Seconds How long until GO
+ */
+void AHighStrikerMinigame::OnMinigameCountdownStarted_Implementation(float Seconds)
+{
+	Super::OnMinigameCountdownStarted_Implementation(Seconds);
+
+	// Sent now and not at GO: the barker says "3, 2, 1" before GO, and is skipped once it is too late to hear that.
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	const double GoServerTime = (GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) + Seconds;
+	for (AChaosCarnivalPlayerState* Player : GetPlayers())
+	{
+		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
+		{
+			Pawn->ClientPlayCountdown(GoServerTime);
+		}
+	}
+}
+
+/**
+ * Runs at GO: lines up the towers of the players who are in, for the last time, connects each pawn to the minigame
+ * so its presses count, and starts the MashTime clock.
  * The MinigameManager has already given every player their pawn, and the towers were lined up as that happened.
  */
 void AHighStrikerMinigame::OnMinigameStarted_Implementation()
@@ -153,52 +179,6 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 	}
 
 	bMashOver = false;
-	bMashStarted = false;
-
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("High Striker: Started with %d players, target %d presses. GO in %.1f seconds."),
-		MinigamePlayers.Num(),
-		TargetPresses,
-		CountdownTime
-	);
-
-	// A timer with 0 seconds would never fire, so start right away instead.
-	if (CountdownTime <= 0.f)
-	{
-		StartMash();
-		return;
-	}
-
-	// The server's own timer decides when presses count. The clock Blueprint only shows it.
-	GetWorldTimerManager().SetTimer(CountdownTimer, this, &AHighStrikerMinigame::StartMash, CountdownTime, false);
-	OnCountdownStarted.Broadcast(CountdownTime);
-
-	// The barker counts down on every player's machine.
-	const AGameStateBase* GameState = GetWorld()->GetGameState();
-	const double GoServerTime = (GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) + CountdownTime;
-	for (AChaosCarnivalPlayerState* Player : MinigamePlayers)
-	{
-		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
-		{
-			Pawn->ClientPlayCountdown(GoServerTime);
-		}
-	}
-}
-
-/**
- * Ends the countdown. Presses count from now on, and the MashTime clock starts.
- */
-void AHighStrikerMinigame::StartMash()
-{
-	// In case the minigame was finished while the countdown ran.
-	if (!IsRunning() || bMashOver)
-	{
-		return;
-	}
-
-	bMashStarted = true;
 
 	// When the time runs out, EndMash locks the presses without ringing a bell.
 	if (MashTime > 0.f)
@@ -206,7 +186,13 @@ void AHighStrikerMinigame::StartMash()
 		GetWorldTimerManager().SetTimer(MashTimer, this, &AHighStrikerMinigame::EndMash, MashTime, false);
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("High Striker: GO!"));
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("High Striker: GO! %d players, target %d presses."),
+		MinigamePlayers.Num(),
+		TargetPresses
+	);
 }
 
 /**
@@ -290,8 +276,9 @@ ACameraActor* AHighStrikerMinigame::GetCameraForPlayerCount(int32 Count) const
 void AHighStrikerMinigame::PlaceTowersBeforeStart()
 {
 	// Only the server places towers. This actor does not replicate, so HasAuthority() would be true on clients too.
-	// Once the minigame runs, OnMinigameStarted has placed the towers, and a late arrival must not move everyone.
-	if (GetNetMode() == NM_Client || IsRunning())
+	// Once the minigame has started, the players are fixed: a late arrival must not move everyone during the countdown,
+	// and at GO OnMinigameStarted places the towers of the players who are in.
+	if (GetNetMode() == NM_Client || IsCountingDown() || IsRunning())
 	{
 		return;
 	}
