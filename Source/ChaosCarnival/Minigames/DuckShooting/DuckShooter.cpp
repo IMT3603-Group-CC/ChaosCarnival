@@ -1,5 +1,6 @@
 #include "DuckShooter.h"
 
+#include "Audio/GameSounds.h"
 #include "Minigames/DuckShooting/DuckShootingMinigame.h"
 #include "Minigames/DuckShooting/DuckTarget.h"
 #include "Player/ChaosCarnivalPlayerController.h"
@@ -51,6 +52,15 @@ void ADuckShooter::SetMinigame(ADuckShootingMinigame* InMinigame)
 	EndTime = InMinigame ? GetServerTime() + InMinigame->GetTimeRemaining() : 0.0;
 }
 
+/**
+ * Starts the barker's countdown on this player's machine.
+ * @param GoServerTime When shots start to count, in server time
+ */
+void ADuckShooter::ClientPlayCountdown_Implementation(double GoServerTime)
+{
+	UGameSounds::PlayCountdown(this, GoServerTime);
+}
+
 void ADuckShooter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
@@ -79,11 +89,18 @@ void ADuckShooter::NotifyControllerChanged()
 
 /**
  * Shoots at whatever is under the cursor. Only ducks count, and the counter and back wall block shots.
+ * Does nothing before GO.
  */
 void ADuckShooter::Shoot()
 {
 	APlayerController* PlayerController = Cast<APlayerController>(GetController());
 	if (!PlayerController || !PlayerController->IsLocalController())
+	{
+		return;
+	}
+
+	// The server ignores shots until GO, so no bang that sounds like it counted. EndTime only arrives with GO.
+	if (EndTime <= 0.0)
 	{
 		return;
 	}

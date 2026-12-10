@@ -30,18 +30,19 @@ AMinigameBase::AMinigameBase()
 }
 
 /**
- * Starts the minigame with the given players.
+ * Sets the players, then starts the countdown, or starts the minigame running straight away without one.
  * @param InPlayers The players taking part
  */
 void AMinigameBase::StartMinigame(const TArray<AChaosCarnivalPlayerState*>& InPlayers)
 {
-	if (bIsRunning)
+	if (bIsRunning || bCountingDown)
 	{
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("Minigame start rejected: %s is already running."),
-			*MinigameName.ToString()
+			TEXT("Minigame start rejected: %s is already %s."),
+			*MinigameName.ToString(),
+			bCountingDown ? TEXT("counting down") : TEXT("running")
 		);
 
 		return;
@@ -59,6 +60,49 @@ void AMinigameBase::StartMinigame(const TArray<AChaosCarnivalPlayerState*>& InPl
 		}
 	}
 
+	// A timer with 0 seconds would never fire, so start right away instead.
+	if (StartCountdownTime <= 0.f)
+	{
+		StartRunning();
+		return;
+	}
+
+	// The players are set, so RemovePlayer and FinishMinigame already work, but nothing counts until GO.
+	bCountingDown = true;
+	GetWorldTimerManager().SetTimer(CountdownTimer, this, &AMinigameBase::StartRunning, StartCountdownTime, false);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("%s: Counting down with %d players. GO in %.1f seconds."),
+		*MinigameName.ToString(),
+		Players.Num(),
+		StartCountdownTime
+	);
+
+	// Only the server tells the players and the clock. Most minigames do not replicate, so HasAuthority() would be
+	// true on clients too.
+	if (GetNetMode() == NM_Client)
+	{
+		return;
+	}
+
+	OnMinigameCountdownStarted(StartCountdownTime);
+
+	// The subclass may have finished the minigame already. Then there is no GO for the clock to count down to.
+	if (bCountingDown)
+	{
+		OnCountdownStarted.Broadcast(StartCountdownTime);
+	}
+}
+
+/**
+ * Starts the minigame running: starts the time limit and calls OnMinigameStarted.
+ * Called at GO after the countdown, or straight from StartMinigame without one.
+ */
+void AMinigameBase::StartRunning()
+{
+	bCountingDown = false;
 	bIsRunning = true;
 
 	if (TimeLimit > 0.f)
@@ -78,17 +122,30 @@ void AMinigameBase::StartMinigame(const TArray<AChaosCarnivalPlayerState*>& InPl
 }
 
 /**
- * Ends the minigame and tells the listeners. Does nothing if it is not running.
+ * Ends the minigame and tells the listeners. Also ends it during the countdown, so the MinigameManager still takes
+ * everyone back to the board. Does nothing if it is neither counting down nor running.
  */
 void AMinigameBase::FinishMinigame()
 {
-	if (!bIsRunning)
+	if (!bIsRunning && !bCountingDown)
 	{
 		return;
 	}
 
+	if (bCountingDown)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("%s: Finished during the countdown, before GO."),
+			*MinigameName.ToString()
+		);
+	}
+
 	bIsRunning = false;
+	bCountingDown = false;
 	GetWorldTimerManager().ClearTimer(TimeLimitTimer);
+	GetWorldTimerManager().ClearTimer(CountdownTimer);
 
 	UE_LOG(
 		LogTemp,
@@ -237,11 +294,13 @@ void AMinigameBase::MarkPlayerFinished(AChaosCarnivalPlayerState* Player)
 /**
  * Takes a player who left the game out of the minigame. Finishes the minigame if everyone still in it is done,
  * the same rule as MarkPlayerFinished, or if nobody is left.
+ * Also works during the countdown, where nobody can be done yet, so only an empty minigame finishes there.
  * @param Player The player who left
  */
 void AMinigameBase::RemovePlayer(AChaosCarnivalPlayerState* Player)
 {
-	if (!bIsRunning || !Player || !Players.Contains(Player))
+	// Also during the countdown, so a minigame everyone left before GO still finishes and goes back to the board.
+	if ((!bIsRunning && !bCountingDown) || !Player || !Players.Contains(Player))
 	{
 		return;
 	}
@@ -315,9 +374,17 @@ FTransform AMinigameBase::GetSpawnTransform(int32 PlayerIndex) const
 }
 
 /**
- * Called when the minigame starts. Empty here, subclasses set up their minigame.
+ * Called when the minigame starts running, at GO. Empty here, subclasses set up their minigame.
  */
 void AMinigameBase::OnMinigameStarted_Implementation()
+{
+}
+
+/**
+ * Called on the server when the countdown before GO starts. Empty here, subclasses get their players ready for GO.
+ * @param Seconds How long until GO
+ */
+void AMinigameBase::OnMinigameCountdownStarted_Implementation(float Seconds)
 {
 }
 
@@ -328,8 +395,12 @@ void AMinigameBase::OnMinigameFinished_Implementation()
 {
 }
 
+/**
+ * Stops the countdown and the time limit when the minigame level is unloaded.
+ */
 void AMinigameBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	GetWorldTimerManager().ClearTimer(CountdownTimer);
 	GetWorldTimerManager().ClearTimer(TimeLimitTimer);
 	Super::EndPlay(EndPlayReason);
 }

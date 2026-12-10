@@ -35,9 +35,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shrinking Carousel")
 	int32 GetPlayersStanding() const;
 
-	/** True during the countdown at the start, while nobody can move or shove. Correct on every machine. */
+	/**
+	 * True during the carousel's own countdown at the start, while nobody can move or shove. Correct on every machine.
+	 * Not called IsCountingDown, because that is the base minigame's countdown before it runs, which the carousel
+	 * doesn't use: its countdown runs while the minigame is already running, and RoundLength counts from its start.
+	 */
 	UFUNCTION(BlueprintPure, Category = "Shrinking Carousel")
-	bool IsCountingDown() const;
+	bool IsCountingDownToGo() const;
 
 	/** Gets the seconds until "Go!", or 0 when the countdown is over or has not started. Correct on every machine. */
 	UFUNCTION(BlueprintPure, Category = "Shrinking Carousel")

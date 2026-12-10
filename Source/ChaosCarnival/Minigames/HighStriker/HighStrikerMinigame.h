@@ -9,16 +9,11 @@ class AHighStrikerPawn;
 class ACameraActor;
 
 /**
- * Fired on the server when the countdown starts. The countdown clock Blueprint listens for it.
- *
- * @param Seconds How long until GO
- */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHighStrikerCountdownStarted, float, Seconds);
-
-/**
  * High Striker: players mash a button to send a ball up their tower, and the first to reach the target wins.
  *
  * Every player gets their own tower, and everyone sees every ball climb as its player presses.
+ * Presses only count from GO, after the minigame's countdown (Start Countdown Time), which the countdown clock in
+ * the level and the barker's voice count down.
  * When someone reaches TargetPresses, the presses lock and that player's bell rings. If MashTime runs out first,
  * the presses lock without a bell. Either way the balls stay where they are and the minigame finishes after FinishDelay.
  */
@@ -43,13 +38,10 @@ public:
 
 	/**
 	 * Server only: lines up the towers of every player in the match and points them at the shared camera, before the
-	 * minigame starts. Called each time a player takes control of their tower. Does nothing once the minigame runs.
+	 * minigame starts. Called each time a player takes control of their tower. Does nothing once the minigame has
+	 * started, during the countdown too.
 	 */
 	void PlaceTowersBeforeStart();
-	
-	/** Fired on the server when the countdown starts. The countdown clock Blueprint binds to this. */
-	UPROPERTY(BlueprintAssignable, Category = "High Striker")
-	FHighStrikerCountdownStarted OnCountdownStarted;
 
 protected:
 	/** Starts the minigame on its own when the level is opened without a MinigameManager, for testing. */
@@ -58,7 +50,13 @@ protected:
 	/** Stops the standalone start timer when the level is unloaded. */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Lines up the towers of the players who are in, for the last time, and connects each pawn to the minigame. */
+	/** Starts the barker's countdown on every player's machine, so its "GO!" comes when presses start to count. */
+	virtual void OnMinigameCountdownStarted_Implementation(float Seconds) override;
+
+	/**
+	 * Runs at GO: lines up the towers of the players who are in, for the last time, connects each pawn to the minigame
+	 * so its presses count, and starts the MashTime clock.
+	 */
 	virtual void OnMinigameStarted_Implementation() override;
 
 	/** Cleans up the minigame when it is over. */
@@ -79,13 +77,12 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category = "High Striker")
 	TArray<TObjectPtr<ACameraActor>> Cameras;
 	
-	/** How long players can mash before the presses lock without a bell. 0 means only reaching the target ends it. */
+	/**
+	 * How long players can mash before the presses lock without a bell, counted from GO.
+	 * 0 means only reaching the target ends it.
+	 */
 	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
 	float MashTime = 30.f;
-	
-	/** How long the 3, 2, 1 countdown lasts before presses count. 0 skips it. */
-	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
-	float CountdownTime = 3.f;
 
 	/**
 	 * How long to wait after the presses lock before the minigame finishes,
@@ -131,14 +128,6 @@ private:
 
 	/** True once the mashing is over. Presses no longer count after that. */
 	bool bMashOver = false;
-	
-	/** Server only: ends the countdown. Presses count from now on, and MashTime starts. */
-	void StartMash();
-
-	/** True once the countdown is over. Presses before that don't count. */
-	bool bMashStarted = false;
-
-	FTimerHandle CountdownTimer;
 
 	FTimerHandle MashTimer;
 	FTimerHandle FinishTimer;

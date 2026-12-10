@@ -279,7 +279,7 @@ void AShrinkingCarouselMinigame::Go()
 	}
 }
 
-bool AShrinkingCarouselMinigame::IsCountingDown() const
+bool AShrinkingCarouselMinigame::IsCountingDownToGo() const
 {
 	return GoTime >= 0.0 && GetServerTime() < GoTime;
 }
@@ -294,7 +294,7 @@ void AShrinkingCarouselMinigame::OnRep_GoTime()
 
 float AShrinkingCarouselMinigame::GetCountdownRemaining() const
 {
-	return IsCountingDown() ? static_cast<float>(GoTime - GetServerTime()) : 0.f;
+	return IsCountingDownToGo() ? static_cast<float>(GoTime - GetServerTime()) : 0.f;
 }
 
 float AShrinkingCarouselMinigame::GetTimeSinceGo() const
