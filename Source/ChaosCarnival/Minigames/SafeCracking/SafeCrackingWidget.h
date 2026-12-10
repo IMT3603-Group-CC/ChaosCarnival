@@ -58,6 +58,7 @@ private:
 	void UpdatePrompt(const ASafeRaceManager& Race, const ASafeCrackingPawn& Pawn, const FSafeStanding* Local);
 	/** Updates the ranking explanation and moves leaderboard rows toward their ranked positions. */
 	void UpdateStandings(const ASafeRaceManager& Race, int32 LocalSlot, float Delta);
+	UPROPERTY() TObjectPtr<UTextBlock> Countdown;
 	UPROPERTY() TObjectPtr<UTextBlock> Timer;
 	UPROPERTY() TObjectPtr<UTextBlock> Stage;
 	UPROPERTY() TObjectPtr<UTextBlock> Prompt;

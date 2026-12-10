@@ -12,12 +12,23 @@
 #include "Components/TextBlock.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Rendering/DrawElements.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
 namespace SafeUI
 {
 	const FLinearColor Cream(.96f,.89f,.70f);
 	const FLinearColor Ink(.022f,.045f,.055f,.96f);
 	const FLinearColor Gold(.96f,.62f,.17f);
+	FText CountdownText(ESafeRacePhase Phase, double SecondsUntilStart)
+	{
+		if (Phase == ESafeRacePhase::Countdown)
+			return FText::AsNumber(FMath::Clamp(FMath::CeilToInt(SecondsUntilStart), 1, 3));
+		if (Phase == ESafeRacePhase::Active && SecondsUntilStart > -0.8)
+			return FText::FromString(TEXT("GO!"));
+		return FText::GetEmpty();
+	}
 	/** Attaches a widget to the HUD canvas at the supplied design-space position and size. */
 	void Place(UCanvasPanel* Canvas, UWidget* Widget, FVector2D Position, FVector2D Size)
 	{
@@ -44,6 +55,18 @@ namespace SafeUI
 		}
 	}
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSafeHudCountdownTest, "ChaosCarnival.SafeCracking.HudCountdown", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FSafeHudCountdownTest::RunTest(const FString& Parameters)
+{
+	for (int32 Count = 3; Count >= 1; --Count)
+		TestTrue(TEXT("Countdown shows each second"), SafeUI::CountdownText(ESafeRacePhase::Countdown, Count).EqualTo(FText::AsNumber(Count)));
+	TestEqual(TEXT("Race starts with GO!"), SafeUI::CountdownText(ESafeRacePhase::Active, 0).ToString(), FString(TEXT("GO!")));
+	TestTrue(TEXT("GO! clears for gameplay"), SafeUI::CountdownText(ESafeRacePhase::Active, -0.8).IsEmpty());
+	return true;
+}
+#endif
 
 void USafeLeaderboardEntry::NativeOnInitialized()
 {
@@ -105,7 +128,15 @@ void USafeCrackingWidget::NativeOnInitialized()
 	SetIsFocusable(false);
 	auto* Scale = WidgetTree->ConstructWidget<UScaleBox>(); WidgetTree->RootWidget = Scale; Scale->SetStretch(EStretch::ScaleToFit);
 	auto* Size = WidgetTree->ConstructWidget<USizeBox>(); Size->SetWidthOverride(1600); Size->SetHeightOverride(900); Scale->AddChild(Size);
-	Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(); Size->AddChild(Canvas);
+	auto* Root = WidgetTree->ConstructWidget<UCanvasPanel>(); Size->AddChild(Root);
+	Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
+	SafeUI::Place(Root,Canvas,{0,0},{1600,900});
+	Canvas->SetVisibility(ESlateVisibility::Collapsed);
+	Countdown = SafeUI::Text(WidgetTree,Root,TEXT(""),84,{0,0},{0,0},SafeUI::Gold);
+	auto* CountdownSlot = CastChecked<UCanvasPanelSlot>(Countdown->Slot);
+	CountdownSlot->SetAnchors(FAnchors(.5f,.5f));
+	CountdownSlot->SetAlignment({.5f,.5f});
+	CountdownSlot->SetAutoSize(true);
 	/** Adds a background panel at the specified HUD canvas bounds. */
 	auto Panel = [&](FVector2D Position, FVector2D Bounds)
 	{
@@ -114,14 +145,10 @@ void USafeCrackingWidget::NativeOnInitialized()
 		SafeUI::Place(Canvas,Backing,Position,Bounds);
 	};
 	Panel({685,23},{230,115});
-	Panel({48,207},{395,50});
-	Panel({105,695},{990,65});
-	Panel({205,803},{1200,62});
-	SafeUI::Text(WidgetTree,Canvas,TEXT("CRACK THE SAFE"),25,{56,42},{600,42},SafeUI::Gold);
-	SafeUI::Text(WidgetTree,Canvas,TEXT("BE THE FIRST TO CRACK YOUR SAFE"),13,{58,88},{500,30});
+	Panel({48,23},{395,50});
 	Timer = SafeUI::Text(WidgetTree,Canvas,FString::Printf(TEXT("%04.1f"), SafeRules::Duration),52,{704,33},{230,75});
 	SafeUI::Text(WidgetTree,Canvas,TEXT("SECONDS"),11,{727,108},{180,25});
-	SafeUI::Text(WidgetTree,Canvas,TEXT("THE RACE"),25,{1135,176},{410,40},SafeUI::Gold);
+	SafeUI::Text(WidgetTree,Canvas,TEXT("Current lead"),25,{1135,176},{410,40},SafeUI::Gold);
 	LeaderboardNote = SafeUI::Text(WidgetTree,Canvas,TEXT("Ranks provisional until first lock"),12,{1137,215},{410,28});
 	for (int32 I=0; I<SafeRules::MaxPlayers; ++I)
 	{
@@ -129,10 +156,9 @@ void USafeCrackingWidget::NativeOnInitialized()
 		SafeUI::Place(Canvas,Row,{1135.f,255.f+I*130},{410,116}); Rows.Add(Row);
 		Row->SetVisibility(ESlateVisibility::Collapsed);
 	}
-	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT(""),18,{66,216},{365,40});
-	Prompt = SafeUI::Text(WidgetTree,Canvas,TEXT("Waiting for players"),21,{120,708},{990,50});
+	Stage = SafeUI::Text(WidgetTree,Canvas,TEXT(""),18,{66,32},{365,40});
+	Prompt = SafeUI::Text(WidgetTree,Canvas,TEXT(""),21,{120,708},{990,50});
 	Result = SafeUI::Text(WidgetTree,Canvas,TEXT(""),30,{440,146},{660,70},SafeUI::Gold); Result->SetAutoWrapText(true);
-	SafeUI::Text(WidgetTree,Canvas,TEXT("A / LEFT   Rotate left       D / RIGHT   Rotate right       ENTER   Confirm"),17,{230,819},{1250,40});
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
@@ -141,6 +167,11 @@ void USafeCrackingWidget::NativeTick(const FGeometry& Geometry, float Delta)
 	Super::NativeTick(Geometry,Delta);
 	const auto* Pawn = OwnerPawn.Get(); const auto* Race = Pawn ? Pawn->Race.Get() : nullptr;
 	if (!Race || !Timer) return;
+	const FText StartCue = SafeUI::CountdownText(Race->Phase, Race->StartTime - Race->Now());
+	Countdown->SetText(StartCue);
+	const bool ShowHUD = Race->Phase >= ESafeRacePhase::Active && StartCue.IsEmpty();
+	Canvas->SetVisibility(ShowHUD ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (!ShowHUD) return;
 	const FSafeStanding* Local = Race->Standings.IsValidIndex(Pawn->Slot)? &Race->Standings[Pawn->Slot] : nullptr;
 	UpdateClock(*Race, Local);
 	UpdateStage(Local);
@@ -168,11 +199,8 @@ void USafeCrackingWidget::UpdatePrompt(const ASafeRaceManager& Race, const ASafe
 	FString Message;
 	switch(Race.Phase)
 	{
-	case ESafeRacePhase::WaitingForPlayers: Message=TEXT("Waiting for players"); break;
-	case ESafeRacePhase::Countdown: Message=FString::Printf(TEXT("%d"),FMath::Max(1,FMath::CeilToInt(Race.StartTime-Race.Now()))); break;
 	case ESafeRacePhase::Active:
-		Message=Local && Local->Status==ESafeStatus::Failed?TEXT("TIME UP. Watch the remaining players."):TEXT("Press ENTER on the loudest click.");
-		if (Race.Now()-Race.StartTime<.8f) Message=TEXT("GO!");
+		if (Local && Local->Status == ESafeStatus::Failed) Message = TEXT("TIME UP. Watch the remaining players.");
 		if (Pawn.FeedbackUntil>GetWorld()->GetTimeSeconds()) Message=Pawn.Feedback;
 		break;
 	case ESafeRacePhase::Finished:
