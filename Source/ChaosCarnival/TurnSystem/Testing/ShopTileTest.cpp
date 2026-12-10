@@ -7,6 +7,7 @@
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/Character.h"
 #include "UObject/UnrealType.h"
 
@@ -15,8 +16,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopTileTest,
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 /**
- * Landing on a tagged shop tile asks the player's machine to open the shop and keeps the turn in ResolvingTile
- * until the player ends it. This world has no local players, so no widget is made.
+ * Landing on a tagged shop tile asks the player's machine to open the shop. The turn ends by itself
+ * AutoEndTurnDelay seconds after the landing, but an open shop holds it until the shop closes.
+ * This world has no local players, so no widget is made and the shop reports that it could not open.
  */
 bool FShopTileTest::RunTest(const FString& Parameters)
 {
@@ -82,13 +84,47 @@ bool FShopTileTest::RunTest(const FString& Parameters)
 	AdvanceTile();
 	TestEqual(TEXT("Player 1 is on the shop tile"),
 		Players[0]->GetPlayerState<AChaosCarnivalPlayerState>()->CurrentTile.Get(), Tiles[1]);
-	TestEqual(TEXT("The shop tile waits in ResolvingTile while the player shops"),
-		Manager->CurrentPhase, ETurnPhase::ResolvingTile);
+	TestEqual(TEXT("The shop tile resolves in ResolvingTile"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
 	TestEqual(TEXT("A shop tile gives and takes no tickets"), Tickets->GetTickets(), TicketsBefore);
 	TestEqual(TEXT("Player 1 is still the active player"), Manager->ActivePlayerIndex, 0);
 
-	Manager->OnTileResolved();
-	TestEqual(TEXT("End Turn passes the turn on after shopping"), Manager->ActivePlayerIndex, 1);
+	// The world does not tick, so tick its timers. The frame counter must move on before each Tick, as in BoardMonsterTest.
+	const FTimerManager& Timers = World->GetTimerManager();
+	auto AdvanceTime = [World](float Seconds)
+	{
+		++GFrameCounter;
+		World->GetTimerManager().Tick(0.f);
+		++GFrameCounter;
+		World->GetTimerManager().Tick(Seconds);
+	};
+	auto IsPlayerOneResolving = [&]()
+	{
+		return Manager->CurrentPhase == ETurnPhase::ResolvingTile && Manager->ActivePlayerIndex == 0;
+	};
+	const float Delay = Manager->AutoEndTurnDelay;
+	TestTrue(TEXT("The turn ends by itself after the landing"), Delay > 0.f);
+
+	TestFalse(TEXT("A shop that could not open does not hold the turn"), Manager->ShopWaitingFor.IsValid());
+	TestTrue(TEXT("So the countdown to the end of the turn runs"), Timers.TimerExists(Manager->AutoEndTurnTimer));
+
+	// Hold the turn as an open shop does.
+	Manager->WaitForShop(Players[1]);
+	TestFalse(TEXT("Another player's shop does not hold the turn"), Manager->ShopWaitingFor.IsValid());
+	Manager->WaitForShop(Players[0]);
+	TestTrue(TEXT("The active player's shop holds the turn"), Manager->ShopWaitingFor.Get() == Players[0]);
+	AdvanceTime(Delay + 5.f);
+	TestTrue(TEXT("The turn does not end while the shop is open"), IsPlayerOneResolving());
+
+	Manager->ShopClosed(Players[1]);
+	TestTrue(TEXT("Another player's shop closing changes nothing"),
+		Manager->ShopWaitingFor.Get() == Players[0] && !Timers.TimerExists(Manager->AutoEndTurnTimer));
+
+	Manager->ShopClosed(Players[0]);
+	TestFalse(TEXT("Closing the shop lets go of the turn"), Manager->ShopWaitingFor.IsValid());
+	AdvanceTime(Delay * 0.5f);
+	TestTrue(TEXT("The turn is still running halfway through the countdown"), IsPlayerOneResolving());
+	AdvanceTime(Delay * 0.5f + 0.1f);
+	TestEqual(TEXT("The turn passes to player 2 after the countdown"), Manager->ActivePlayerIndex, 1);
 	TestEqual(TEXT("The next player gets item choice"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
 
 	// Add a second tile type to the shop and exercise its effects through a real landing.
@@ -109,7 +145,7 @@ bool FShopTileTest::RunTest(const FString& Parameters)
 		AdvanceTile();
 		auto* SecondPlayer = Players[1]->GetPlayerState<AChaosCarnivalPlayerState>();
 		TestEqual(TEXT("Both effects run in order: empty balance, then give seven"), SecondPlayer->GetTicketComponent()->GetTickets(), 7);
-		TestEqual(TEXT("The shop still waits for the player"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
+		TestEqual(TEXT("The second landing resolves in ResolvingTile"), Manager->CurrentPhase, ETurnPhase::ResolvingTile);
 	}
 
 	Manager->Destroy();
