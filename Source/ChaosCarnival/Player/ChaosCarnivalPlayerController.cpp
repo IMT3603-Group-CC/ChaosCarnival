@@ -557,6 +557,7 @@ void AChaosCarnivalPlayerController::CloseMapView()
 {
 	bShowingMap = false;
 	SetMapLightsOn(false);
+	RestoreMapLightIntensities();
 
 	// Glides back while the view blends away, so the map opens zoomed out next time.
 	MapCameraZoomTarget = MapCameraHomeLocation;
@@ -662,6 +663,10 @@ void AChaosCarnivalPlayerController::SetMapLightsOn(bool bOn)
 		for (ULightComponent* Light : Lights)
 		{
 			Light->SetVisibility(bOn);
+			if (bOn && !MapLightBaseIntensities.Contains(Light))
+			{
+				MapLightBaseIntensities.Add(Light, Light->Intensity);
+			}
 		}
 	}
 }
@@ -770,6 +775,46 @@ void AChaosCarnivalPlayerController::PlayerTick(float DeltaTime)
 		Camera->SetActorLocation(MapZoomSpeed > 0.f
 			? FMath::VInterpTo(Location, MapCameraZoomTarget, DeltaTime, MapZoomSpeed)
 			: MapCameraZoomTarget);
+	}
+
+	if (bShowingMap)
+	{
+		UpdateMapLightsForZoom();
+	}
+}
+
+void AChaosCarnivalPlayerController::UpdateMapLightsForZoom()
+{
+	const AActor* Camera = ZoomedMapCamera.Get();
+	if (!Camera || MapCameraBoardDistance <= 0.f)
+	{
+		return;
+	}
+
+	// Uses where the camera is now, not the target, so the light follows the glide.
+	const float Depth = FVector::DotProduct(Camera->GetActorLocation() - MapCameraHomeLocation, GetMapCameraForward(Camera));
+	const float Zoom = FMath::Clamp(Depth / MapCameraBoardDistance, 0.f, 0.95f);
+	const float Scale = FMath::Pow(1.f - Zoom, 3.f);
+
+	for (const TPair<TWeakObjectPtr<ULightComponent>, float>& Entry : MapLightBaseIntensities)
+	{
+		ULightComponent* Light = Entry.Key.Get();
+		const float Intensity = Entry.Value * Scale;
+		if (Light && !FMath::IsNearlyEqual(Light->Intensity, Intensity))
+		{
+			Light->SetIntensity(Intensity);
+		}
+	}
+}
+
+void AChaosCarnivalPlayerController::RestoreMapLightIntensities()
+{
+	for (const TPair<TWeakObjectPtr<ULightComponent>, float>& Entry : MapLightBaseIntensities)
+	{
+		if (ULightComponent* Light = Entry.Key.Get())
+		{
+			Light->SetIntensity(Entry.Value);
+		}
 	}
 }
 

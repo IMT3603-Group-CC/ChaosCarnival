@@ -9,6 +9,7 @@
 class AChaosCarnivalGameState;
 class ATurnManager;
 class UItemDefinition;
+class ULightComponent;
 enum class ETurnPhase : uint8;
 
 /**
@@ -418,6 +419,21 @@ private:
 
 	/** @brief Distance from the map camera's home to the board straight ahead, which MapMaxZoom is a part of. */
 	float MapCameraBoardDistance = 0.f;
+
+	/**
+	 * @brief Each map light's brightness as set in the level, saved the first time the map opens.
+	 * Never saved again, so a light still dimmed from the last zoom is not taken as its normal brightness.
+	 */
+	TMap<TWeakObjectPtr<ULightComponent>, float> MapLightBaseIntensities;
+
+	/**
+	 * @brief Dims the map lights as the map camera moves in, by (1 - zoom)². A light on the camera then lights the
+	 * board the same at every zoom, since light falls off with the square of the distance.
+	 */
+	void UpdateMapLightsForZoom();
+
+	/** @brief Puts every map light back to its brightness from the level. */
+	void RestoreMapLightIntensities();
 
 	/** @brief Remembers Camera as the one to zoom and measures how far below it the board is. Once per camera. */
 	void PrepareMapZoom(AActor* Camera);
