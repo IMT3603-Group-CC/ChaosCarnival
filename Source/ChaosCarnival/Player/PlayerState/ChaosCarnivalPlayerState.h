@@ -121,6 +121,14 @@ private:
 	UFUNCTION()
 	void HandlePawnSet(APlayerState* Player, APawn* NewPawn, APawn* OldPawn);
 
+	/** @brief The player's hurt voice when they lose health, on every machine. Losing the last of it is HandleDied. */
+	UFUNCTION()
+	void HandleHealthChanged(int32 NewHealth, int32 MaxHealth, int32 Delta);
+
+	/** @brief The player's voice when they lose their last health, on every machine. */
+	UFUNCTION()
+	void HandleDied(AActor* DeadActor);
+
 	/** @brief See GetCharacterIndex. */
 	UPROPERTY(ReplicatedUsing = OnRep_CharacterIndex)
 	int32 CharacterIndex = INDEX_NONE;

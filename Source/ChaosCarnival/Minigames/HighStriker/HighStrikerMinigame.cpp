@@ -1,4 +1,5 @@
 ﻿#include "HighStrikerMinigame.h"
+#include "GameFramework/GameStateBase.h"
 
 #include "Minigames/HighStriker/HighStrikerPawn.h"
 #include "Minigames/MinigameManager.h"
@@ -173,6 +174,17 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 	// The server's own timer decides when presses count. The clock Blueprint only shows it.
 	GetWorldTimerManager().SetTimer(CountdownTimer, this, &AHighStrikerMinigame::StartMash, CountdownTime, false);
 	OnCountdownStarted.Broadcast(CountdownTime);
+
+	// The barker counts down on every player's machine.
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	const double GoServerTime = (GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) + CountdownTime;
+	for (AChaosCarnivalPlayerState* Player : MinigamePlayers)
+	{
+		if (AHighStrikerPawn* Pawn = Player ? Player->GetPawn<AHighStrikerPawn>() : nullptr)
+		{
+			Pawn->ClientPlayCountdown(GoServerTime);
+		}
+	}
 }
 
 /**

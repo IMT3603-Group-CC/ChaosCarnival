@@ -187,8 +187,12 @@ private:
 	TObjectPtr<UCameraComponent> Camera;
 
 	/** When the cart starts (or started) moving, in server time. Negative before the ride starts. */
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_RideStartTime)
 	double RideStartTime = -1.0;
+
+	/** Starts the barker's countdown on this machine, so its "GO!" comes when the cart starts. */
+	UFUNCTION()
+	void OnRep_RideStartTime();
 
 	/** Time into the ride at each sample along the track, evenly spaced by SampleSpacing. */
 	TArray<float> SampleTimes;

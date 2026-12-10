@@ -1,4 +1,5 @@
 #include "Movement/BoardPawnMovementComponent.h"
+#include "Audio/GameSounds.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -200,6 +201,7 @@ void UBoardPawnMovementComponent::OnRep_Travel()
 	ClearPortalVisuals();
 	if (Travel.bPortal)
 	{
+		UGameSounds::Play(this, UGameSounds::Get().Portal);
 		BeginPortalVisuals();
 		SamplePortal(FMath::Clamp(static_cast<float>((GetServerTime() - Travel.StartTime) / Travel.Duration), 0.f, 1.f));
 		UpdateAnimation(true);
@@ -207,6 +209,11 @@ void UBoardPawnMovementComponent::OnRep_Travel()
 	}
 	GetOwner()->SetActorLocationAndRotation(Travel.Duration > 0.0f ? Travel.Start : Travel.Destination,
 		Travel.Facing, false, nullptr, ETeleportType::TeleportPhysics);
+	// A step to the next tile. A knocked-back pawn flies, so it makes no step.
+	if (Travel.Duration > 0.0f && !Travel.bKnockBack)
+	{
+		UGameSounds::Play(this, UGameSounds::Get().BoardHop);
+	}
 	// A knocked-back pawn hops, it doesn't walk.
 	UpdateAnimation(IsMoving() && !Travel.bKnockBack);
 }

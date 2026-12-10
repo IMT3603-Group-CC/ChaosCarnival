@@ -1,4 +1,5 @@
 #include "LobbyWidget.h"
+#include "Audio/GameSounds.h"
 
 #include "Multiplayer/LanSessionSubsystem.h"
 #include "Multiplayer/LobbyGameMode.h"
@@ -107,6 +108,8 @@ void ULobbyWidget::HandleKeyPressed(const FKey& Key)
 
 	if (AddSecretCodeKey(TypedKeys, Key))
 	{
+		// Only this player hears it: it's their secret.
+		UGameSounds::Play(this, UGameSounds::Get().SecretUnlock);
 		if (ALobbyPlayerController* Controller = Cast<ALobbyPlayerController>(GetOwningPlayer()))
 		{
 			Controller->ServerUnlockSecretCharacters();

@@ -1,4 +1,5 @@
 #include "SafeRaceManager.h"
+#include "Audio/GameSounds.h"
 #include "SafeCrackingPawn.h"
 #include "CrackableSafe.h"
 #include "SafeRaceGameMode.h"
@@ -68,6 +69,7 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 	const int32 Legs[3] = {FMath::RandRange(22, 35), FMath::RandRange(22, 35), FMath::RandRange(22, 35)};
 	const int32 Offset = FMath::RandRange(0, 99);
 	StartTime = Now() + 3;
+	OnRep_StartTime();
 	for (int32 I = 0; I < Participants.Num(); ++I)
 	{
 		auto* Pawn = CastChecked<ASafeCrackingPawn>(Participants[I]->GetPawn());
@@ -85,6 +87,14 @@ void ASafeRaceManager::OnMinigameStarted_Implementation()
 	}
 	Phase = ESafeRacePhase::Countdown;
 	ForceNetUpdate();
+}
+
+void ASafeRaceManager::OnRep_StartTime()
+{
+	if (StartTime > 0.0)
+	{
+		UGameSounds::PlayCountdown(this, StartTime);
+	}
 }
 
 int32 ASafeRaceManager::FindSlot(const ASafeCrackingPawn* Pawn) const

@@ -1,5 +1,7 @@
 #include "slotMachineMechanic.h"
 #include "SlotSymbolTypes.h"
+#include "Audio/GameSounds.h"
+#include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/MeshComponent.h"
@@ -194,6 +196,7 @@ void USlotMachineMechanic::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	HideChoicePrompt();
 	HideJackpotBanner();
+	StopSpinSound();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -313,6 +316,12 @@ bool USlotMachineMechanic::Spin()
 void USlotMachineMechanic::StartReelAnimation()
 {
 	OnSpinStarted.Broadcast();
+
+	// The lever, then the reels whirring until they stop.
+	const UGameSounds& Sounds = UGameSounds::Get();
+	UGameSounds::Play(this, Sounds.SlotLever);
+	StopSpinSound();
+	SpinSound = UGameSounds::Play(this, Sounds.SlotSpin);
 
 	bIsSpinning = true;
 	Elapsed = 0.f;
@@ -460,6 +469,7 @@ void USlotMachineMechanic::TickComponent(float DeltaTime, ELevelTick TickType, F
 			{
 				R.Position = FMath::Fmod(R.TargetPosition, static_cast<float>(N));
 				R.State = ESlotReelState::Stopped;
+				UGameSounds::Play(this, UGameSounds::Get().SlotReelStop);
 			}
 		}
 
@@ -490,13 +500,24 @@ void USlotMachineMechanic::ApplyReelScroll(int32 Index)
 	}
 }
 
+void USlotMachineMechanic::StopSpinSound()
+{
+	if (SpinSound)
+	{
+		SpinSound->Stop();
+		SpinSound = nullptr;
+	}
+}
+
 void USlotMachineMechanic::FinishSpin()
 {
 	bIsSpinning = false;
 	SetComponentTickEnabled(false);
+	StopSpinSound();
 
 	if (Jackpot != ESlotJackpot::None)
 	{
+		UGameSounds::Play(this, UGameSounds::Get().Cheer);
 		OnJackpot.Broadcast(Jackpot);
 	}
 

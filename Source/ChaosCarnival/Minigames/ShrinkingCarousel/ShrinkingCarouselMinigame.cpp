@@ -1,4 +1,5 @@
 #include "ShrinkingCarouselMinigame.h"
+#include "Audio/GameSounds.h"
 
 #include "Minigames/MinigameManager.h"
 #include "Minigames/ShrinkingCarousel/CarouselCharacter.h"
@@ -195,6 +196,7 @@ void AShrinkingCarouselMinigame::OnMinigameStarted_Implementation()
 	// The countdown and the time limit, for every player's HUD.
 	const double Now = GetServerTime();
 	GoTime = Now + CountdownTime;
+	OnRep_GoTime();
 	EndTime = RoundLength > 0.f ? Now + RoundLength : -1.0;
 	Winner = nullptr;
 	bTimeUp = false;
@@ -280,6 +282,14 @@ void AShrinkingCarouselMinigame::Go()
 bool AShrinkingCarouselMinigame::IsCountingDown() const
 {
 	return GoTime >= 0.0 && GetServerTime() < GoTime;
+}
+
+void AShrinkingCarouselMinigame::OnRep_GoTime()
+{
+	if (GoTime >= 0.0)
+	{
+		UGameSounds::PlayCountdown(this, GoTime);
+	}
 }
 
 float AShrinkingCarouselMinigame::GetCountdownRemaining() const

@@ -9,6 +9,7 @@
 class UTexture2D;
 class UAnimSequence;
 class USkeletalMesh;
+class USoundBase;
 class UStaticMesh;
 
 UENUM(BlueprintType)
@@ -18,6 +19,20 @@ enum class EItemType : uint8
 	Trap,
 	Utility,
 	Misc
+};
+
+/** @brief A sound in an item's use action, played on every machine this many seconds into the action. */
+USTRUCT(BlueprintType)
+struct CHAOSCARNIVAL_API FItemActionSound
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action")
+	TSoftObjectPtr<USoundBase> Sound;
+
+	/** @brief Seconds into the action when it plays. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action", meta = (ClampMin = "0", Units = "s"))
+	float Seconds = 0.f;
 };
 
 /**
@@ -48,6 +63,10 @@ struct CHAOSCARNIVAL_API FItemAction
 	/** @brief How long the whole action takes. The turn moves on after it. 0 = no action, the item works at once. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action", meta = (ClampMin = "0", Units = "s"))
 	float Seconds = 0.f;
+
+	/** @brief The action's sounds, like a cannon's pop when it fires, each at its moment in the action. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item Action")
+	TArray<FItemActionSound> Sounds;
 };
 
 /**
@@ -81,4 +100,11 @@ public:
 	/** @brief Pieces that fly off whoever the item hits, e.g. confetti or tickets. Picked at random for each piece. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item")
 	TArray<TSoftObjectPtr<UStaticMesh>> HitPieces;
+
+	/**
+	 * @brief Played on every machine when the item hits a player later, like a trap going off, even if a shield
+	 * blocks it. Sounds of the use itself, like a weapon firing, go in UseAction's Sounds.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item")
+	TSoftObjectPtr<USoundBase> HitSound;
 };

@@ -1,4 +1,5 @@
 #include "Tiles/TileManager.h"
+#include "Audio/GameSounds.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
@@ -14,17 +15,20 @@ void UBoardTileEffect::Apply_Implementation(ATurnManager*, AActor*, AChaosCarniv
 {
 }
 
-void UBoardTicketEffect::Apply_Implementation(ATurnManager*, AActor*, AChaosCarnivalPlayerState* Player)
+void UBoardTicketEffect::Apply_Implementation(ATurnManager* TurnManager, AActor*, AChaosCarnivalPlayerState* Player)
 {
 	UTicketComponent* Tickets = Player->GetTicketComponent();
 	if (!Tickets) return;
+	const UGameSounds& Sounds = UGameSounds::Get();
 	if (Amount >= 0)
 	{
 		Tickets->AddTickets(Amount);
+		if (TurnManager) TurnManager->PlaySoundForEveryone(Sounds.TicketsGain);
 	}
 	else
 	{
 		Tickets->SpendTickets(-FMath::Max(Amount, -Tickets->GetTickets()));
+		if (TurnManager) TurnManager->PlaySoundForEveryone(Sounds.TicketsLose);
 	}
 }
 
@@ -136,10 +140,12 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 		if (Tile->ActorHasTag(BlueTileTag))
 		{
 			Tickets->AddTickets(TileTicketAmount);
+			Turns.PlaySoundForEveryone(UGameSounds::Get().TicketsGain);
 		}
 		else if (Tile->ActorHasTag(RedTileTag))
 		{
 			Tickets->SpendTickets(FMath::Min(TileTicketAmount, Tickets->GetTickets()));
+			Turns.PlaySoundForEveryone(UGameSounds::Get().TicketsLose);
 		}
 	}
 

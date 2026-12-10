@@ -1,4 +1,5 @@
 ﻿#include "ChaosCarnivalPlayerState.h"
+#include "Audio/GameSounds.h"
 #include "Player/PlayerResources/TicketComponent.h"
 #include "Player/PlayerResources/JokerCardComponent.h"
 #include "Player/Health/HealthComponent.h"
@@ -57,6 +58,24 @@ void AChaosCarnivalPlayerState::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 	OnPawnSet.AddUniqueDynamic(this, &AChaosCarnivalPlayerState::HandlePawnSet);
+	if (HealthComponent)
+	{
+		HealthComponent->OnHealthChanged.AddUniqueDynamic(this, &AChaosCarnivalPlayerState::HandleHealthChanged);
+		HealthComponent->OnDied.AddUniqueDynamic(this, &AChaosCarnivalPlayerState::HandleDied);
+	}
+}
+
+void AChaosCarnivalPlayerState::HandleHealthChanged(int32 NewHealth, int32 MaxHealth, int32 Delta)
+{
+	if (Delta < 0 && NewHealth > 0)
+	{
+		UGameSounds::Play(this, UGameSounds::Get().Hurt);
+	}
+}
+
+void AChaosCarnivalPlayerState::HandleDied(AActor* DeadActor)
+{
+	UGameSounds::Play(this, UGameSounds::Get().Eliminated);
 }
 
 FText AChaosCarnivalPlayerState::GetCharacterName() const

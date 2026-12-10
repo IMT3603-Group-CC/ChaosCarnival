@@ -26,7 +26,9 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	UPROPERTY(Replicated, BlueprintReadOnly) ESafeRacePhase Phase = ESafeRacePhase::WaitingForPlayers;
 	UPROPERTY(Replicated, BlueprintReadOnly) TArray<FSafeStanding> Standings;
-	UPROPERTY(Replicated, BlueprintReadOnly) double StartTime = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_StartTime, BlueprintReadOnly) double StartTime = 0;
+	/** Starts the barker's countdown on this machine, so its "GO!" comes when the race starts. */
+	UFUNCTION() void OnRep_StartTime();
 	UPROPERTY(Replicated, BlueprintReadOnly) double FinishedTime = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 WinnerSlot = INDEX_NONE;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 Session = 0;

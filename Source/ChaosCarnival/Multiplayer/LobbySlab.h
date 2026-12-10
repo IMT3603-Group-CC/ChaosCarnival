@@ -107,4 +107,10 @@ private:
 
 	/** The character on the slab now, or INDEX_NONE. */
 	int32 ShownCharacter = INDEX_NONE;
+
+	/** The player on the slab last frame, to hear them join. */
+	TWeakObjectPtr<const ALobbyPlayerState> ShownPlayer;
+
+	/** Plays the join sound for a player who just got this slab, and the swap sound when they change character. */
+	void PlaySounds(const ALobbyPlayerState* Player);
 };

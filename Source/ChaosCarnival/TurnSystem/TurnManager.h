@@ -14,6 +14,7 @@ class APlayerController;
 class AMinigameManager;
 class UItemDefinition;
 struct FItemTestBoard;
+struct FGameSound;
 class UTrapItemDefinition;
 class UUtilityItemDefinition;
 
@@ -335,6 +336,12 @@ public:
 	void DropAnvil(AChaosCarnivalPlayerState& Player);
 	void LaunchToTile(int32 PlayerIndex, AActor* Tile, float Duration);
 	void OfferPositionSwap();
+
+	/**
+	 * Plays a sound on every player's machine, for things only the server sees, like landing on a ticket tile.
+	 * Everyone hears the same take.
+	 */
+	void PlaySoundForEveryone(const FGameSound& Sound) const;
 	bool ChooseSwapPlayer(APlayerController* Requester, int32 TargetIndex, int32 OfferedRound);
 
 	/**

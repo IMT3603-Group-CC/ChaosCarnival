@@ -1,4 +1,5 @@
 #include "TurnManager.h"
+#include "Audio/GameSounds.h"
 #include "Monsters/BoardMonsterManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
 #include "Player/Health/HealthComponent.h"
@@ -454,6 +455,22 @@ void ATurnManager::ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalP
 		}
 	}
 	OnSabotageReported.Broadcast(By, To, Message);
+}
+
+void ATurnManager::PlaySoundForEveryone(const FGameSound& Sound) const
+{
+	USoundBase* Take = UGameSounds::PickTake(Sound);
+	if (!Take)
+	{
+		return;
+	}
+	for (APlayerController* Player : RegisteredPlayers)
+	{
+		if (IsValid(Player) && !Player->IsActorBeingDestroyed())
+		{
+			Player->ClientPlaySound(Take, Sound.Volume);
+		}
+	}
 }
 
 FText ATurnManager::GetPlayerLabel(int32 PlayerIndex) const
