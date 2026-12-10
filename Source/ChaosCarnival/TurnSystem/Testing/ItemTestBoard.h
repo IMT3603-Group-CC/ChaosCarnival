@@ -64,6 +64,8 @@ struct FItemTestBoard
 		Manager->PlayerCount = PlayerCount;
 		// This world doesn't tick, so items take effect at once instead of waiting for their use actions.
 		Manager->bPlayItemActions = false;
+		// These tests end turns themselves with OnTileResolved, and some tick the timers while in ResolvingTile.
+		Manager->AutoEndTurnDelay = 0.f;
 		if (bWithSlotMachine)
 		{
 			UClass* SlotClass = LoadClass<AActor>(nullptr, TEXT("/Game/Casino_Free/Actors/SlotMachine_logic.SlotMachine_logic_C"));
