@@ -80,15 +80,11 @@ bool AMinigameManager::StartRandomMinigame()
 		return false;
 	}
 
-	const int32 PlayerCount = UMatchWinnerLibrary::GetMinigamePlayers(this).Num();
-	if (PlayerCount == 0)
+	AChaosCarnivalPlayerState* UnopposedPlayer = nullptr;
+	const int32 PlayerCount = UMatchWinnerLibrary::GetMinigamePlayers(this, &UnopposedPlayer).Num();
+	if (PlayerCount == 0 || UnopposedPlayer)
 	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Skipping minigame: no eligible players this round.")
-		);
-
+		UE_LOG(LogTemp, Log, TEXT("Skipping minigame this round. Eligible player count is %d."), PlayerCount);
 		return false;
 	}
 

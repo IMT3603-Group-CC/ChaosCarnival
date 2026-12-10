@@ -165,9 +165,11 @@ TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetPlayersInMatch(const 
 	return Players;
 }
 
-TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetMinigamePlayers(const UObject* WorldContextObject)
+TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetMinigamePlayers(const UObject* WorldContextObject,
+	AChaosCarnivalPlayerState** OutUnopposedPlayer)
 {
 	auto Players = GetPlayersInMatch(WorldContextObject);
+	const int32 MatchPlayerCount = Players.Num();
 	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
 	if (const auto* Board = World ? World->GetGameState<AChaosCarnivalGameState>() : nullptr)
 	{
@@ -175,6 +177,10 @@ TArray<AChaosCarnivalPlayerState*> UMatchWinnerLibrary::GetMinigamePlayers(const
 		{
 			return Player->SuspendedRound == Round;
 		});
+	}
+	if (OutUnopposedPlayer)
+	{
+		*OutUnopposedPlayer = MatchPlayerCount > 1 && Players.Num() == 1 ? Players[0] : nullptr;
 	}
 	return Players;
 }
