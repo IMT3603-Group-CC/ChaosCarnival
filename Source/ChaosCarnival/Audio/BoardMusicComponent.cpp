@@ -1,5 +1,6 @@
 #include "Audio/BoardMusicComponent.h"
 
+#include "Audio/GameSounds.h"
 #include "Audio/MusicSettingsLibrary.h"
 #include "Components/AudioComponent.h"
 #include "Core/ChaosCarnivalGameState.h"
@@ -44,6 +45,10 @@ void UBoardMusicComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		MusicComponent->Stop();
 	}
+	if (AmbienceComponent)
+	{
+		AmbienceComponent->Stop();
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -61,6 +66,7 @@ bool UBoardMusicComponent::ShouldPlayIn(ETurnPhase Phase)
 void UBoardMusicComponent::UpdateMusic(ETurnPhase Phase)
 {
 	const float FadeTime = GetDefault<UChaosCarnivalSettings>()->MusicFadeTime;
+	UpdateAmbience(ShouldPlayIn(Phase), FadeTime);
 
 	if (ShouldPlayIn(Phase))
 	{
@@ -108,10 +114,47 @@ bool UBoardMusicComponent::EnsureMusicComponent()
 	return MusicComponent != nullptr;
 }
 
+void UBoardMusicComponent::UpdateAmbience(bool bPlay, float FadeTime)
+{
+	if (!bPlay)
+	{
+		if (AmbienceComponent && AmbienceComponent->IsPlaying())
+		{
+			AmbienceComponent->FadeOut(FadeTime, 0.f);
+		}
+		return;
+	}
+
+	if (!AmbienceComponent)
+	{
+		const FGameSound& Ambience = UGameSounds::Get().BoardAmbience;
+		USoundBase* Sound = UGameSounds::PickTake(Ambience);
+		if (!Sound)
+		{
+			return;
+		}
+		AmbienceComponent = UGameplayStatics::CreateSound2D(
+			this, Sound, 1.f, 1.f, 0.f, nullptr,
+			/*bPersistAcrossLevelTransition*/ false,
+			/*bAutoDestroy*/ false);
+		AmbienceVolume = Ambience.Volume;
+		ApplyMusicVolume();
+	}
+	if (AmbienceComponent && !AmbienceComponent->IsPlaying())
+	{
+		AmbienceComponent->FadeIn(FadeTime);
+	}
+}
+
 void UBoardMusicComponent::ApplyMusicVolume()
 {
+	const float MusicVolume = UMusicSettingsLibrary::GetMusicVolume();
 	if (MusicComponent)
 	{
-		MusicComponent->SetVolumeMultiplier(UMusicSettingsLibrary::GetMusicVolume());
+		MusicComponent->SetVolumeMultiplier(MusicVolume);
+	}
+	if (AmbienceComponent)
+	{
+		AmbienceComponent->SetVolumeMultiplier(AmbienceVolume * MusicVolume);
 	}
 }

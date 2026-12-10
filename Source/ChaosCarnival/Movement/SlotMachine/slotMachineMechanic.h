@@ -6,6 +6,7 @@
 #include "slotMachineMechanic.generated.h"
 
 class SWidget;
+class UAudioComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 
@@ -243,6 +244,13 @@ private:
 
 	TSharedPtr<SWidget> JackpotBanner;
 	FTimerHandle JackpotBannerTimer;
+
+	/** The reels whirring, stopped when they all stop. */
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> SpinSound;
+
+	/** Stops the reels whirring. */
+	void StopSpinSound();
 
 	const FSlotReelStrip* GetStrip(int32 ReelIndex) const;
 	void StartReelAnimation();
