@@ -130,6 +130,7 @@ through `TicketComponent`.
 | Runaway Rocket Skates | 9 | Gain 5 movement steps this turn |
 | Bubble of Trouble | 8 | Block the next weapon or trap hit |
 | Rigged Reel | 11 | Spin the slot machine again up to 2 times this turn |
+| Chaos Juice | 8 | Get 25 health back, up to the maximum |
 
 Players have 100 health (**Project Settings → Game → Chaos Carnival → Max
 Health**). A player who drops to 0 is knocked out of the match, so four hits
@@ -146,7 +147,7 @@ from their inventory or skip. The server checks every use:
   first rival to land there sets it off. A player's own trap doesn't hit them
   and stays where it is.
 - **Utility items** help the player who uses them. The Bubble of Trouble lasts
-  until it has blocked a hit.
+  until it has blocked a hit. Chaos Juice can't be used at full health.
 
 Every effect is shown to all players in the sabotage feed at the top of the
 screen. The `TurnManager` applies the effects (`TurnManagerItemEffects.cpp`).
@@ -155,7 +156,7 @@ want to react.
 
 The catalog uses native item class defaults with stable object identities for
 inventory replication, so no extra data assets are required. `ShopTile` exposes
-the same eight entries through `AvailableItems`, including existing Blueprint
+the same nine entries through `AvailableItems`, including existing Blueprint
 row field names. `OpenShopInterface` opens the shop for the local player and
 `OpenShopFor` for a given player, on their own machine. `PurchaseItem` buys on
 the server, or asks the server when called on the buyer's client. The old
@@ -172,4 +173,5 @@ Run the Unreal automation test `ChaosCarnival.Shop.CatalogAndTransactions`
 for catalog size, valid purchases, tampered prices, stacking, full inventory,
 invalid items and legacy shop purchase routing. The `ChaosCarnival.Items` tests
 cover using items and every effect: `UseInventoryItem`, `WeaponEffects`,
-`WeaponKnockout`, `TrapEffects`, `UtilityEffects` and `SabotageFeedback`.
+`WeaponKnockout`, `TrapEffects`, `UtilityEffects`, `HealEffect` and
+`SabotageFeedback`.

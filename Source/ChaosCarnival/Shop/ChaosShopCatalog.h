@@ -70,6 +70,14 @@ public:
 	URiggedReelItem();
 };
 
+UCLASS()
+class CHAOSCARNIVAL_API UChaosJuiceItem : public UUtilityItemDefinition
+{
+	GENERATED_BODY()
+public:
+	UChaosJuiceItem();
+};
+
 /** Native class defaults have stable network identities and need no external data assets. */
 UCLASS()
 class CHAOSCARNIVAL_API UChaosShopCatalog : public UBlueprintFunctionLibrary

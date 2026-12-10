@@ -26,7 +26,7 @@ private:
     void Buy();
 };
 
-/** Default eight-item shop, also usable without a Blueprint widget asset. */
+/** Default nine-item shop, also usable without a Blueprint widget asset. */
 UCLASS()
 class CHAOSCARNIVAL_API UChaosShopWidget : public UUserWidget
 {

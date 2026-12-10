@@ -41,7 +41,7 @@ void ATurnManager::ApplyItemEffect(int32 UserIndex, UItemDefinition* Item, AActo
 }
 
 /**
- * Gives the user extra steps on this turn's move, a shield against the next hits, or extra spins this turn.
+ * Gives the user extra steps on this turn's move, a shield against the next hits, extra spins this turn, or health back.
  */
 void ATurnManager::ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinition& Utility)
 {
@@ -64,6 +64,15 @@ void ATurnManager::ApplyUtilityEffect(int32 UserIndex, const UUtilityItemDefinit
 			LOCTEXT("UsedReroll", "{0} used the {1}: they can spin again {2} {2}|plural(one=time,other=times) this turn."),
 			User, Utility.Name, Utility.Magnitude);
 		break;
+	case EUtilityEffect::Heal:
+	{
+		const AChaosCarnivalPlayerState* PS = GetBoardPlayerState(UserIndex);
+		UHealthComponent* Health = PS ? PS->GetHealthComponent() : nullptr;
+		// Up to their maximum health.
+		const int32 Healed = Health ? Health->Heal(Utility.Magnitude) : 0;
+		Message = FText::Format(LOCTEXT("UsedHeal", "{0} used the {1}: +{2} health."), User, Utility.Name, Healed);
+		break;
+	}
 	}
 	UE_LOG(LogTemp, Warning, TEXT("Player %d used %s."), UserIndex + 1, *Utility.Name.ToString());
 	ReportSabotage(GetBoardPlayerState(UserIndex), nullptr, Message);

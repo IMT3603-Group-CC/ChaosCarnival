@@ -3,6 +3,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Items/ItemDefinition.h"
 #include "Items/ItemUseComponent.h"
+#include "Items/UtilityItemDefinition.h"
 #include "Player/ChaosCarnivalPlayerController.h"
 
 /**
@@ -116,6 +117,14 @@ bool ATurnManager::UseInventoryItem(int32 PlayerIndex, UItemDefinition* Item, AA
 			UE_LOG(LogTemp, Warning, TEXT("Item use rejected: there is already a trap on %s."), *ItemTarget->GetName());
 			return false;
 		}
+	}
+
+	// Healing at full health would waste the item.
+	const AChaosCarnivalPlayerState* User = GetBoardPlayerState(PlayerIndex);
+	if (UUtilityItemDefinition::IsWastedHeal(*Item, User ? User->GetHealthComponent() : nullptr))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Item use rejected: Player %d already has full health."), PlayerIndex + 1);
+		return false;
 	}
 
 	// Removes the item and fires OnItemUsed. Rejects items the player doesn't have.

@@ -4,6 +4,7 @@
 #include "Player/Health/HealthComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Items/ItemDefinition.h"
+#include "Items/UtilityItemDefinition.h"
 #include "UI/ItemIcon.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -86,6 +87,8 @@ void UItemUseWidget::ShowItems()
 		return;
 	}
 
+	const AChaosCarnivalPlayerState* PlayerState = Owner->GetPlayerState<AChaosCarnivalPlayerState>();
+	const UHealthComponent* Health = PlayerState ? PlayerState->GetHealthComponent() : nullptr;
 	Prompt->SetText(LOCTEXT("PickItem", "Pick an item. Using one ends your item choice for this turn."));
 	for (const FInventoryEntry& Entry : Inventory->GetItems())
 	{
@@ -94,12 +97,16 @@ void UItemUseWidget::ShowItems()
 			continue;
 		}
 
-		const FText Use = Entry.Item->Type == EItemType::Weapon ? LOCTEXT("WeaponUse", "Pick a rival to hit")
+		// The server won't let a heal go to waste at full health, so it can't be picked then.
+		const bool bWastedHeal = UUtilityItemDefinition::IsWastedHeal(*Entry.Item, Health);
+		const FText Use = bWastedHeal ? LOCTEXT("FullHealth", "You already have full health")
+			: Entry.Item->Type == EItemType::Weapon ? LOCTEXT("WeaponUse", "Pick a rival to hit")
 			: Entry.Item->Type == EItemType::Trap ? LOCTEXT("TrapUse", "Drops on the tile you stand on")
 			: LOCTEXT("SelfUse", "Used on you");
-		AddChoice(FText::Format(LOCTEXT("ItemChoice", "{0}  x{1}   |   {2}\n{3}\n{4}"), Entry.Item->Name,
-			FText::AsNumber(Entry.Quantity), UEnum::GetDisplayValueAsText(Entry.Item->Type), Entry.Item->Description, Use),
-			Entry.Item, nullptr);
+		UItemUseChoiceButton* Choice = AddChoice(FText::Format(LOCTEXT("ItemChoice", "{0}  x{1}   |   {2}\n{3}\n{4}"),
+			Entry.Item->Name, FText::AsNumber(Entry.Quantity), UEnum::GetDisplayValueAsText(Entry.Item->Type),
+			Entry.Item->Description, Use), Entry.Item, nullptr);
+		Choice->SetIsEnabled(!bWastedHeal);
 	}
 }
 
@@ -142,7 +149,7 @@ TArray<AChaosCarnivalPlayerState*> UItemUseWidget::GetRivals(const APlayerContro
 	return Rivals;
 }
 
-void UItemUseWidget::AddChoice(const FText& Label, UItemDefinition* Item, AActor* Target)
+UItemUseChoiceButton* UItemUseWidget::AddChoice(const FText& Label, UItemDefinition* Item, AActor* Target)
 {
 	UItemUseChoiceButton* Button = WidgetTree->ConstructWidget<UItemUseChoiceButton>();
 	Button->SetBackgroundColor(FLinearColor(0.22f, 0.08f, 0.34f));
@@ -159,6 +166,7 @@ void UItemUseWidget::AddChoice(const FText& Label, UItemDefinition* Item, AActor
 	Button->SetContent(Target ? Text : ItemIconUI::WithIcon(*WidgetTree, Item, Text, 72));
 
 	Choices->AddChildToVerticalBox(Button)->SetPadding(FMargin(0, 0, 0, 8));
+	return Button;
 }
 
 void UItemUseWidget::HandleChoice(UItemDefinition* Item, AActor* Target)

@@ -70,7 +70,7 @@ protected:
 private:
 	void ShowItems();
 	void ShowRivals(UItemDefinition* Weapon);
-	void AddChoice(const FText& Label, UItemDefinition* Item, AActor* Target);
+	UItemUseChoiceButton* AddChoice(const FText& Label, UItemDefinition* Item, AActor* Target);
 	void Close(bool bItemRequested);
 
 	UPROPERTY(Transient)
