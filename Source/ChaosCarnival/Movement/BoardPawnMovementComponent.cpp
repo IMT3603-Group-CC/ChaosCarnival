@@ -138,7 +138,7 @@ double UBoardPawnMovementComponent::GetServerTime() const
 	return State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 }
 
-void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float Duration)
+void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float Duration, float InitialSpeedRatio)
 {
 	if (!GetOwner()->HasAuthority()) return;
 	Travel.bPortal = false;
@@ -146,6 +146,7 @@ void UBoardPawnMovementComponent::StartTravel(const FVector& Destination, float 
 	Travel.Destination = Destination;
 	Travel.StartTime = GetServerTime();
 	Travel.Duration = FMath::Max(Duration, 0.05f);
+	Travel.InitialSpeedRatio = FMath::Clamp(InitialSpeedRatio, 0.f, 1.f);
 	Travel.bKnockBack = false;
 	const FVector Direction = (Destination - Travel.Start).GetSafeNormal2D();
 	Travel.Facing = Direction.IsNearlyZero() ? GetOwner()->GetActorRotation() : Direction.Rotation();
@@ -227,7 +228,8 @@ void UBoardPawnMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		UpdateAnimation(Alpha < 1.0f);
 		return;
 	}
-	FVector Location = FMath::Lerp(Travel.Start, Travel.Destination, Alpha);
+	const float Progress = Travel.bKnockBack ? Alpha : Alpha * FMath::Lerp(Travel.InitialSpeedRatio, 1.f, Alpha);
+	FVector Location = FMath::Lerp(Travel.Start, Travel.Destination, Progress);
 	if (Travel.bKnockBack)
 	{
 		// A hop: up and back down by the time it lands.

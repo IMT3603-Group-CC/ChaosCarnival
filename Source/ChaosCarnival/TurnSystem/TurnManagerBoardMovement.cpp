@@ -139,7 +139,7 @@ void ATurnManager::StartNextTile()
 	APawn* Pawn = IsValid(PC) ? PC->GetPawn() : nullptr;
 	AChaosCarnivalPlayerState* PS = IsValid(PC) ? PC->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
 	const TArray<AActor*> Choices = IsValid(PS) ? FBoardTileLinks::GetNextTiles(PS->CurrentTile) : TArray<AActor*>();
-	AActor* Destination = SelectedNextTile;
+	AActor* Destination = Choices.Contains(SelectedNextTile) ? SelectedNextTile.Get() : nullptr;
 	SelectedNextTile = nullptr;
 	if (!IsValid(Destination) && Choices.Num() > 1 && IsValid(Pawn))
 	{
@@ -173,10 +173,6 @@ void ATurnManager::StartNextTile()
 	{
 		Destination = Choices[0];
 	}
-	if (IsValid(Destination) && !Choices.Contains(Destination))
-	{
-		Destination = nullptr;
-	}
 	if (!IsValid(Pawn) || !IsValid(Destination))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Board movement stopped for player %d: pawn missing or end of tile links."), Index + 1);
@@ -207,6 +203,15 @@ void ATurnManager::CompleteTileStep()
 		return;
 	}
 	UBoardPawnMovementComponent* Movement = MovingPawn->FindComponentByClass<UBoardPawnMovementComponent>();
+	if (!FBoardTileLinks::IsWalkable(MovementDestination))
+	{
+		MovingPawn->SetActorLocation(GetTileStandingLocation(PS->CurrentTile, ActivePlayerIndex));
+		if (Movement) Movement->StopTravel(false);
+		MovingPawn = nullptr;
+		MovementDestination = nullptr;
+		StartNextTile();
+		return;
+	}
 	const bool bExitingPortal = Movement && Movement->IsPortalTravel();
 	if (Movement) Movement->StopTravel(true);
 

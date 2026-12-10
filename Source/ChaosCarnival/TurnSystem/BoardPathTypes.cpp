@@ -98,10 +98,17 @@ TArray<FBoardPathOption> FBoardPathDirections::MakeOptions(
 	return Options;
 }
 
+const FName FBoardTileLinks::ThornBlockTag(TEXT("ThornmantleBlocked"));
+
+bool FBoardTileLinks::IsWalkable(const AActor* Tile)
+{
+	return IsValid(Tile) && !Tile->ActorHasTag(ThornBlockTag) && !Tile->ActorHasTag(TEXT("BoardBlocked"));
+}
+
 TArray<AActor*> FBoardTileLinks::GetNextTiles(AActor* Tile)
 {
 	TArray<AActor*> Choices;
-	if (!IsValid(Tile))
+	if (!IsWalkable(Tile))
 	{
 		return Choices;
 	}
@@ -114,7 +121,7 @@ TArray<AActor*> FBoardTileLinks::GetNextTiles(AActor* Tile)
 
 	if (Property)
 	{
-		if (AActor* Next = Cast<AActor>(Property->GetObjectPropertyValue_InContainer(Tile)); IsValid(Next))
+		if (AActor* Next = Cast<AActor>(Property->GetObjectPropertyValue_InContainer(Tile)); IsWalkable(Next))
 		{
 			Choices.Add(Next);
 		}
@@ -133,7 +140,7 @@ TArray<AActor*> FBoardTileLinks::GetNextTiles(AActor* Tile)
 		for (int32 Index = 0; Index < Links.Num(); ++Index)
 		{
 			AActor* Next = Cast<AActor>(TileProperty->GetObjectPropertyValue(Links.GetRawPtr(Index)));
-			if (IsValid(Next))
+			if (IsWalkable(Next))
 			{
 				Choices.AddUnique(Next);
 			}

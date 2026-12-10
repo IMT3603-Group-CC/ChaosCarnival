@@ -26,6 +26,9 @@ struct FBoardPawnTravel
 	double StartTime = 0.0;
 	UPROPERTY()
 	float Duration = 0.0f;
+	/** Initial speed divided by average speed. One gives uniform board movement. */
+	UPROPERTY()
+	float InitialSpeedRatio = 1.f;
 	UPROPERTY()
 	bool bPortal = false;
 	UPROPERTY()
@@ -47,7 +50,7 @@ public:
 	UBoardPawnMovementComponent();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
-	void StartTravel(const FVector& Destination, float Duration);
+	void StartTravel(const FVector& Destination, float Duration, float InitialSpeedRatio = 1.f);
 	void StopTravel(bool bComplete);
 	static constexpr float PortalDuration = 1.8f;
 	void StartPortalTravel(FVector EntranceGate, FVector ExitGate, const FVector& Destination);

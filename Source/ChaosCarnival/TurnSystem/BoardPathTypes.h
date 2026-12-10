@@ -100,6 +100,8 @@ struct CHAOSCARNIVAL_API FBoardPathDirections
  */
 struct CHAOSCARNIVAL_API FBoardTileLinks
 {
+	static const FName ThornBlockTag;
+	static bool IsWalkable(const AActor* Tile);
 	/**
 	 * @brief The tiles a player can move to next from this tile.
 	 * Reads a "NextTile" actor property, or else a "NextTile" or "AdjacentSpaces" actor array.
