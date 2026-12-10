@@ -1,8 +1,9 @@
 #include "Audio/MusicSettingsLibrary.h"
 
 #include "Audio/BoardMusicComponent.h"
-#include "Audio/MainMenuMusicSubsystem.h"
+#include "Audio/MenuMusicSubsystem.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/ConfigCacheIni.h"
@@ -42,7 +43,7 @@ void UMusicSettingsLibrary::SetMusicVolume(const UObject* WorldContextObject, fl
 	{
 		BoardMusic->ApplyMusicVolume();
 	}
-	if (UMainMenuMusicSubsystem* MenuMusic = World ? World->GetSubsystem<UMainMenuMusicSubsystem>() : nullptr)
+	if (UMenuMusicSubsystem* MenuMusic = UGameInstance::GetSubsystem<UMenuMusicSubsystem>(World ? World->GetGameInstance() : nullptr))
 	{
 		MenuMusic->ApplyMusicVolume();
 	}
