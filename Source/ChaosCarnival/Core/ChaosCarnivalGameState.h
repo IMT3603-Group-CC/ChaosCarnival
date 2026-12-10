@@ -22,7 +22,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
 
 /**
  * @brief Match state every machine can read. The TurnManager only exists on the server, so it copies
- * the turn phase, the active player and the round here, and they replicate to all clients.
+ * the turn phase, the active player, the round and the round count here, and they replicate to all clients.
  *
  * Bind to OnTurnStateChanged (for example from a HUD panel) instead of polling.
  */
@@ -46,14 +46,19 @@ public:
 	UFUNCTION(BlueprintPure, Category="Turn")
 	int32 GetRoundNumber() const { return RoundNumber; }
 
+	/** @brief Gets how many rounds the match lasts. 0 means no TurnManager has reported yet. */
+	UFUNCTION(BlueprintPure, Category="Turn")
+	int32 GetMaxRounds() const { return MaxRounds; }
+
 	/**
 	 * @brief Server only: stores the turn state and sends it to every client.
 	 * Does nothing if the values are unchanged. Called by the TurnManager.
 	 * @param NewPhase The current turn phase.
 	 * @param NewActivePlayerIndex Board index of the active player, or INDEX_NONE.
 	 * @param NewRoundNumber The current round.
+	 * @param NewMaxRounds How many rounds the match lasts.
 	 */
-	void SetTurnState(ETurnPhase NewPhase, int32 NewActivePlayerIndex, int32 NewRoundNumber);
+	void SetTurnState(ETurnPhase NewPhase, int32 NewActivePlayerIndex, int32 NewRoundNumber, int32 NewMaxRounds);
 
 	/** @brief Fired once per change of the turn state, on the server and on every client. */
 	UPROPERTY(BlueprintAssignable, Category="Turn")
@@ -78,7 +83,14 @@ private:
 	UPROPERTY(ReplicatedUsing=OnRep_TurnState, BlueprintReadOnly, Category="Turn", meta=(AllowPrivateAccess="true"))
 	int32 RoundNumber = 0;
 
-	/** @brief Shared by all three properties. */
+	/**
+	 * @brief How many rounds the match lasts, chosen by the host in the lobby. 0 means no TurnManager has reported yet.
+	 * A change fires OnTurnStateChanged too, so a round counter showing "3/15" is redrawn.
+	 */
+	UPROPERTY(ReplicatedUsing=OnRep_TurnState, BlueprintReadOnly, Category="Turn", meta=(AllowPrivateAccess="true"))
+	int32 MaxRounds = 0;
+
+	/** @brief Shared by all four properties. */
 	UFUNCTION()
 	void OnRep_TurnState();
 
@@ -93,4 +105,5 @@ private:
 	ETurnPhase BroadcastPhase = ETurnPhase::NotStarted;
 	int32 BroadcastActivePlayerIndex = INDEX_NONE;
 	int32 BroadcastRoundNumber = 0;
+	int32 BroadcastMaxRounds = 0;
 };

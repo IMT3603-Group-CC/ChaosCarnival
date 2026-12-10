@@ -12,8 +12,9 @@ class UPanelWidget;
 class UTextBlock;
 
 /**
- * The lobby screen, over the lobby scene: the host's address for joining by address, the status, and Start
- * (host only) and Leave. Who has joined and their characters are shown on the slabs in the scene (ALobbySlab).
+ * The lobby screen, over the lobby scene: the host's address for joining by address, the status, the number of
+ * rounds and Start (host only), and Leave. Who has joined and their characters are shown on the slabs in the scene
+ * (ALobbySlab).
  *
  * The lobby player controller shows it on each player's own machine. Everything is read every frame
  * from the lobby's players, so the screen never needs to be told about changes.
@@ -77,6 +78,17 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> LeaveButton;
 
+	/**
+	 * Only shown to the host: how many rounds the game lasts. Each press steps to the next choice, 10, 15, 20, then
+	 * 10 again. Optional: without one, a button styled like the Start button is made just before it.
+	 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> RoundsButton;
+
+	/** "Rounds: 15", on RoundsButton. Made with the button when the Widget Blueprint has no RoundsButton. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> RoundsText;
+
 	/** "Waiting for players..." or "Waiting for Simen to start...". */
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> StatusText;
@@ -88,6 +100,18 @@ private:
 	UFUNCTION()
 	void HandleLeaveClicked();
 
+	UFUNCTION()
+	void HandleRoundsClicked();
+
+	/**
+	 * Makes RoundsButton, with RoundsText on it, when the Widget Blueprint has none: styled like the Start button,
+	 * and put just before it in the same row (in the same kind of Size Box, if Start has one).
+	 */
+	void CreateRoundsButton();
+
+	/** How many rounds the game the host is setting up lasts, as everyone in the lobby sees it. */
+	int32 GetRoundCount() const;
+
 	/** Updates the Start button and the status text. */
 	void UpdateStatus();
 
@@ -95,6 +119,7 @@ private:
 	bool IsHost() const;
 
 	friend class FLobbySecretCodeListener;
+	friend class FLobbyRoundsTest;
 
 	/**
 	 * A key was pressed anywhere while the lobby is open. Asks the server for the secret characters

@@ -9,8 +9,9 @@ class ALobbyPlayerState;
 /**
  * The lobby of a LAN game: players wait here until the host starts the game.
  *
- * Up to four players can join. When the host starts, everyone travels to the board together (seamless travel),
- * keeping their names, and the board's GameMode takes over as if they had joined it directly.
+ * Up to four players can join. The host chooses how many rounds the game lasts (10, 15 or 20). When the host starts,
+ * everyone travels to the board together (seamless travel), keeping their names, and the board's GameMode takes over
+ * as if they had joined it directly.
  * Use it as the GameMode Override of the lobby level (L_Lobby).
  */
 UCLASS()
@@ -23,6 +24,18 @@ public:
 
 	/** The fewest players a game can start with. */
 	static constexpr int32 MinPlayers = 2;
+
+	/** The numbers of rounds the host can choose from, shortest first. The first is the default. */
+	static const TArray<int32>& GetRoundChoices();
+
+	/**
+	 * Steps through the round choices from Current, wrapping round at the ends.
+	 *
+	 * @param Current The number of rounds chosen now; one that is not a choice starts from the default
+	 * @param Direction 1 for more rounds, -1 for fewer
+	 * @return The next choice
+	 */
+	static int32 GetNextRoundCount(int32 Current, int32 Direction);
 
 	/** Turns away players once the lobby is full or the game has started. */
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
@@ -47,6 +60,20 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Lobby")
 	bool StartGame();
+
+	/** How many rounds the game will last, as the host has chosen. */
+	UFUNCTION(BlueprintPure, Category = "Lobby")
+	int32 GetRoundCount() const;
+
+	/**
+	 * Changes how many rounds the game will last to the next choice (10, 15, 20), going up or down and wrapping round.
+	 * Only on the host's machine, which runs the lobby, and not once the game is starting.
+	 *
+	 * @param Direction 1 for more rounds, -1 for fewer
+	 * @return true if the number of rounds changed
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Lobby")
+	bool ChangeRoundCount(int32 Direction = 1);
 
 	/**
 	 * Changes the player's character to the next one nobody else has, going forwards or backwards through the list.

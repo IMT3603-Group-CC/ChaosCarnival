@@ -15,8 +15,11 @@ public:
 	/** @brief Name of the launch option that sets the player count, e.g. "?Players=3" or "-Players=3". */
 	static const TCHAR* PlayersOptionKey;
 
+	/** @brief Name of the launch option that sets how many rounds the match lasts, e.g. "?Rounds=15" or "-Rounds=15". */
+	static const TCHAR* RoundsOptionKey;
+
 	/**
-	 * @brief Reads the player count from the launch options before any actor begins play.
+	 * @brief Reads the player count and the round count from the launch options before any actor begins play.
 	 * @param MapName The map being loaded.
 	 * @param Options The URL options the map was opened with, e.g. "?listen?Players=3".
 	 * @param ErrorMessage Set to reject the game; left empty here.
@@ -29,6 +32,13 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category="Players")
 	int32 GetRequestedPlayerCount() const { return RequestedPlayerCount; }
+
+	/**
+	 * @brief Gets how many rounds the host chose in the lobby, or that were given on the command line.
+	 * @return The requested round count, or INDEX_NONE if none was given.
+	 */
+	UFUNCTION(BlueprintPure, Category="Turn")
+	int32 GetRequestedRoundCount() const { return RequestedRoundCount; }
 
 	/**
 	 * @brief Turns away players once the game has as many players as it was started with, while the board waits for
@@ -82,6 +92,9 @@ private:
 
 	/** @brief Player count from the launch options, or INDEX_NONE to keep the TurnManager's own value. */
 	int32 RequestedPlayerCount = INDEX_NONE;
+
+	/** @brief Round count from the launch options, or INDEX_NONE to keep the TurnManager's own value. */
+	int32 RequestedRoundCount = INDEX_NONE;
 
 	/** @brief Number given to the next player who joins. Never reused, so names stay unique. */
 	int32 NextPlayerNumber = 1;
