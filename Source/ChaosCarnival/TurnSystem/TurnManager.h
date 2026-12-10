@@ -599,6 +599,9 @@ private:
 	/** Uses the player count from the launch options, if the GameMode was given one. */
 	void ApplyRequestedPlayerCount();
 
+	/** Uses the round count the host chose in the lobby (the "Rounds" launch option), if the GameMode was given one. */
+	void ApplyRequestedRoundCount();
+
 	/** Most players the board supports. RegisterPlayer has start positions for four players. */
 	static constexpr int32 MaxPlayerCount = 4;
 
@@ -606,7 +609,10 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1", ClampMax = "4"))
 	int32 PlayerCount = 2;
 
-	/** Rounds before the match ends and the player with the most Joker Cards wins. Set it to 1 to test the ending quickly. */
+	/**
+	 * Rounds before the match ends and the player with the most Joker Cards wins. Set it to 1 to test the ending quickly.
+	 * Overridden by the "Rounds" launch option, which the lobby sets to the host's choice of 10, 15 or 20.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Turn", meta = (ClampMin = "1"))
 	int32 MaxRounds = 10;
 

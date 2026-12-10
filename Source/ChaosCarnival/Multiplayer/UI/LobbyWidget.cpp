@@ -3,18 +3,21 @@
 
 #include "Multiplayer/LanSessionSubsystem.h"
 #include "Multiplayer/LobbyGameMode.h"
+#include "Multiplayer/LobbyGameState.h"
 #include "Multiplayer/LobbyPlayerController.h"
 #include "Multiplayer/LobbyPlayerState.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/PanelWidget.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Blueprint/WidgetTree.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 
@@ -150,10 +153,21 @@ void ULobbyWidget::NativeOnInitialized()
 		ContentSlot->SetAutoSize(true);
 	}
 
+	const bool bHost = IsHost();
+	if (bHost && !RoundsButton)
+	{
+		CreateRoundsButton();
+	}
+
 	StartButton->OnClicked.AddDynamic(this, &ULobbyWidget::HandleStartClicked);
 	LeaveButton->OnClicked.AddDynamic(this, &ULobbyWidget::HandleLeaveClicked);
+	if (RoundsButton)
+	{
+		RoundsButton->OnClicked.AddDynamic(this, &ULobbyWidget::HandleRoundsClicked);
+		// The others see the number of rounds in the status text instead.
+		RoundsButton->SetVisibility(bHost ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
 
-	const bool bHost = IsHost();
 	StartButton->SetVisibility(bHost ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	AddressText->SetVisibility(bHost ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 
@@ -178,14 +192,86 @@ void ULobbyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	UpdateStatus();
 }
 
+void ULobbyWidget::CreateRoundsButton()
+{
+	if (!WidgetTree)
+	{
+		return;
+	}
+
+	// The row the Start button is in: the first panel above it that holds something else too (the Leave button).
+	UWidget* StartBranch = StartButton;
+	UPanelWidget* Row = StartButton->GetParent();
+	while (Row && Row->GetChildrenCount() < 2)
+	{
+		StartBranch = Row;
+		Row = Row->GetParent();
+	}
+	if (!Row || Row->IsA<UCanvasPanel>())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Lobby: the Start button is not in a row of buttons, so there is no rounds button. "
+			"Add a Button named RoundsButton, with a Text named RoundsText on it, to WBP_Lobby."));
+		return;
+	}
+
+	RoundsButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("RoundsButton"));
+	RoundsButton->SetStyle(StartButton->GetStyle());
+	RoundsButton->SetColorAndOpacity(StartButton->GetColorAndOpacity());
+	RoundsButton->SetBackgroundColor(StartButton->GetBackgroundColor());
+
+	RoundsText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("RoundsText"));
+	RoundsText->SetJustification(ETextJustify::Center);
+	if (const UTextBlock* StartText = Cast<UTextBlock>(StartButton->GetContent()))
+	{
+		RoundsText->SetFont(StartText->GetFont());
+		RoundsText->SetColorAndOpacity(StartText->GetColorAndOpacity());
+		RoundsText->SetShadowOffset(StartText->GetShadowOffset());
+		RoundsText->SetShadowColorAndOpacity(StartText->GetShadowColorAndOpacity());
+	}
+	RoundsButton->AddChild(RoundsText, StartButton->GetContentSlot());
+
+	UWidget* RoundsBranch = RoundsButton;
+	if (const USizeBox* StartSize = Cast<USizeBox>(StartBranch))
+	{
+		USizeBox* RoundsSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("RoundsSizeBox"));
+		if (StartSize->IsWidthOverride())
+		{
+			RoundsSize->SetWidthOverride(StartSize->GetWidthOverride());
+		}
+		if (StartSize->IsHeightOverride())
+		{
+			RoundsSize->SetHeightOverride(StartSize->GetHeightOverride());
+		}
+		RoundsSize->AddChild(RoundsButton, StartSize->GetContentSlot());
+		RoundsBranch = RoundsSize;
+	}
+
+	// Before Start, with the same spacing and alignment as Start.
+	Row->InsertChildAt(Row->GetChildIndex(StartBranch), RoundsBranch, StartBranch->Slot);
+}
+
+int32 ULobbyWidget::GetRoundCount() const
+{
+	const UWorld* World = GetWorld();
+	const ALobbyGameState* LobbyState = World ? World->GetGameState<ALobbyGameState>() : nullptr;
+	return LobbyState ? LobbyState->GetRoundCount() : ALobbyGameMode::GetRoundChoices()[0];
+}
+
 /**
- * The host sees whether the game can start; the others see who they are waiting for.
+ * The host sees whether the game can start and the number of rounds on its button; the others see who they are
+ * waiting for and how many rounds the game will last.
  */
 void ULobbyWidget::UpdateStatus()
 {
 	const UWorld* World = GetWorld();
 	const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
 	const int32 Players = GameState ? GameState->PlayerArray.Num() : 0;
+	const int32 Rounds = GetRoundCount();
+
+	if (RoundsText)
+	{
+		RoundsText->SetText(FText::Format(LOCTEXT("Rounds", "Rounds: {0}"), Rounds));
+	}
 
 	if (IsHost())
 	{
@@ -214,8 +300,9 @@ void ULobbyWidget::UpdateStatus()
 	}
 
 	StatusText->SetText(HostName.IsEmpty()
-		? LOCTEXT("WaitingForHostUnknown", "Waiting for the host to start the game...")
-		: FText::Format(LOCTEXT("WaitingForHost", "Waiting for {0} to start the game..."), FText::FromString(HostName)));
+		? FText::Format(LOCTEXT("WaitingForHostUnknown", "Waiting for the host to start the game... ({0} rounds)"), Rounds)
+		: FText::Format(LOCTEXT("WaitingForHost", "Waiting for {0} to start the game... ({1} rounds)"),
+			FText::FromString(HostName), Rounds));
 }
 
 void ULobbyWidget::HandleStartClicked()
@@ -223,6 +310,14 @@ void ULobbyWidget::HandleStartClicked()
 	if (ALobbyGameMode* Lobby = GetWorld() ? GetWorld()->GetAuthGameMode<ALobbyGameMode>() : nullptr)
 	{
 		Lobby->StartGame();
+	}
+}
+
+void ULobbyWidget::HandleRoundsClicked()
+{
+	if (ALobbyGameMode* Lobby = GetWorld() ? GetWorld()->GetAuthGameMode<ALobbyGameMode>() : nullptr)
+	{
+		Lobby->ChangeRoundCount(1);
 	}
 }
 

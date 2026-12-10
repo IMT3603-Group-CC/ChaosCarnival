@@ -14,20 +14,23 @@ void AChaosCarnivalGameState::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(AChaosCarnivalGameState, TurnPhase);
 	DOREPLIFETIME(AChaosCarnivalGameState, ActivePlayerIndex);
 	DOREPLIFETIME(AChaosCarnivalGameState, RoundNumber);
+	DOREPLIFETIME(AChaosCarnivalGameState, MaxRounds);
 }
 
 /**
  * @brief Stores the new turn state on the server. Clients receive it through replication.
  * The listen-server host gets no OnRep, so the change is broadcast here directly.
  */
-void AChaosCarnivalGameState::SetTurnState(ETurnPhase NewPhase, int32 NewActivePlayerIndex, int32 NewRoundNumber)
+void AChaosCarnivalGameState::SetTurnState(ETurnPhase NewPhase, int32 NewActivePlayerIndex, int32 NewRoundNumber,
+	int32 NewMaxRounds)
 {
 	if (!HasAuthority())
 	{
 		return;
 	}
 
-	if (TurnPhase == NewPhase && ActivePlayerIndex == NewActivePlayerIndex && RoundNumber == NewRoundNumber)
+	if (TurnPhase == NewPhase && ActivePlayerIndex == NewActivePlayerIndex && RoundNumber == NewRoundNumber
+		&& MaxRounds == NewMaxRounds)
 	{
 		return;
 	}
@@ -35,6 +38,7 @@ void AChaosCarnivalGameState::SetTurnState(ETurnPhase NewPhase, int32 NewActiveP
 	TurnPhase = NewPhase;
 	ActivePlayerIndex = NewActivePlayerIndex;
 	RoundNumber = NewRoundNumber;
+	MaxRounds = NewMaxRounds;
 
 	// Turn changes are rare and the HUD should react straight away.
 	ForceNetUpdate();
@@ -50,7 +54,8 @@ void AChaosCarnivalGameState::BroadcastIfChanged()
 {
 	if (TurnPhase == BroadcastPhase
 		&& ActivePlayerIndex == BroadcastActivePlayerIndex
-		&& RoundNumber == BroadcastRoundNumber)
+		&& RoundNumber == BroadcastRoundNumber
+		&& MaxRounds == BroadcastMaxRounds)
 	{
 		return;
 	}
@@ -58,6 +63,7 @@ void AChaosCarnivalGameState::BroadcastIfChanged()
 	BroadcastPhase = TurnPhase;
 	BroadcastActivePlayerIndex = ActivePlayerIndex;
 	BroadcastRoundNumber = RoundNumber;
+	BroadcastMaxRounds = MaxRounds;
 
 	OnTurnStateChanged.Broadcast(TurnPhase, ActivePlayerIndex, RoundNumber);
 }

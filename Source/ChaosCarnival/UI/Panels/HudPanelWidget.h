@@ -60,6 +60,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="HUD Panel|Turn")
 	int32 GetRoundNumber() const;
 
+	/** @brief Gets how many rounds the match lasts: 10, 15 or 20, as chosen in the lobby (0 if not known yet). */
+	UFUNCTION(BlueprintPure, Category="HUD Panel|Turn")
+	int32 GetMaxRounds() const;
+
 	/** @brief True if it is this machine's player's turn. False if either index is unknown. */
 	UFUNCTION(BlueprintPure, Category="HUD Panel|Turn")
 	bool IsLocalPlayersTurn() const;
