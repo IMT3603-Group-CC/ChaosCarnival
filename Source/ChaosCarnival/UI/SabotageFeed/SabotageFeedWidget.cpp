@@ -14,6 +14,18 @@ void USabotageFeedWidget::NativeOnInitialized()
 	List = WidgetTree->ConstructWidget<UVerticalBox>();
 	WidgetTree->RootWidget = List;
 	List->SetRenderTranslation(FVector2D(0, 170));
+	MonsterStatus = WidgetTree->ConstructWidget<UTextBlock>();
+	MonsterStatus->SetShadowOffset(FVector2D(1,1));
+	MonsterStatus->SetShadowColorAndOpacity(FLinearColor::Black);
+	MonsterStatus->SetVisibility(ESlateVisibility::Collapsed);
+	List->AddChildToVerticalBox(MonsterStatus)->SetHorizontalAlignment(HAlign_Center);
+}
+
+void USabotageFeedWidget::SetMonsterStatus(const FText& Message)
+{
+	if (!MonsterStatus) return;
+	MonsterStatus->SetText(Message);
+	MonsterStatus->SetVisibility(Message.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
 void USabotageFeedWidget::AddMessage(const FText& Message, ESabotageMessageTone Tone)

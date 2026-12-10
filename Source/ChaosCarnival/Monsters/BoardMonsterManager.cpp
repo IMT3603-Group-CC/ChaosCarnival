@@ -308,6 +308,8 @@ bool ABoardMonsterManager::Strike(APlayerController* PC, ABoardMonster* Expected
 void ABoardMonsterManager::Notify(const FText& Message)
 {
 	UE_LOG(LogBoardMonsters, Log, TEXT("%s"), *Message.ToString());
+	if (Turns)
+		Turns->ReportSabotage(nullptr, nullptr, Message);
 }
 
 void ABoardMonsterManager::Block(AActor* Tile)

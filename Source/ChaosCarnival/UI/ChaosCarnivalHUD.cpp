@@ -1,5 +1,8 @@
 #include "ChaosCarnivalHUD.h"
 #include "CarnivalHudWidget.h"
+#include "Monsters/BoardMonsterManager.h"
+#include "Monsters/BoardMonster.h"
+#include "EngineUtils.h"
 #include "UI/SabotageFeed/SabotageFeedWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
 #include "GameFramework/PlayerController.h"
@@ -39,7 +42,20 @@ void AChaosCarnivalHUD::BeginPlay()
 	if (SabotageFeed)
 	{
 		SabotageFeed->AddToViewport(SabotageFeedZOrder);
+		TActorIterator<ABoardMonsterManager> Manager(GetWorld());
+		if (Manager)
+		{
+			MonsterManager = *Manager;
+			Manager->OnStatusChanged.AddUObject(this, &ThisClass::RefreshMonsterStatus);
+			RefreshMonsterStatus();
+		}
 	}
+}
+
+void AChaosCarnivalHUD::RefreshMonsterStatus()
+{
+	auto* Monster = MonsterManager.IsValid() ? MonsterManager->ActiveMonster.Get() : nullptr;
+	if (SabotageFeed) SabotageFeed->SetMonsterStatus(IsValid(Monster) ? Monster->Status() : FText::GetEmpty());
 }
 
 void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message)
