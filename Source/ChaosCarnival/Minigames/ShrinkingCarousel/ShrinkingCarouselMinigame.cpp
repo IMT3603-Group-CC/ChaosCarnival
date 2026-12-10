@@ -135,12 +135,13 @@ void AShrinkingCarouselMinigame::HandlePlayerJoined(AGameModeBase* GameMode, APl
 
 /**
  * Gives a player the first character no other player has, or shares one when there are more players than characters.
+ * Never a secret character: those are only picked in the lobby.
  */
 void AShrinkingCarouselMinigame::GiveCharacter(AChaosCarnivalPlayerState* Player) const
 {
-	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
+	const TArray<int32> Open = UChaosCarnivalSettings::GetOpenCharacters();
 	const AGameStateBase* GameState = GetWorld()->GetGameState();
-	if (!Player || Player->GetCharacterIndex() != INDEX_NONE || CharacterCount <= 0 || !GameState)
+	if (!Player || Player->GetCharacterIndex() != INDEX_NONE || Open.IsEmpty() || !GameState)
 	{
 		return;
 	}
@@ -154,13 +155,8 @@ void AShrinkingCarouselMinigame::GiveCharacter(AChaosCarnivalPlayerState* Player
 		}
 	}
 
-	int32 Character = 0;
-	while (Character < CharacterCount && TakenCharacters.Contains(Character))
-	{
-		++Character;
-	}
-
-	Player->SetCharacterIndex(Character < CharacterCount ? Character : GameState->PlayerArray.Num() % CharacterCount);
+	const int32* Free = Open.FindByPredicate([&TakenCharacters](int32 Character) { return !TakenCharacters.Contains(Character); });
+	Player->SetCharacterIndex(Free ? *Free : Open[GameState->PlayerArray.Num() % Open.Num()]);
 }
 
 /**

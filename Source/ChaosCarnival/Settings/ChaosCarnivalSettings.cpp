@@ -15,8 +15,10 @@ namespace
 	 * @brief Makes a character from the carnival character pack. Every character has the same asset layout:
 	 * /Game/ChaosCarnavial/Characters/<Folder>/SK_CC_<Folder> with Anim_<Folder>_Idle, _Walk, _Run and _Push.
 	 * Its HUD portrait is /Game/UI/HUD/Texture/Portraits/T_Portrait_<PortraitName>.
+	 * A secret character is only picked in the lobby, after the secret code.
 	 */
-	FPlayerCharacterOption MakeCarnivalCharacter(const FText& DisplayName, const FString& Folder, const FString& PortraitName)
+	FPlayerCharacterOption MakeCarnivalCharacter(const FText& DisplayName, const FString& Folder, const FString& PortraitName,
+		bool bSecret = false)
 	{
 		const FString Path = FString::Printf(TEXT("/Game/ChaosCarnavial/Characters/%s/"), *Folder);
 		auto Asset = [&Path](const FString& Name)
@@ -34,6 +36,7 @@ namespace
 		const FString Portrait = TEXT("T_Portrait_") + PortraitName;
 		Character.Portrait = TSoftObjectPtr<UTexture2D>(
 			FSoftObjectPath(FString::Printf(TEXT("/Game/UI/HUD/Texture/Portraits/%s.%s"), *Portrait, *Portrait)));
+		Character.bSecret = bSecret;
 		return Character;
 	}
 }
@@ -48,6 +51,10 @@ UChaosCarnivalSettings::UChaosCarnivalSettings()
 		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Baron", "Baron"), TEXT("BaronRingmaster"), TEXT("Baron")),
 		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Vesper", "Vesper"), TEXT("VesperFortune"), TEXT("Vesper")),
 		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Patches", "Patches"), TEXT("PatchesRabbit"), TEXT("Patches")),
+		// Easter eggs: the team, wrapped in their own photos.
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Simen", "Simen"), TEXT("Simen"), TEXT("Simen"), true),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Bjorn", "Bjørn"), TEXT("Bjorn"), TEXT("Bjorn"), true),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Frikk", "Frikk"), TEXT("Frikk"), TEXT("Frikk"), true),
 	};
 
 	EndShowLevel = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Results/L_CannonShow.L_CannonShow")));
@@ -66,4 +73,18 @@ const FPlayerCharacterOption* UChaosCarnivalSettings::GetPlayerCharacter(int32 C
 {
 	const TArray<FPlayerCharacterOption>& Characters = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters;
 	return Characters.IsValidIndex(CharacterIndex) ? &Characters[CharacterIndex] : nullptr;
+}
+
+TArray<int32> UChaosCarnivalSettings::GetOpenCharacters()
+{
+	const TArray<FPlayerCharacterOption>& Characters = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters;
+	TArray<int32> Open;
+	for (int32 Index = 0; Index < Characters.Num(); ++Index)
+	{
+		if (!Characters[Index].bSecret)
+		{
+			Open.Add(Index);
+		}
+	}
+	return Open;
 }

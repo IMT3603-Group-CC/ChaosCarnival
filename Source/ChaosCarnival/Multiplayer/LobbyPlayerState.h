@@ -38,6 +38,12 @@ public:
 	/** Server only. */
 	void SetCharacterIndex(int32 NewCharacterIndex);
 
+	/** True once the player has typed the secret code, so they can pick the secret characters. Server only. */
+	bool HasSecretCharacters() const { return bHasSecretCharacters; }
+
+	/** Lets the player pick the secret characters from now on. Server only. */
+	void UnlockSecretCharacters() { bHasSecretCharacters = true; }
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
@@ -53,4 +59,6 @@ private:
 
 	UPROPERTY(Replicated)
 	int32 CharacterIndex = INDEX_NONE;
+
+	bool bHasSecretCharacters = false;
 };

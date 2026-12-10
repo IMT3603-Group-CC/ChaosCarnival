@@ -100,8 +100,7 @@ void ALobbyGameMode::SeatPlayer(ALobbyPlayerState* Player)
 	}
 
 	TArray<int32> FreeCharacters;
-	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
-	for (int32 Character = 0; Character < CharacterCount; ++Character)
+	for (const int32 Character : UChaosCarnivalSettings::GetOpenCharacters())
 	{
 		if (!TakenCharacters.Contains(Character))
 		{
@@ -125,8 +124,17 @@ bool ALobbyGameMode::ChangeCharacter(ALobbyPlayerState* Player, int32 Direction)
 	TArray<int32> TakenCharacters;
 	GetTaken(Player, TakenSlabs, TakenCharacters);
 
-	const int32 CharacterCount = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters.Num();
-	const int32 Next = FindFreeCharacter(TakenCharacters, Player->GetCharacterIndex(), Direction, CharacterCount);
+	const TArray<FPlayerCharacterOption>& Characters = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters;
+	// Without the secret code, the secret characters are skipped like taken ones.
+	for (int32 Character = 0; Character < Characters.Num() && !Player->HasSecretCharacters(); ++Character)
+	{
+		if (Characters[Character].bSecret)
+		{
+			TakenCharacters.Add(Character);
+		}
+	}
+
+	const int32 Next = FindFreeCharacter(TakenCharacters, Player->GetCharacterIndex(), Direction, Characters.Num());
 	if (Next == INDEX_NONE)
 	{
 		return false;
@@ -134,6 +142,30 @@ bool ALobbyGameMode::ChangeCharacter(ALobbyPlayerState* Player, int32 Direction)
 
 	Player->SetCharacterIndex(Next);
 	return true;
+}
+
+bool ALobbyGameMode::UnlockSecretCharacters(ALobbyPlayerState* Player)
+{
+	if (!Player || bStarting)
+	{
+		return false;
+	}
+	Player->UnlockSecretCharacters();
+
+	TArray<int32> TakenSlabs;
+	TArray<int32> TakenCharacters;
+	GetTaken(Player, TakenSlabs, TakenCharacters);
+
+	const TArray<FPlayerCharacterOption>& Characters = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters;
+	for (int32 Character = 0; Character < Characters.Num(); ++Character)
+	{
+		if (Characters[Character].bSecret && !TakenCharacters.Contains(Character))
+		{
+			Player->SetCharacterIndex(Character);
+			return true;
+		}
+	}
+	return false;
 }
 
 int32 ALobbyGameMode::FindFreeCharacter(const TArray<int32>& Taken, int32 From, int32 Direction, int32 Count)

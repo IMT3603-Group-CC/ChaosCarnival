@@ -2,8 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "InputCoreTypes.h"
 #include "LobbyWidget.generated.h"
 
+class IInputProcessor;
 class UButton;
 class UWidget;
 class UPanelWidget;
@@ -16,15 +18,38 @@ class UTextBlock;
  * The lobby player controller shows it on each player's own machine. Everything is read every frame
  * from the lobby's players, so the screen never needs to be told about changes.
  * Make a Widget Blueprint child (WBP_Lobby) with widgets named as below.
+ *
+ * While it is open it listens for the secret code (up, up, down, down, left, right, left, right on the arrow keys
+ * or the d-pad), which lets the player pick the secret characters.
  */
 UCLASS(Abstract)
 class CHAOSCARNIVAL_API ULobbyWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	/** The secret code, in the order it is typed. */
+	static const TArray<FKey>& GetSecretCode();
+
+	/**
+	 * Adds a pressed key to the keys typed so far, and checks whether they end with the secret code.
+	 * The d-pad counts as the arrow keys.
+	 *
+	 * @param TypedKeys The latest keys typed, oldest first. Only as many as the code is long are kept.
+	 * @param Key The key just pressed
+	 * @return true if the secret code was just completed. The typed keys are cleared then, to start again.
+	 */
+	static bool AddSecretCodeKey(TArray<FKey>& TypedKeys, const FKey& Key);
+
 protected:
 	/** Connects the buttons, and shows the host's address on the host's screen. */
 	virtual void NativeOnInitialized() override;
+
+	/** Starts listening for the secret code. */
+	virtual void NativeConstruct() override;
+
+	/** Stops listening for the secret code. */
+	virtual void NativeDestruct() override;
 
 	/** Updates the Start button and the status text. */
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -68,4 +93,21 @@ private:
 
 	/** True on the host's machine, which runs the lobby. */
 	bool IsHost() const;
+
+	friend class FLobbySecretCodeListener;
+
+	/**
+	 * A key was pressed anywhere while the lobby is open. Asks the server for the secret characters
+	 * once the keys typed in this lobby's window end with the secret code.
+	 */
+	void HandleKeyPressed(const FKey& Key);
+
+	/**
+	 * Hears every key press, before any widget does, so the code works wherever the keyboard focus is
+	 * (clicking the slab arrows or the scene moves it off this screen).
+	 */
+	TSharedPtr<IInputProcessor> SecretCodeListener;
+
+	/** The latest keys typed, for the secret code. */
+	TArray<FKey> TypedKeys;
 };

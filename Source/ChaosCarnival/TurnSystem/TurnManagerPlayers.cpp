@@ -250,22 +250,25 @@ void ATurnManager::AssignCharacter(AChaosCarnivalPlayerState* PlayerState) const
 		}
 	}
 
+	// A character from the lobby is kept, even a secret one.
 	const int32 Current = PlayerState->GetCharacterIndex();
 	if (Current >= 0 && Current < CharacterCount && !Taken.Contains(Current))
 	{
 		return;
 	}
 
+	// Secret characters are never given out at random.
+	const TArray<int32> Open = UChaosCarnivalSettings::GetOpenCharacters();
 	TArray<int32> Free;
-	for (int32 Character = 0; Character < CharacterCount; ++Character)
+	for (const int32 Character : Open)
 	{
 		if (!Taken.Contains(Character))
 		{
 			Free.Add(Character);
 		}
 	}
-	PlayerState->SetCharacterIndex(Free.Num() > 0
-		? Free[FMath::RandHelper(Free.Num())]
+	PlayerState->SetCharacterIndex(Free.Num() > 0 ? Free[FMath::RandHelper(Free.Num())]
+		: Open.Num() > 0 ? Open[FMath::RandHelper(Open.Num())]
 		: FMath::RandHelper(CharacterCount));
 }
 
