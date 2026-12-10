@@ -39,6 +39,14 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/**
+	 * Server to this player's machine: starts the barker's countdown there, so its "GO!" comes when presses start
+	 * to count. The minigame only runs on the server, so it tells each player through their pawn.
+	 * @param GoServerTime When presses start to count, in server time.
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientPlayCountdown(double GoServerTime);
+
+	/**
 	 * Called on the server when a player takes control of this tower. Asks the minigame to line up the towers
 	 * straight away, so on the board the curtain opens on the final layout.
 	 *

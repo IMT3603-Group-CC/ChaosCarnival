@@ -143,8 +143,12 @@ private:
 	double WinnerDecidedTime = 0.0;
 
 	/** When the countdown ends and players can move, in server time. Below 0 until the minigame starts. */
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_GoTime)
 	double GoTime = -1.0;
+
+	/** Starts the barker's countdown on this machine, so its "GO!" comes when players can move. */
+	UFUNCTION()
+	void OnRep_GoTime();
 
 	/** When time runs out, in server time. Below 0 when there is no time limit or the minigame has not started. */
 	UPROPERTY(Replicated)

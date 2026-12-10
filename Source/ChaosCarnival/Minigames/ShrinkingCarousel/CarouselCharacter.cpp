@@ -1,4 +1,5 @@
 #include "CarouselCharacter.h"
+#include "Audio/GameSounds.h"
 
 #include "Minigames/ShrinkingCarousel/CarouselHudWidget.h"
 #include "Minigames/ShrinkingCarousel/CarouselPlatform.h"
@@ -368,6 +369,7 @@ void ACarouselCharacter::PlayShoveEffects()
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), ShoveVolume);
 	}
+	UGameSounds::Play(this, UGameSounds::Get().Shove);
 }
 
 /**
@@ -376,6 +378,7 @@ void ACarouselCharacter::PlayShoveEffects()
  */
 void ACarouselCharacter::PlayFallSound()
 {
+	UGameSounds::Play(this, UGameSounds::Get().Fall);
 	if (USoundBase* Sound = FallSound.Get())
 	{
 		UGameplayStatics::SpawnSoundAttached(

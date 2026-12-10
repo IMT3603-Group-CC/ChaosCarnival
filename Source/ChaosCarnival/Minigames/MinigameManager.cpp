@@ -1,4 +1,5 @@
 #include "MinigameManager.h"
+#include "Audio/GameSounds.h"
 #include "UI/ResultWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
 
@@ -588,6 +589,11 @@ void AMinigameManager::MulticastSetStandings_Implementation(const TArray<FMiniga
 	}
 	StandingsWidgets.Reset();
 	if (Standings.IsEmpty()) return;
+
+	// A cheer from the winner, and the crowd.
+	const UGameSounds& Sounds = UGameSounds::Get();
+	UGameSounds::Play(this, Sounds.Win);
+	UGameSounds::Play(this, Sounds.Applause);
 
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{

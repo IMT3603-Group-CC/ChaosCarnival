@@ -1,4 +1,5 @@
 ﻿#include "HighStrikerPawn.h"
+#include "Audio/GameSounds.h"
 
 #include "Minigames/HighStriker/HighStrikerMinigame.h"
 #include "Camera/CameraComponent.h"
@@ -362,6 +363,11 @@ bool AHighStrikerPawn::RecordPressIfAllowed()
  * @param InMinigame The minigame this pawn plays in
  * @param InTargetPresses How many presses it takes to win
  */
+void AHighStrikerPawn::ClientPlayCountdown_Implementation(double GoServerTime)
+{
+	UGameSounds::PlayCountdown(this, GoServerTime);
+}
+
 void AHighStrikerPawn::SetMinigame(AHighStrikerMinigame* InMinigame, int32 InTargetPresses)   
 {
 	Minigame = InMinigame;

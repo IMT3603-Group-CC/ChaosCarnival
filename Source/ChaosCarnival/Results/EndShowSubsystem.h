@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Engine/TimerHandle.h"
 #include "EndShowSubsystem.generated.h"
 
 class AGameStateBase;
@@ -17,6 +18,9 @@ enum class ETurnPhase : uint8;
  *
  * Every machine loads its own copy, so nothing in the show is sent over the network. It reads the players'
  * Joker Cards, HP and Tickets, which every machine already has.
+ *
+ * The show's sounds play from here: a cannon shot when a human cannonball takes off, a bang and a cheer when it
+ * lands, and the barker naming the winner once everyone has landed (Project Settings > Chaos Carnival Sounds).
  */
 UCLASS()
 class CHAOSCARNIVAL_API UEndShowSubsystem : public UWorldSubsystem
@@ -54,10 +58,33 @@ private:
 	UFUNCTION()
 	void HandleShowLevelShown();
 
+	/**
+	 * Plays the cannon sounds as the show's human cannonballs fly. Each one's flight is a Timeline: it plays from
+	 * take-off to landing. Runs a few times a second while the show plays.
+	 */
+	void WatchCannonballs();
+
 	UPROPERTY(Transient)
 	TObjectPtr<ULevelStreamingDynamic> ShowLevel;
 
 	FDelegateHandle GameStateSetHandle;
 
 	bool bStarted = false;
+
+	/** The show's human cannonball Blueprint. */
+	UPROPERTY(Transient)
+	TObjectPtr<UClass> CannonballClass;
+
+	FTimerHandle CannonballTimer;
+
+	/** Each cannonball seen, and whether it was flying when last checked. */
+	TMap<TWeakObjectPtr<AActor>, bool> CannonballFlying;
+
+	/** How many players are fired: one per player in the match. */
+	int32 ExpectedLandings = 0;
+
+	int32 Landings = 0;
+
+	/** World time of the last landing, to name the winner even if a player was never fired. */
+	double LastLandingTime = 0.0;
 };

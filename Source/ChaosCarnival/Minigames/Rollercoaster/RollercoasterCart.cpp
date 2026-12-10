@@ -1,4 +1,5 @@
 #include "RollercoasterCart.h"
+#include "Audio/GameSounds.h"
 
 #include "Minigames/Rollercoaster/RollercoasterTrack.h"
 #include "Algo/BinarySearch.h"
@@ -119,6 +120,15 @@ void ARollercoasterCart::StartRide(float Delay)
 	RideStartTime = GetServerTime() + FMath::Max(0.f, Delay);
 	bWasRiding = false;
 	bFinishedBroadcast = false;
+	OnRep_RideStartTime();
+}
+
+void ARollercoasterCart::OnRep_RideStartTime()
+{
+	if (RideStartTime >= 0.0)
+	{
+		UGameSounds::PlayCountdown(this, RideStartTime);
+	}
 }
 
 /**

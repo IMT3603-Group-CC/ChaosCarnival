@@ -1,5 +1,11 @@
 #include "EndShowSubsystem.h"
 
+#include "Audio/GameSounds.h"
+#include "Results/MatchWinnerLibrary.h"
+#include "Components/TimelineComponent.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
+
 #include "Core/ChaosCarnivalGameState.h"
 #include "Settings/ChaosCarnivalSettings.h"
 #include "UI/ChaosCarnivalHUD.h"
@@ -16,6 +22,18 @@ namespace
 
 	// Seconds the camera takes to move from the board to the show.
 	constexpr float CameraBlendTime = 0.f;
+
+	// The show's human cannonball. Its Flight timeline plays while it flies.
+	const TCHAR* CannonballClassPath = TEXT("/Game/Results/CannonShow/BP_HumanCannonball.BP_HumanCannonball_C");
+
+	// How often the cannonballs are checked, in seconds.
+	constexpr float CannonballCheckInterval = 0.05f;
+
+	// The winner is named this long after the last landing, even if not every player was fired.
+	constexpr double WinnerAfterQuietSeconds = 6.0;
+
+	// Seconds after the last landing before the barker names the winner.
+	constexpr float WinnerDelay = 1.0f;
 }
 
 void UEndShowSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -47,6 +65,10 @@ void UEndShowSubsystem::Deinitialize()
 	{
 		ShowLevel->OnLevelShown.RemoveAll(this);
 		ShowLevel = nullptr;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CannonballTimer);
 	}
 
 	Super::Deinitialize();
@@ -169,5 +191,50 @@ void UEndShowSubsystem::HandleShowLevelShown()
 		{
 			HUD->HideBoardHud();
 		}
+	}
+
+	CannonballClass = TSoftClassPtr<AActor>(FSoftObjectPath(CannonballClassPath)).LoadSynchronous();
+	ExpectedLandings = UMatchWinnerLibrary::GetPlayersInMatch(this).Num();
+	if (CannonballClass && GetWorld()->GetNetMode() != NM_DedicatedServer)
+	{
+		GetWorld()->GetTimerManager().SetTimer(
+			CannonballTimer, this, &UEndShowSubsystem::WatchCannonballs, CannonballCheckInterval, true);
+	}
+}
+
+void UEndShowSubsystem::WatchCannonballs()
+{
+	UWorld* World = GetWorld();
+	const UGameSounds& Sounds = UGameSounds::Get();
+	for (TActorIterator<AActor> It(World, CannonballClass); It; ++It)
+	{
+		const UTimelineComponent* Flight = It->FindComponentByClass<UTimelineComponent>();
+		if (!Flight)
+		{
+			continue;
+		}
+		const bool bFlying = Flight->IsPlaying();
+		bool& bWasFlying = CannonballFlying.FindOrAdd(*It, false);
+		if (bFlying && !bWasFlying)
+		{
+			UGameSounds::Play(this, Sounds.CannonShot);
+		}
+		else if (!bFlying && bWasFlying)
+		{
+			UGameSounds::Play(this, Sounds.CannonLanding);
+			UGameSounds::Play(this, Sounds.Cheer);
+			++Landings;
+			LastLandingTime = World->GetTimeSeconds();
+		}
+		bWasFlying = bFlying;
+	}
+
+	// Everyone has landed: the barker names the winner, to applause.
+	const bool bAllLanded = Landings > 0 && Landings >= ExpectedLandings;
+	if (bAllLanded || (Landings > 0 && World->GetTimeSeconds() - LastLandingTime > WinnerAfterQuietSeconds))
+	{
+		World->GetTimerManager().ClearTimer(CannonballTimer);
+		UGameSounds::Play(this, Sounds.Winner, WinnerDelay);
+		UGameSounds::Play(this, Sounds.Applause, WinnerDelay + 0.3f);
 	}
 }
