@@ -209,32 +209,6 @@ void AChaosCarnivalPlayerController::RequestSpin()
 	ServerRequestSpin();
 }
 
-void AChaosCarnivalPlayerController::RequestEndTurn()
-{
-	ServerRequestEndTurn();
-}
-
-void AChaosCarnivalPlayerController::ServerRequestEndTurn_Implementation()
-{
-	ATurnManager* Manager = FindTurnManager();
-	const int32 PlayerIndex = GetServerBoardPlayerIndex();
-
-	// OnTileResolved does not know who is asking, so check the player and phase here.
-	const bool bAllowed = Manager
-		&& PlayerIndex != INDEX_NONE
-		&& Manager->IsActivePlayer(PlayerIndex)
-		&& Manager->GetCurrentPhase() == ETurnPhase::ResolvingTile;
-	if (!bAllowed)
-	{
-		UE_LOG(LogTemp, Verbose, TEXT("%s: end turn request rejected (board player %d, TurnManager %s, phase %s)."),
-			*GetName(), PlayerIndex + 1, Manager ? TEXT("found") : TEXT("missing"),
-			Manager ? *UEnum::GetValueAsString(Manager->GetCurrentPhase()) : TEXT("-"));
-		return;
-	}
-
-	Manager->OnTileResolved();
-}
-
 void AChaosCarnivalPlayerController::RequestReadyForMinigame()
 {
 	ServerRequestReadyForMinigame();

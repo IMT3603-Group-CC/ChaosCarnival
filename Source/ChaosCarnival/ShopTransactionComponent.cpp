@@ -14,6 +14,8 @@
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "TurnSystem/TurnManager.h"
 
 UShopTransactionComponent::UShopTransactionComponent()
 {
@@ -120,6 +122,19 @@ void UShopTransactionComponent::ShowShopWidget()
 void UShopTransactionComponent::ClientOpenShop_Implementation(const AActor* ShopTile)
 {
     OpenShop(ShopTile);
+    // The server holds the turn until this shop closes, so a shop that could not open must not keep it waiting.
+    if (!IsShopOpen())
+    {
+        ServerShopClosed();
+    }
+}
+
+void UShopTransactionComponent::ServerShopClosed_Implementation()
+{
+    if (ATurnManager* Turns = Cast<ATurnManager>(UGameplayStatics::GetActorOfClass(this, ATurnManager::StaticClass())))
+    {
+        Turns->ShopClosed(Cast<APlayerController>(GetOwner()));
+    }
 }
 
 bool UShopTransactionComponent::StartShopCamera(APlayerController& PC, const AActor* ShopTile)
@@ -239,7 +254,7 @@ void UShopTransactionComponent::CloseShop()
     StopShopCamera();
     if (AChaosCarnivalPlayerController* ChaosPC = Cast<AChaosCarnivalPlayerController>(GetOwner()))
     {
-        // Back to whatever the open HUD panels need, e.g. the cursor for the End turn button.
+        // Back to whatever the open HUD panels need, e.g. the cursor for another panel's buttons.
         ChaosPC->RemoveUIInputRequest(this);
         ChaosPC->RefreshUIInputMode();
     }
@@ -247,5 +262,14 @@ void UShopTransactionComponent::CloseShop()
     {
         PC->bShowMouseCursor = bPreviousMouseCursor;
         PC->SetInputMode(FInputModeGameOnly());
+    }
+
+    // The turn waits for the shop to close. Not while the game or this player is going away: the controller's EndPlay
+    // closes the shop too, and the turn already moves on when a player leaves.
+    const UWorld* World = GetWorld();
+    const AActor* Owner = GetOwner();
+    if (World && !World->bIsTearingDown && Owner && !Owner->IsActorBeingDestroyed())
+    {
+        ServerShopClosed();
     }
 }

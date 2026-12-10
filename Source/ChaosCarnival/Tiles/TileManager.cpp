@@ -153,6 +153,8 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 	{
 		if (auto* Shop = Controller->FindComponentByClass<UShopTransactionComponent>())
 		{
+			// Before the RPC: on the host it runs straight away, and a shop that cannot open reports back inside it.
+			Turns.WaitForShop(Controller);
 			Shop->ClientOpenShop(Tile);
 		}
 	}

@@ -163,6 +163,8 @@ void ATurnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (HasAuthority() && IsValid(MonsterManager)) MonsterManager->ResetMonsters(false);
 	GetWorldTimerManager().ClearTimer(BoardMovementTimer);
+	GetWorldTimerManager().ClearTimer(AutoEndTurnTimer);
+	ShopWaitingFor.Reset();
 	CancelItemAction();
 	bSlotChoicePending = false;
 	SlotChoicePlayer.Reset();
@@ -209,7 +211,10 @@ void ATurnManager::SetPhase(ETurnPhase NewPhase)
 		SwapChooser.Reset();
 	}
 	if (CurrentPhase == ETurnPhase::MonsterActing && IsValid(MonsterManager)) MonsterManager->InterruptAction();
+	// A shop only holds the turn while the landing is resolved. Once the turn moves on, a late close means nothing.
+	if (NewPhase != ETurnPhase::ResolvingTile) ShopWaitingFor.Reset();
 	CurrentPhase = NewPhase;
+	UpdateAutoEndTurn();
 	UpdatePlayerStatuses();
 	PushTurnStateToGameState();
 	OnPhaseChanged.Broadcast(NewPhase);

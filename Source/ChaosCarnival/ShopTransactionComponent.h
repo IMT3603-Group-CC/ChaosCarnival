@@ -66,6 +66,13 @@ public:
 private:
     UFUNCTION(Client, Reliable)
     void ClientPurchaseResult(bool bSuccess, const FText& Message);
+
+    /**
+     * Tells the server this player's shop closed, or could not open, so a turn that waits for it can end
+     * (ATurnManager::ShopClosed). The TurnManager ignores it if the turn is not waiting for this player.
+     */
+    UFUNCTION(Server, Reliable)
+    void ServerShopClosed();
     UPROPERTY(Transient)
     TObjectPtr<UChaosShopWidget> ShopWidget;
 

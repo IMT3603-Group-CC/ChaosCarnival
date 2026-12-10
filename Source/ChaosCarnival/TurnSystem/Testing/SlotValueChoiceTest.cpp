@@ -59,7 +59,7 @@ namespace
 /**
  * Turn action requests and the networked slot value choice: options built from the spin, offered only to the
  * spinning player, ChooseSlotValue validation, closing the offer when the turn ends early, the key tester,
- * and End turn (only the active player, only in ResolvingTile).
+ * and the countdown that ends the turn by itself after the move.
  * Runs in an isolated world with the real slot machine Blueprint, no level needed.
  */
 bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
@@ -262,28 +262,23 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Key tester cannot pick twice"), Tester->TryChooseSlotValue(0));
 		Tester->Destroy();
 
-		// End turn: only the active player, and only after the move (ResolvingTile).
-		Players[3]->RequestEndTurn();
-		TestEqual(TEXT("End turn is rejected while moving"), Manager->CurrentPhase, ETurnPhase::Moving);
+		// After the move the turn ends by itself: the landing starts the countdown. This world does not tick, so the
+		// test ends the turn itself, as the countdown would.
 		Manager->FinishBoardMovement();
 		if (!TestEqual(TEXT("Player 4's move ends in ResolvingTile"), Manager->CurrentPhase, ETurnPhase::ResolvingTile))
 		{
 			return;
 		}
-		Players[0]->ServerRequestEndTurn();
-		TestTrue(TEXT("Another player cannot end the turn"),
-			Manager->CurrentPhase == ETurnPhase::ResolvingTile && Manager->ActivePlayerIndex == 3);
-		Players[1]->ServerRequestEndTurn();
-		TestTrue(TEXT("An eliminated player cannot end the turn"),
-			Manager->CurrentPhase == ETurnPhase::ResolvingTile && Manager->ActivePlayerIndex == 3);
-		Players[3]->RequestEndTurn();
-		TestEqual(TEXT("The active player ends their turn"), Manager->ActivePlayerIndex, 0);
+		const FTimerManager& Timers = World->GetTimerManager();
+		TestTrue(TEXT("The landing starts the countdown to the end of the turn"),
+			Timers.IsTimerActive(Manager->AutoEndTurnTimer) || Timers.IsTimerPending(Manager->AutoEndTurnTimer));
+		Manager->OnTileResolved();
+		TestEqual(TEXT("The turn passes on"), Manager->ActivePlayerIndex, 0);
 		TestEqual(TEXT("The next round starts"), Manager->RoundNumber, 2);
 		TestEqual(TEXT("The next turn starts with the item choice"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
-		Players[0]->RequestEndTurn();
-		TestEqual(TEXT("End turn is rejected during the item choice"), Manager->CurrentPhase, ETurnPhase::ItemChoice);
+		TestFalse(TEXT("The item choice stops the countdown"), Timers.TimerExists(Manager->AutoEndTurnTimer));
 
-		// Key 5 of the key tester calls OnTileResolved directly on the server; that still ends the turn.
+		// Key 5 of the key tester calls OnTileResolved directly on the server; that also ends the turn.
 		Players[0]->RequestSkipItem();
 		Players[0]->RequestSpin();
 		TickUntilReelsStop(SlotMachine);
