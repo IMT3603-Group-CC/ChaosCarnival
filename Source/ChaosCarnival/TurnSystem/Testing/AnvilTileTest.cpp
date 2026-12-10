@@ -58,7 +58,7 @@ bool FAnvilTileTest::RunTest(const FString& Parameters)
 		if (!TestTrue(TEXT("Anvil mesh loads"), Model && Model->GetStaticMesh() != nullptr)) break;
 		const double StartHeight = Model->GetComponentLocation().Z;
 		Board.Manager->OnTileResolved();
-		TestEqual(TEXT("End turn waits for impact"), Board.Phase(), ETurnPhase::DroppingAnvil);
+		TestEqual(TEXT("The turn cannot end before the impact"), Board.Phase(), ETurnPhase::DroppingAnvil);
 		Board.World->TimeSeconds += 0.35;
 		Anvil->Tick(0.35f);
 		TestTrue(TEXT("Mesh descends"), Model->GetComponentLocation().Z < StartHeight);
