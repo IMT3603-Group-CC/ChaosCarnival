@@ -128,7 +128,7 @@ bool FMinigameTileTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("A minigame that can't start leaves the turn in ResolvingTile"),
 		Manager->CurrentPhase, ETurnPhase::ResolvingTile);
 	Manager->OnTileResolved();
-	TestEqual(TEXT("End Turn still works after a failed minigame start"), Manager->ActivePlayerIndex, 1);
+	TestEqual(TEXT("The turn still ends after a failed minigame start"), Manager->ActivePlayerIndex, 1);
 
 	// Player 2 lands on an ordinary tile.
 	Manager->SkipItem(1);
