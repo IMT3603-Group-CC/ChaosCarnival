@@ -96,7 +96,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="Audio")
 	TSoftObjectPtr<USoundBase> BoardMusic;
 
-	/** @brief Seconds the board music takes to fade in and out. */
+	/**
+	 * @brief Music looped in the main menu and the lobby (Main Menu Map and Lobby Map, under Multiplayer). It carries on
+	 * between the two and fades out when any other level opens. Tick Looping on the Sound Wave. Leave empty for no music.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Audio")
+	TSoftObjectPtr<USoundBase> MainMenuMusic;
+
+	/** @brief Seconds the board and main menu music take to fade in and out. */
 	UPROPERTY(Config, EditAnywhere, Category="Audio", meta=(ClampMin="0", Units="s"))
 	float MusicFadeTime = 1.0f;
 
