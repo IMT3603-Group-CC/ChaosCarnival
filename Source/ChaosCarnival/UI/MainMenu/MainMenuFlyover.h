@@ -7,6 +7,7 @@
 #include "MainMenuFlyover.generated.h"
 
 class APlayerController;
+class SWidget;
 class UCameraComponent;
 class ULevelStreamingDynamic;
 class UWorld;
@@ -23,6 +24,9 @@ class UWorld;
  * The route comes from the board's tiles (the TurnManager's Start Tile and each tile's links), so paths added
  * to the board are flown without any changes here. The board's gameplay actors stay idle, because the menu has
  * no board players.
+ *
+ * The first time the menu opens after the game starts, a splash screen ("Chaos Team Productions presents")
+ * covers the menu while the board loads. It stays up for at least SplashHoldTime, then the menu and the flight fade in.
  *
  * Place one in the main menu level. Menu widgets show the flight wherever they have no background of their own.
  */
@@ -100,6 +104,26 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Flyover|Sweep", meta = (ClampMin = "0", Units = "cm"))
 	float SweepBulge = 1500.f;
 
+	/** @brief Shows the splash screen the first time the menu opens after the game starts. */
+	UPROPERTY(EditAnywhere, Category = "Flyover|Splash")
+	bool bShowSplash = true;
+
+	/** @brief The splash screen's big line. */
+	UPROPERTY(EditAnywhere, Category = "Flyover|Splash")
+	FText SplashTitle = NSLOCTEXT("MainMenuFlyover", "SplashTitle", "Chaos Team Productions");
+
+	/** @brief The smaller line under the title. */
+	UPROPERTY(EditAnywhere, Category = "Flyover|Splash")
+	FText SplashSubtitle = NSLOCTEXT("MainMenuFlyover", "SplashSubtitle", "Presents");
+
+	/** @brief Least time the text stays fully shown. It stays longer if the board is still loading. */
+	UPROPERTY(EditAnywhere, Category = "Flyover|Splash", meta = (ClampMin = "0", Units = "s"))
+	float SplashHoldTime = 2.5f;
+
+	/** @brief How long the text takes to fade in, and to fade out again. */
+	UPROPERTY(EditAnywhere, Category = "Flyover|Splash", meta = (ClampMin = "0", Units = "s"))
+	float SplashTextFadeTime = 0.75f;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -115,6 +139,18 @@ private:
 		Cruise,
 		/** No board to fly over. The camera stays where it is. */
 		Hold
+	};
+
+	enum class ESplashState : uint8
+	{
+		/** No splash screen. */
+		None,
+		/** The text fades in and stays until SplashHoldTime has passed and the board has loaded. */
+		Showing,
+		/** The text fades out. */
+		Hiding,
+		/** The black behind the text fades out, together with the camera fade-in. */
+		Revealing
 	};
 
 	UPROPERTY(VisibleAnywhere, Category = "Flyover")
@@ -136,6 +172,18 @@ private:
 
 	/** @brief Fades the screen in from black, once. */
 	void FadeIn();
+
+	/** @brief Puts the splash screen over everything, if this is the first menu since the game started. */
+	void ShowSplash();
+
+	/** @brief Fades the splash screen's text and black in and out. */
+	void TickSplash(float DeltaSeconds);
+
+	/** @brief Takes the splash screen off the screen. */
+	void RemoveSplash();
+
+	/** @brief True while the splash text is up, so the flight waits to start until it is gone. */
+	bool IsSplashCovering() const;
 
 	/** @brief Copies the tile graph reachable from StartTile into Tiles, and works out the board's middle and size. */
 	bool ReadBoard(AActor* StartTile);
@@ -195,6 +243,13 @@ private:
 
 	/** True once the screen has started fading in. */
 	bool bFadedIn = false;
+
+	ESplashState SplashState = ESplashState::None;
+	/** Seconds since SplashState last changed. */
+	float SplashElapsed = 0.f;
+	float SplashTextOpacity = 0.f;
+	float SplashBlackOpacity = 1.f;
+	TSharedPtr<SWidget> SplashOverlay;
 
 	FRandomStream Random;
 };
