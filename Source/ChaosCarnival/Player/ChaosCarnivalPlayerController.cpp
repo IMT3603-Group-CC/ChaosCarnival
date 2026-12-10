@@ -570,6 +570,8 @@ void AChaosCarnivalPlayerController::ToggleMapView()
 	bShowingMap = true;
 	SetMapLightsOn(true);
 
+	AddUIInputRequest(MapCameras[0]);
+
 	// Only listened to while the map is shown, so it closes when the phase moves on.
 	MapViewGameState = GameState;
 	GameState->OnTurnStateChanged.AddUniqueDynamic(this, &ThisClass::HandleTurnStateChangedForMap);
@@ -580,6 +582,7 @@ void AChaosCarnivalPlayerController::CloseMapView()
 	bShowingMap = false;
 	SetMapLightsOn(false);
 	RestoreMapLightIntensities();
+	RemoveUIInputRequest(ZoomedMapCamera.Get());
 
 	// Glides back while the view blends away, so the map opens zoomed out next time.
 	MapCameraZoomTarget = MapCameraHomeLocation;
