@@ -114,8 +114,10 @@ directly. For testing, use the console commands
 ## Chaos shop
 
 Landing on a brown shop tile (a `BP_Tile` with the `ShopTile` tag) opens the
-native shop for that player. Press **Esc** or the back button to close it, then
-**End turn**. In non-shipping builds **B** opens the shop anywhere for testing.
+native shop for that player. The turn waits while the shop is open. Press **Esc**
+or the back button to close it, and the turn passes to the next player 2 seconds
+later (`AutoEndTurnDelay` on the `TurnManager`), as after any other tile. In
+non-shipping builds **B** opens the shop anywhere for testing.
 Players start with zero tickets. Minigames pay 10, 5, 3 and 1 tickets for first
 to fourth place, and ticket tiles give or take 3. When testing, add tickets
 through `TicketComponent`.
@@ -140,7 +142,8 @@ values and descriptions are in `Source/ChaosCarnival/Shop/ChaosShopCatalog.cpp`.
 ### Using items
 
 At the start of their turn, before spinning, the active player can use one item
-from their inventory or skip. The server checks every use:
+from their inventory or spin straight away. **Use item** is greyed out when the
+inventory is empty. The server checks every use:
 
 - **Weapons** hit a rival who is still in the match.
 - **Traps** are left on the tile the player stands on, one trap per tile. The
