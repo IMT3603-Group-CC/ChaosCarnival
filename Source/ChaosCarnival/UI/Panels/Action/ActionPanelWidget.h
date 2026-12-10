@@ -25,7 +25,7 @@ class CHAOSCARNIVAL_API UActionPanelWidget : public UHudPanelWidget
 	GENERATED_BODY()
 
 protected:
-	/** @brief Listens for clicks on the three buttons. */
+	/** @brief Listens for clicks on the buttons and for changes to this player's inventory. */
 	virtual void NativeOnInitialized() override;
 
 	/** @brief Stops the re-enable timer. */
@@ -49,7 +49,7 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Action Panel")
 	void OnUseItemRequested();
 
-	/** @brief Must be named "SkipItemButton". Enabled in ItemChoice. */
+	/** @brief Must be named "SkipItemButton". Enabled in ItemChoice when CanUseItem is true. */
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Action Panel")
 	TObjectPtr<UButton> SkipItemButton;
 
@@ -57,7 +57,10 @@ protected:
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Action Panel")
 	TObjectPtr<UButton> UseItemButton;
 
-	/** @brief Must be named "SpinButton". Enabled in ReadyForSlot. */
+	/**
+	 * @brief Must be named "SpinButton". Enabled in ReadyForSlot, and already in ItemChoice when CanUseItem is false:
+	 * then clicking it skips the item choice and spins.
+	 */
 	UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category="Action Panel")
 	TObjectPtr<UButton> SpinButton;
 
@@ -88,6 +91,10 @@ private:
 
 	UFUNCTION()
 	void HandleEndTurnClicked();
+
+	/** @brief Sets the buttons up again in ItemChoice, e.g. when the inventory replicates after the turn state. */
+	UFUNCTION()
+	void HandleInventoryChanged();
 
 	/** @brief Shows or hides the panel and enables the buttons for the current turn state. */
 	void RefreshActions(ETurnPhase Phase);

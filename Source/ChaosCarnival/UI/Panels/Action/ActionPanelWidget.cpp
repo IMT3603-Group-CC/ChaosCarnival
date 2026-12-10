@@ -29,6 +29,13 @@ void UActionPanelWidget::NativeOnInitialized()
 	{
 		EndTurnButton->OnClicked.AddUniqueDynamic(this, &UActionPanelWidget::HandleEndTurnClicked);
 	}
+
+	// The inventory can replicate after the turn state, so the buttons are set up again when it changes.
+	const APlayerController* PlayerController = GetOwningPlayer();
+	if (UInventoryComponent* Inventory = PlayerController ? PlayerController->FindComponentByClass<UInventoryComponent>() : nullptr)
+	{
+		Inventory->OnInventoryChanged.AddUniqueDynamic(this, &UActionPanelWidget::HandleInventoryChanged);
+	}
 }
 
 void UActionPanelWidget::NativeDestruct()
@@ -78,15 +85,17 @@ void UActionPanelWidget::RefreshActions(ETurnPhase Phase)
 		return;
 	}
 
-	SetButtonEnabled(SkipItemButton, bItemChoice);
-	SetButtonEnabled(UseItemButton, bItemChoice && CanUseItem());
-	SetButtonEnabled(SpinButton, bReadyForSlot);
+	// Without items there is nothing to choose: Skip item is not needed and Spin is available straight away.
+	const bool bHasItems = bItemChoice && CanUseItem();
+	SetButtonEnabled(SkipItemButton, bHasItems);
+	SetButtonEnabled(UseItemButton, bHasItems);
+	SetButtonEnabled(SpinButton, bReadyForSlot || (bItemChoice && !bHasItems));
 	SetButtonEnabled(EndTurnButton, bResolvingTile);
 
 	if (StatusText)
 	{
-		StatusText->SetText(bItemChoice ? LOCTEXT("ItemChoiceStatus", "Your turn: use or skip an item")
-			: bReadyForSlot ? LOCTEXT("ReadyForSlotStatus", "Spin!")
+		StatusText->SetText(bHasItems ? LOCTEXT("ItemChoiceStatus", "Your turn: use or skip an item")
+			: (bItemChoice || bReadyForSlot) ? LOCTEXT("ReadyForSlotStatus", "Spin!")
 			: LOCTEXT("ResolvingTileStatus", "Done? End your turn"));
 	}
 
@@ -145,9 +154,18 @@ void UActionPanelWidget::CloseItemUseScreen()
 
 void UActionPanelWidget::HandleSpinClicked()
 {
+	// Read before the requests: on the host the skip below changes the phase straight away.
+	const bool bSkipItemFirst = GetTurnPhase() == ETurnPhase::ItemChoice;
+
 	LockButtons();
 	if (AChaosCarnivalPlayerController* PlayerController = GetChaosPlayerController())
 	{
+		// Spin is enabled in ItemChoice only when the player has no items. The server still waits for an item
+		// choice, so skip it first. Both requests are reliable RPCs on the same controller, so they arrive in order.
+		if (bSkipItemFirst)
+		{
+			PlayerController->RequestSkipItem();
+		}
 		PlayerController->RequestSpin();
 	}
 }
@@ -158,6 +176,17 @@ void UActionPanelWidget::HandleEndTurnClicked()
 	if (AChaosCarnivalPlayerController* PlayerController = GetChaosPlayerController())
 	{
 		PlayerController->RequestEndTurn();
+	}
+}
+
+void UActionPanelWidget::HandleInventoryChanged()
+{
+	// Only ItemChoice depends on the inventory. While a click waits for an answer the buttons stay locked.
+	const UWorld* World = GetWorld();
+	const bool bWaitingForServer = World && World->GetTimerManager().IsTimerActive(RequestTimeoutTimer);
+	if (GetTurnPhase() == ETurnPhase::ItemChoice && !bWaitingForServer)
+	{
+		RefreshActions(ETurnPhase::ItemChoice);
 	}
 }
 
