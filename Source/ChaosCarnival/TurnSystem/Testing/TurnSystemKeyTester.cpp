@@ -464,7 +464,7 @@ void ATurnSystemKeyTester::ShowMessage(const FString& Message, const FColor& Col
 {
 	UE_LOG(LogTemp, Display, TEXT("TurnSystemKeyTester: %s"), *Message);
 
-	if (GEngine)
+	if (GEngine && bShowStatusOnScreen)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, Seconds, Color, Message);
 	}

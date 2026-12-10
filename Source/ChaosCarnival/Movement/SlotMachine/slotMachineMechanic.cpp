@@ -522,10 +522,6 @@ void USlotMachineMechanic::FinishSpin()
 	}
 
 	UE_LOG(LogTemp, Log, TEXT("Slot machine rolled: %s"), *ValuesText);
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Yellow, FString::Printf(TEXT("Rolled %s"), *ValuesText));
-	}
 
 	OnSpinFinished.Broadcast(Values);
 

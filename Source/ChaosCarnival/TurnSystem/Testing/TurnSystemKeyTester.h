@@ -30,7 +30,7 @@ class UHealthComponent;
 //      and the turn finishes by itself after a value is picked (panel, keys 1-4 here, or the prompt).
 //   0  Kill the active player (health to 0). The turn passes on, and the game ends when one player is left.
 //   H  Hurt the active player. At 0 health they die, just like pressing 0.
-// Every player's health is shown on screen. The turn starts once all players have joined,
+// Turn on Show Status On Screen to see the turn state, every player's health, this key list and what each key did. The turn starts once all players have joined,
 // so play with the TurnManager's PlayerCount (Listen Server, 4 players).
 UCLASS()
 class CHAOSCARNIVAL_API ATurnSystemKeyTester : public AActor
@@ -60,9 +60,10 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Turn Test")
 	TObjectPtr<ATurnManager> TurnManager;
 
-	// Show the current turn state and the key list on screen.
+	// Show the current turn state, every player's health, the key list and the tester's messages on screen.
+	// Off by default, so the host does not see them; the messages still go to the Output Log.
 	UPROPERTY(EditAnywhere, Category = "Turn Test")
-	bool bShowStatusOnScreen = true;
+	bool bShowStatusOnScreen = false;
 
 	// Damage dealt to the active player by the H key.
 	UPROPERTY(EditAnywhere, Category = "Turn Test", meta = (ClampMin = "1"))
