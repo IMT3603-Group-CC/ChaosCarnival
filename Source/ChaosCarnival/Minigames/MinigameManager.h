@@ -101,7 +101,8 @@ public:
 	 * Picks a random minigame that hasn't been played yet and starts loading its level.
 	 * The players are moved into it once it has loaded. Once every minigame has been played, they can all be picked again.
 	 *
-	 * @return true if a minigame is loading; false if there are no minigame levels, one is already running, or there are no players
+	 * Skips the minigame if suspensions leave a player without an opponent.
+	 * @return true if a minigame is loading
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Minigame")
 	bool StartRandomMinigame();

@@ -4,6 +4,8 @@
 #include "Player/ChaosCarnivalPlayerController.h"
 #include "Movement/SlotMachine/slotMachineMechanic.h"
 #include "Minigames/MinigameManager.h"
+#include "Results/MatchWinnerLibrary.h"
+#include "Player/PlayerResources/JokerCardComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
@@ -341,6 +343,12 @@ void ATurnManager::EndRound()
 		return;
 	}
 
+	AChaosCarnivalPlayerState* UnopposedPlayer = nullptr;
+	UMatchWinnerLibrary::GetMinigamePlayers(this, &UnopposedPlayer);
+	if (UnopposedPlayer)
+	{
+		UnopposedPlayer->GetJokerCardComponent()->AddJokerCards(1);
+	}
 	StartNextRound();
 }
 

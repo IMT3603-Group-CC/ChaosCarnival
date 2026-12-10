@@ -524,6 +524,7 @@ private:
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
+	friend class FSuspensionTileTest;
 	friend class FItemUseTest;
 	friend class FWeaponEffectsTest;
 	friend class FWeaponKnockoutTest;
