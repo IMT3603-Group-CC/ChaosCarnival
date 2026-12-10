@@ -22,9 +22,9 @@ AHighStrikerMinigame::AHighStrikerMinigame()
 		"Space or left mouse button: mash"
 	);
 	Instructions = LOCTEXT(
-		"Instructions",
-		"Mash as fast as you can to send your ball up your tower.\n"
-		"The first to ring the bell wins. If time runs out first, the highest ball wins."
+	   "Instructions",
+	   "Wait for the clock to say GO, then mash as fast as you can to send your ball up your tower.\n"
+	   "The first to ring the bell wins. If time runs out first, the highest ball wins."
 	);
 
 	TimeLimit = 0.f;
@@ -66,6 +66,7 @@ void AHighStrikerMinigame::BeginPlay()
  */
 void AHighStrikerMinigame::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	GetWorldTimerManager().ClearTimer(CountdownTimer);
 	GetWorldTimerManager().ClearTimer(StandaloneStartTimer);
 	GetWorldTimerManager().ClearTimer(MashTimer);
 	GetWorldTimerManager().ClearTimer(FinishTimer);
@@ -94,7 +95,7 @@ void AHighStrikerMinigame::StartWithEveryone()
 void AHighStrikerMinigame::RegisterPress(AHighStrikerPawn* Pawn)
 {
 	AChaosCarnivalPlayerState* Player = Pawn ? Pawn->GetPlayerState<AChaosCarnivalPlayerState>() : nullptr;
-	if (!IsRunning() || bMashOver || !Player || !GetPlayers().Contains(Player))
+	if (!IsRunning() || !bMashStarted || bMashOver || !Player || !GetPlayers().Contains(Player))
 	{
 		return;
 	}
@@ -151,19 +152,49 @@ void AHighStrikerMinigame::OnMinigameStarted_Implementation()
 	}
 
 	bMashOver = false;
+	bMashStarted = false;
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("High Striker: Started with %d players, target %d presses. GO in %.1f seconds."),
+		MinigamePlayers.Num(),
+		TargetPresses,
+		CountdownTime
+	);
+
+	// A timer with 0 seconds would never fire, so start right away instead.
+	if (CountdownTime <= 0.f)
+	{
+		StartMash();
+		return;
+	}
+
+	// The server's own timer decides when presses count. The clock Blueprint only shows it.
+	GetWorldTimerManager().SetTimer(CountdownTimer, this, &AHighStrikerMinigame::StartMash, CountdownTime, false);
+	OnCountdownStarted.Broadcast(CountdownTime);
+}
+
+/**
+ * Ends the countdown. Presses count from now on, and the MashTime clock starts.
+ */
+void AHighStrikerMinigame::StartMash()
+{
+	// In case the minigame was finished while the countdown ran.
+	if (!IsRunning() || bMashOver)
+	{
+		return;
+	}
+
+	bMashStarted = true;
 
 	// When the time runs out, EndMash locks the presses without ringing a bell.
 	if (MashTime > 0.f)
 	{
 		GetWorldTimerManager().SetTimer(MashTimer, this, &AHighStrikerMinigame::EndMash, MashTime, false);
 	}
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("High Striker: Started with %d players, target %d presses."),
-		MinigamePlayers.Num(),
-		TargetPresses
-	);
+
+	UE_LOG(LogTemp, Warning, TEXT("High Striker: GO!"));
 }
 
 /**

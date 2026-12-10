@@ -9,6 +9,13 @@ class AHighStrikerPawn;
 class ACameraActor;
 
 /**
+ * Fired on the server when the countdown starts. The countdown clock Blueprint listens for it.
+ *
+ * @param Seconds How long until GO
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHighStrikerCountdownStarted, float, Seconds);
+
+/**
  * High Striker: players mash a button to send a ball up their tower, and the first to reach the target wins.
  *
  * Every player gets their own tower, and everyone sees every ball climb as its player presses.
@@ -39,6 +46,10 @@ public:
 	 * minigame starts. Called each time a player takes control of their tower. Does nothing once the minigame runs.
 	 */
 	void PlaceTowersBeforeStart();
+	
+	/** Fired on the server when the countdown starts. The countdown clock Blueprint binds to this. */
+	UPROPERTY(BlueprintAssignable, Category = "High Striker")
+	FHighStrikerCountdownStarted OnCountdownStarted;
 
 protected:
 	/** Starts the minigame on its own when the level is opened without a MinigameManager, for testing. */
@@ -71,6 +82,10 @@ protected:
 	/** How long players can mash before the presses lock without a bell. 0 means only reaching the target ends it. */
 	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
 	float MashTime = 30.f;
+	
+	/** How long the 3, 2, 1 countdown lasts before presses count. 0 skips it. */
+	UPROPERTY(EditAnywhere, Category = "High Striker", meta = (ClampMin = "0", Units = "s"))
+	float CountdownTime = 3.f;
 
 	/**
 	 * How long to wait after the presses lock before the minigame finishes,
@@ -116,6 +131,14 @@ private:
 
 	/** True once the mashing is over. Presses no longer count after that. */
 	bool bMashOver = false;
+	
+	/** Server only: ends the countdown. Presses count from now on, and MashTime starts. */
+	void StartMash();
+
+	/** True once the countdown is over. Presses before that don't count. */
+	bool bMashStarted = false;
+
+	FTimerHandle CountdownTimer;
 
 	FTimerHandle MashTimer;
 	FTimerHandle FinishTimer;
