@@ -1,6 +1,7 @@
 #include "Monsters/BoardMonster.h"
 #include "Monsters/BoardMonsterManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
+#include "TurnSystem/BoardPathTypes.h"
 #include "TurnSystem/TurnManager.h"
 #include "Components/PointLightComponent.h"
 #include "Sound/SoundBase.h"
@@ -17,9 +18,28 @@ AThornmantle::AThornmantle()
 void AThornmantle::Initialize(ABoardMonsterManager& Board, AActor* Tile, int32 Player)
 {
 	Super::Initialize(Board, Tile, INDEX_NONE);
+	PlaceOnCurrentTile();
 	RoundsLeft = FMath::Max(1, Board.BlockingRounds);
 	LastCountedRound = Board.Turns->GetRoundNumber();
 	SetState(EMonsterState::SelectingTile);
+}
+
+void AThornmantle::PlaceOnCurrentTile()
+{
+	const FVector Location = CurrentTile->GetActorLocation();
+	FRotator Facing = GetActorRotation();
+	for (const AActor* Next : FBoardTileLinks::GetNextTiles(CurrentTile))
+	{
+		const FVector Outgoing = (Next->GetActorLocation() - Location).GetSafeNormal2D();
+		if (!Outgoing.IsNearlyZero())
+		{
+			// Thornmantle's snout points along local -Y, so the body's -90 yaw faces it backward on the actor.
+			Facing = Outgoing.Rotation();
+			break;
+		}
+	}
+	SetActorLocationAndRotation(Location, Facing);
+	Movement->StopTravel(false);
 }
 
 void AThornmantle::Act()
@@ -47,8 +67,7 @@ void AThornmantle::Think()
 			return;
 		}
 		CurrentTile = Alternatives[FMath::RandHelper(Alternatives.Num())];
-		SetActorLocation(CurrentTile->GetActorLocation());
-		Movement->StopTravel(false);
+		PlaceOnCurrentTile();
 	}
 	Manager->Block(CurrentTile);
 	SetState(EMonsterState::Blocking);

@@ -153,5 +153,6 @@ protected:
 	virtual void Think() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 private:
+	void PlaceOnCurrentTile();
 	int32 LastCountedRound = 0;
 };

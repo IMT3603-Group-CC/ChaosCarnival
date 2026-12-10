@@ -6,6 +6,7 @@
 #include "Monsters/BoardMonster.h"
 #include "Monsters/MonsterSpawnCamera.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Tiles/TileManager.h"
 #include "EngineUtils.h"
 #include "UObject/Script.h"
@@ -222,12 +223,15 @@ bool FBoardThornmantleTest::RunTest(const FString&)
 	B.Tiles[5]->Tags.Add(TEXT("ShopTile"));
 	TestFalse(TEXT("A block may not remove access to a shop"), M->SafeToBlock(B.Tiles[5]));
 	B.Tiles[5]->Tags.Remove(TEXT("ShopTile"));
+	B.Tiles[6]->SetActorLocation(B.Tiles[5]->GetActorLocation() + FVector(0, 300, 50));
 	B.LandFrom(0);
 	B.FinishMonster();
 	auto* Blocker = Cast<AThornmantle>(M->ActiveMonster);
 	if (!TestNotNull(TEXT("Spawned blocker"), Blocker))
 		return false;
 	TestEqual(TEXT("Safe branch selected"), M->BlockedTile.Get(), B.Tiles[5]);
+	TestTrue(TEXT("Thornmantle faces away from the next tile and stays upright"),
+	         (-Blocker->Body->GetRightVector()).Equals(-FVector::RightVector, .001));
 	TestFalse(TEXT("Blocked branch removed from movement"),
 	          FBoardTileLinks::GetNextTiles(B.Tiles[4]).Contains(B.Tiles[5]));
 	B.Manager->OnTileResolved();
