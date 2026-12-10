@@ -1,4 +1,5 @@
 #include "Multiplayer/LobbySlab.h"
+#include "Audio/GameSounds.h"
 
 #include "Multiplayer/LobbyPlayerState.h"
 #include "Multiplayer/UI/LobbySlabWidget.h"
@@ -27,6 +28,9 @@ namespace
 
 	/** The ring glows a little even with nobody on the slab, so the empty slabs can be seen. */
 	constexpr float EmptyRingGlow = 0.6f;
+
+	/** Seconds after the lobby opens before joins make a sound, so the players already in don't all pop at once. */
+	constexpr float QuietStartSeconds = 1.0f;
 
 	/** Size of the plain round stage used when the slab has no Stage Mesh. */
 	constexpr float PlainStageRadius = 90.0f;
@@ -144,8 +148,31 @@ void ALobbySlab::Tick(float DeltaSeconds)
 		RingMaterial->SetScalarParameterValue(GlowParameter, FMath::Lerp(EmptyRingGlow, RingGlow, Lit));
 	}
 
+	PlaySounds(Player);
 	ShowCharacter(Player ? Player->GetCharacterIndex() : INDEX_NONE);
 	UpdateLabel(Player);
+}
+
+void ALobbySlab::PlaySounds(const ALobbyPlayerState* Player)
+{
+	const bool bJoined = Player && !ShownPlayer.IsValid();
+	const bool bSwapped = Player && Player == ShownPlayer.Get() && ShownCharacter != INDEX_NONE
+		&& Player->GetCharacterIndex() != ShownCharacter;
+	ShownPlayer = Player;
+	if (GetGameTimeSinceCreation() < QuietStartSeconds)
+	{
+		return;
+	}
+
+	const UGameSounds& Sounds = UGameSounds::Get();
+	if (bJoined)
+	{
+		UGameSounds::Play(this, Sounds.LobbyJoin);
+	}
+	else if (bSwapped)
+	{
+		UGameSounds::Play(this, Sounds.CharacterSwap);
+	}
 }
 
 const ALobbyPlayerState* ALobbySlab::FindPlayer() const

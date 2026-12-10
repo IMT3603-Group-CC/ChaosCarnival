@@ -41,6 +41,8 @@ public:
     static constexpr float PanelWidth = 780.f;
     /** Seconds the panel takes to slide in. */
     static constexpr float IntroSeconds = 0.35f;
+    /** Seconds after the bell or the till that the barker speaks. */
+    static constexpr float BarkerDelay = 0.4f;
 protected:
     virtual void NativeOnInitialized() override;
     virtual void NativeDestruct() override;

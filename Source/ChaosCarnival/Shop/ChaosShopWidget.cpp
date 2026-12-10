@@ -1,4 +1,5 @@
 #include "Shop/ChaosShopWidget.h"
+#include "Audio/GameSounds.h"
 #include "Shop/ChaosShopCatalog.h"
 #include "UI/ItemIcon.h"
 #include "ShopTransactionComponent.h"
@@ -127,6 +128,16 @@ void UChaosShopWidget::Refresh()
 
 void UChaosShopWidget::PlayIntro()
 {
+    // The bell, then the barker: a welcome, or a word to a player who can't afford anything.
+    const UGameSounds& Sounds = UGameSounds::Get();
+    const UTicketComponent* Tickets = BoundTickets.Get();
+    const bool bCanAffordAny = Tickets && BuyButtons.ContainsByPredicate([Tickets](const UChaosShopBuyButton* Button)
+    {
+        return Button->Item && Tickets->CanAfford(Button->Item->Price);
+    });
+    UGameSounds::Play(this, Sounds.ShopBell);
+    UGameSounds::Play(this, bCanAffordAny ? Sounds.ShopWelcome : Sounds.NotEnoughTickets, BarkerDelay);
+
     IntroElapsed = 0.f;
     bPlayingIntro = true;
     Panel->SetRenderTranslation(FVector2D(PanelWidth + 48.f, 0));
@@ -175,6 +186,12 @@ void UChaosShopWidget::Unbind()
 
 void UChaosShopWidget::PurchaseResult(bool bSuccess, const FText& Message)
 {
+    const UGameSounds& Sounds = UGameSounds::Get();
+    UGameSounds::Play(this, bSuccess ? Sounds.ShopBuy : Sounds.ShopDenied);
+    if (bSuccess)
+    {
+        UGameSounds::Play(this, Sounds.Sold, BarkerDelay);
+    }
     Feedback->SetText(Message);
     Feedback->SetColorAndOpacity(FSlateColor(bSuccess ? FLinearColor(0.3f, 1.f, 0.6f) : FLinearColor(1.f, 0.4f, 0.3f)));
 }
