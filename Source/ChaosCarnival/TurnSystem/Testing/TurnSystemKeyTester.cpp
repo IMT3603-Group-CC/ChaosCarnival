@@ -32,6 +32,11 @@ ATurnSystemKeyTester::ATurnSystemKeyTester()
 void ATurnSystemKeyTester::BeginPlay()
 {
 	Super::BeginPlay();
+
+#if UE_BUILD_SHIPPING
+	// Test tool only: in shipping builds the test keys and status text are off, even if it is placed in a level.
+	SetActorTickEnabled(false);
+#else
 	if (GetNetMode() == NM_Client)
 	{
 		SetActorTickEnabled(false);
@@ -55,6 +60,7 @@ void ATurnSystemKeyTester::BeginPlay()
 	TurnManager->OnSlotRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleSlotRequested);
 	TurnManager->OnGameOver.AddDynamic(this, &ATurnSystemKeyTester::HandleGameOver);
 	TurnManager->OnMoveRequested.AddDynamic(this, &ATurnSystemKeyTester::HandleMoveRequested);
+#endif
 }
 
 void ATurnSystemKeyTester::Tick(float DeltaSeconds)
