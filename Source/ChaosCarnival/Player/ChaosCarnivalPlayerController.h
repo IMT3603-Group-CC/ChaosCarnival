@@ -297,6 +297,9 @@ protected:
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	/** @brief Glides the map camera towards its zoom target. Runs for the local player only. */
+	virtual void PlayerTick(float DeltaTime) override;
+
 private:
 	/** @brief The paths of the current fork, sorted left to right. Empty when there is no choice to make. */
 	UPROPERTY(Transient)
@@ -388,4 +391,43 @@ private:
 	/** @brief Closes the map view when the phase moves on, e.g. when the slot machine is spun. */
 	UFUNCTION()
 	void HandleTurnStateChangedForMap(ETurnPhase Phase, int32 ActivePlayerIndex, int32 RoundNumber);
+
+	/**
+	 * @brief How far the map view can zoom in, as a part of the distance from the map camera to the board.
+	 * 0.7 lets the camera move 70 % of the way down. Higher than about 0.9 can clip into tall props.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category="Map View", meta=(ClampMin="0", ClampMax="0.95"))
+	float MapMaxZoom = 0.7f;
+
+	/** @brief Mouse wheel clicks from fully zoomed out to fully zoomed in. */
+	UPROPERTY(EditDefaultsOnly, Category="Map View", meta=(ClampMin="1"))
+	int32 MapZoomSteps = 6;
+
+	/** @brief How fast the map camera glides to a new zoom. Higher is snappier; 0 jumps at once. */
+	UPROPERTY(EditDefaultsOnly, Category="Map View", meta=(ClampMin="0"))
+	float MapZoomSpeed = 10.f;
+
+	/** @brief The map camera being zoomed. Only this machine's copy is moved, so other players are not affected. */
+	TWeakObjectPtr<AActor> ZoomedMapCamera;
+
+	/** @brief Where the map camera was placed in the level. Zooming fully out returns it here. */
+	FVector MapCameraHomeLocation = FVector::ZeroVector;
+
+	/** @brief Where the map camera glides to. Set back to MapCameraHomeLocation when the map closes. */
+	FVector MapCameraZoomTarget = FVector::ZeroVector;
+
+	/** @brief Distance from the map camera's home to the board straight ahead, which MapMaxZoom is a part of. */
+	float MapCameraBoardDistance = 0.f;
+
+	/** @brief Remembers Camera as the one to zoom and measures how far below it the board is. Once per camera. */
+	void PrepareMapZoom(AActor* Camera);
+
+	/** @brief Mouse wheel up: moves the map camera towards the point under the cursor. Only while the map is shown. */
+	void ZoomMapIn();
+
+	/** @brief Mouse wheel down: moves the map camera back towards its home. Only while the map is shown. */
+	void ZoomMapOut();
+
+	/** @brief Moves the zoom target one wheel step in (true) or out (false). */
+	void StepMapZoom(bool bZoomIn);
 };

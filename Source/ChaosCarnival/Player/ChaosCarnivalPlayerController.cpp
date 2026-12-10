@@ -11,6 +11,7 @@
 #include "Settings/ChaosCarnivalSettings.h"
 #include "Core/ChaosCarnivalGameState.h"
 #include "Engine/World.h"
+#include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/LightComponent.h"
 #include "Engine/Engine.h"
@@ -61,6 +62,9 @@ void AChaosCarnivalPlayerController::SetupInputComponent()
 #endif
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ThisClass::ToggleMapView);
+	// Not consumed, so anything else listening to the wheel still gets it when the map is closed.
+	InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ThisClass::ZoomMapIn).bConsumeInput = false;
+	InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ThisClass::ZoomMapOut).bConsumeInput = false;
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
@@ -536,6 +540,8 @@ void AChaosCarnivalPlayerController::ToggleMapView()
 		return;
 	}
 
+	PrepareMapZoom(MapCameras[0]);
+
 	// Remembered so M goes back to the same view, e.g. the slot machine camera rather than the pawn.
 	ViewTargetBeforeMap = GetViewTarget();
 	SetViewTargetWithBlend(MapCameras[0], MapViewBlendTime, VTBlend_EaseInOut, 2.f);
@@ -551,6 +557,9 @@ void AChaosCarnivalPlayerController::CloseMapView()
 {
 	bShowingMap = false;
 	SetMapLightsOn(false);
+
+	// Glides back while the view blends away, so the map opens zoomed out next time.
+	MapCameraZoomTarget = MapCameraHomeLocation;
 
 	if (AChaosCarnivalGameState* GameState = MapViewGameState.Get())
 	{
@@ -654,6 +663,113 @@ void AChaosCarnivalPlayerController::SetMapLightsOn(bool bOn)
 		{
 			Light->SetVisibility(bOn);
 		}
+	}
+}
+
+namespace
+{
+	/** How far the map zoom looks for the board below the map camera. */
+	constexpr float MapZoomTraceLength = 100000.f;
+
+	/** Board distance used when the trace finds nothing, e.g. the board has no collision. */
+	constexpr float MapZoomFallbackBoardDistance = 3000.f;
+
+	/** @brief The direction the map camera looks: its camera component if it has one, otherwise the actor. */
+	FVector GetMapCameraForward(const AActor* Camera)
+	{
+		const UCameraComponent* CameraComponent = Camera->FindComponentByClass<UCameraComponent>();
+		return CameraComponent ? CameraComponent->GetForwardVector() : Camera->GetActorForwardVector();
+	}
+}
+
+void AChaosCarnivalPlayerController::PrepareMapZoom(AActor* Camera)
+{
+	// Same camera as before: keep the home, since it may still be gliding back from the last zoom.
+	if (ZoomedMapCamera.Get() == Camera)
+	{
+		return;
+	}
+
+	ZoomedMapCamera = Camera;
+	MapCameraHomeLocation = Camera->GetActorLocation();
+	MapCameraZoomTarget = MapCameraHomeLocation;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MapZoomTrace), false, Camera);
+	Params.AddIgnoredActor(GetPawn());
+	FHitResult Hit;
+	const FVector End = MapCameraHomeLocation + GetMapCameraForward(Camera) * MapZoomTraceLength;
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, MapCameraHomeLocation, End, ECC_Visibility, Params);
+	MapCameraBoardDistance = bHit ? Hit.Distance : MapZoomFallbackBoardDistance;
+}
+
+void AChaosCarnivalPlayerController::ZoomMapIn()
+{
+	StepMapZoom(true);
+}
+
+void AChaosCarnivalPlayerController::ZoomMapOut()
+{
+	StepMapZoom(false);
+}
+
+void AChaosCarnivalPlayerController::StepMapZoom(bool bZoomIn)
+{
+	AActor* Camera = ZoomedMapCamera.Get();
+	if (!bShowingMap || !Camera)
+	{
+		return;
+	}
+
+	// Depth is how far the target is in front of home along the view, so it is the same wherever the cursor was.
+	const FVector Forward = GetMapCameraForward(Camera);
+	const FVector Offset = MapCameraZoomTarget - MapCameraHomeLocation;
+	const float Depth = FVector::DotProduct(Offset, Forward);
+	const float MaxDepth = MapCameraBoardDistance * MapMaxZoom;
+	const float Step = MaxDepth / MapZoomSteps;
+
+	if (bZoomIn)
+	{
+		const float NewDepth = FMath::Min(Depth + Step, MaxDepth);
+		if (NewDepth <= Depth)
+		{
+			return;
+		}
+
+		// Moving along the ray under the cursor keeps that spot under the cursor. Without a cursor, zoom to the middle.
+		FVector RayOrigin;
+		FVector Direction;
+		if (!DeprojectMousePositionToWorld(RayOrigin, Direction) || FVector::DotProduct(Direction, Forward) < 0.1f)
+		{
+			Direction = Forward;
+		}
+		MapCameraZoomTarget += Direction * ((NewDepth - Depth) / FVector::DotProduct(Direction, Forward));
+	}
+	else
+	{
+		// Shrinks the offset towards home rather than moving along the cursor, so zooming fully out always ends at home.
+		const float NewDepth = FMath::Max(Depth - Step, 0.f);
+		MapCameraZoomTarget = Depth > KINDA_SMALL_NUMBER
+			? MapCameraHomeLocation + Offset * (NewDepth / Depth)
+			: MapCameraHomeLocation;
+	}
+}
+
+void AChaosCarnivalPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	AActor* Camera = ZoomedMapCamera.Get();
+	if (!Camera)
+	{
+		return;
+	}
+
+	const FVector Location = Camera->GetActorLocation();
+	if (!Location.Equals(MapCameraZoomTarget, 0.1f))
+	{
+		Camera->SetActorLocation(MapZoomSpeed > 0.f
+			? FMath::VInterpTo(Location, MapCameraZoomTarget, DeltaTime, MapZoomSpeed)
+			: MapCameraZoomTarget);
 	}
 }
 
