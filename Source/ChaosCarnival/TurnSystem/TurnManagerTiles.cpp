@@ -107,7 +107,7 @@ void ATurnManager::HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> T
 	else if (UHealthComponent* Health = Player->GetHealthComponent())
 	{
 		FDamageInfo Hit;
-		Hit.Amount = 5;
+		Hit.Amount = 20;
 		Hit.SourceType = EDamageSourceType::Trap;
 		Hit.DamageCauser = Player->CurrentTile;
 		if (Movement) Movement->MulticastAnvilImpact(false, Health->GetHealth() <= Hit.Amount);

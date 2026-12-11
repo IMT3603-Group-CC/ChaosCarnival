@@ -39,7 +39,7 @@ bool FAnvilTileTest::RunTest(const FString& Parameters)
 		if (Index == 1)
 		{
 			FDamageInfo Setup;
-			Setup.Amount = Health->GetHealth() - 5;
+			Setup.Amount = Health->GetHealth() - 20;
 			Health->ApplyDamage(Setup);
 		}
 		const int32 Before = Health->GetHealth();
@@ -69,13 +69,13 @@ bool FAnvilTileTest::RunTest(const FString& Parameters)
 			FEditorScriptExecutionGuard ScriptGuard;
 			Anvil->Tick(0.4f);
 		}
-		TestEqual(TEXT("Impact costs five HP"), Health->GetHealth(), Before - 5);
+		TestEqual(TEXT("Impact costs 20 HP"), Health->GetHealth(), Before - 20);
 		TestEqual(TEXT("Impact plays the fall"), GetNameSafe(Playing()), FString(TEXT("A_CC_AnvilFall")));
 		TestEqual(TEXT("Damage is attributed to the landing tile"), Health->GetLastDamageInfo().DamageCauser.Get(), Board.Tiles[2]);
 		Board.World->TimeSeconds += 0.25;
 		Anvil->Tick(0.25f);
 		TestTrue(TEXT("The finished anvil is removed"), !IsValid(Anvil) || Anvil->IsActorBeingDestroyed());
-		TestEqual(TEXT("The hit applies once"), Health->GetHealth(), Before - 5);
+		TestEqual(TEXT("The hit applies once"), Health->GetHealth(), Before - 20);
 		Body->Stop();
 		Movement->TickComponent(0.f, LEVELTICK_All, nullptr);
 		if (Index == 0)
