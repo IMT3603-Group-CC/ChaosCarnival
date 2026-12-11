@@ -184,6 +184,14 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 	B.Advance(1.f);
 	TestEqual(TEXT("Hunter stays on its spawn tile during the camera reveal"), Hunter->State, EMonsterState::Spawning);
 	TestTrue(TEXT("Camera frames the original position before the hunt"), Hunter->CurrentTile == B.Tiles[0]);
+	APawn* TargetPawn = B.Players[0]->GetPawn();
+	TargetPawn->SetActorRotation(FRotator(0, 135, 0));
+	B.Advance(M->SpawnCameraSeconds);
+	TestEqual(TEXT("Hunter pursues before the bite"), Hunter->State, EMonsterState::Pursuing);
+	B.Advance(1.f);
+	TestEqual(TEXT("Hunter bites on arrival"), Hunter->State, EMonsterState::Attacking);
+	TestTrue(TEXT("The biting model faces the same way as the target pawn"),
+	         (-Hunter->Body->GetRightVector()).Equals(TargetPawn->GetActorForwardVector(), .001));
 	B.FinishMonster();
 	TestEqual(TEXT("Owner loses exactly ten HP"), B.States[0]->GetHealthComponent()->GetHealth(), Before - 10);
 	TestEqual(TEXT("Hunter arrives on target's logical tile"), Hunter->CurrentTile.Get(), B.Tiles[1]);

@@ -10,6 +10,7 @@ DerivedDataCache/
 /StagedBuilds/
 dev/
 SourceArt/
+Content/Showcases/*
 
 # Keep platform resources, icons, and packaging configuration in Build.
 # Only generated file-order data is ignored here.
