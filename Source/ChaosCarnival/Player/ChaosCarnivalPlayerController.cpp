@@ -306,11 +306,11 @@ void AChaosCarnivalPlayerController::ClientClearSlotChoices_Implementation()
 	ClearPendingSlotChoices();
 }
 
-void AChaosCarnivalPlayerController::ClientShowSabotageMessage_Implementation(APlayerState* By, APlayerState* To, const FText& Message)
+void AChaosCarnivalPlayerController::ClientShowSabotageMessage_Implementation(APlayerState* By, APlayerState* To, const FText& Message, bool bMonsterMessage)
 {
 	if (AChaosCarnivalHUD* CarnivalHud = GetHUD<AChaosCarnivalHUD>())
 	{
-		CarnivalHud->ShowSabotageMessage(By, To, Message);
+		CarnivalHud->ShowSabotageMessage(By, To, Message, bMonsterMessage);
 	}
 }
 

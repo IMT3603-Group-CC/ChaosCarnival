@@ -39,7 +39,7 @@ public:
 	 * @param By The player who caused it, or null.
 	 * @param To The player it happened to, or null.
 	 */
-	void ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message);
+	void ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message, bool bMonsterMessage);
 	void RefreshMonsterStatus();
 	TWeakObjectPtr<ABoardMonsterManager> MonsterManager;
 

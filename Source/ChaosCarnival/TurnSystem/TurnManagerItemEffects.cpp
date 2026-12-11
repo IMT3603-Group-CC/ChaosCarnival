@@ -434,7 +434,7 @@ void ATurnManager::LaunchToTile(int32 PlayerIndex, AActor* Tile, float Duration)
  * Sends the message to every player's machine, where the HUD shows it, and fires OnSabotageReported.
  * By and To let each machine colour the message: red if it hit the local player, green if they caused it.
  */
-void ATurnManager::ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalPlayerState* To, const FText& Message)
+void ATurnManager::ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalPlayerState* To, const FText& Message, bool bMonsterMessage)
 {
 	if (Message.IsEmpty())
 	{
@@ -451,7 +451,7 @@ void ATurnManager::ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalP
 
 		if (AChaosCarnivalPlayerController* CarnivalPlayer = Cast<AChaosCarnivalPlayerController>(Player))
 		{
-			CarnivalPlayer->ClientShowSabotageMessage(By, To, Message);
+			CarnivalPlayer->ClientShowSabotageMessage(By, To, Message, bMonsterMessage);
 		}
 	}
 	OnSabotageReported.Broadcast(By, To, Message);

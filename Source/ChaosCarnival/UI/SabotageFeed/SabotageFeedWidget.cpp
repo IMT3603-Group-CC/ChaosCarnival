@@ -23,12 +23,14 @@ void USabotageFeedWidget::NativeOnInitialized()
 
 void USabotageFeedWidget::SetMonsterStatus(const FText& Message)
 {
-	if (!MonsterStatus) return;
+	if (!MonsterStatus || MonsterStatus->GetText().EqualTo(Message)) return;
 	MonsterStatus->SetText(Message);
+	MonsterStatusSecondsLeft = Message.IsEmpty() ? 0.f : ShowSeconds;
+	MonsterStatus->SetRenderOpacity(1.f);
 	MonsterStatus->SetVisibility(Message.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
-void USabotageFeedWidget::AddMessage(const FText& Message, ESabotageMessageTone Tone)
+void USabotageFeedWidget::AddMessage(const FText& Message, ESabotageMessageTone Tone, bool bMonsterMessage)
 {
 	if (!List || Message.IsEmpty())
 	{
@@ -62,25 +64,33 @@ void USabotageFeedWidget::AddMessage(const FText& Message, ESabotageMessageTone 
 	LineSlot->SetHorizontalAlignment(HAlign_Center);
 	LineSlot->SetPadding(FMargin(0, 0, 0, 6));
 
-	Messages.Add({Line, 0.f});
+	Messages.Add({Line, bMonsterMessage ? ShowSeconds : ShowSeconds + FadeSeconds});
 }
 
 void USabotageFeedWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
+	if (MonsterStatusSecondsLeft > 0.f)
+	{
+		MonsterStatusSecondsLeft -= InDeltaTime;
+		if (MonsterStatusSecondsLeft <= 0.f)
+			MonsterStatus->SetVisibility(ESlateVisibility::Collapsed);
+		else if (MonsterStatusSecondsLeft < FadeSeconds)
+			MonsterStatus->SetRenderOpacity(MonsterStatusSecondsLeft / FadeSeconds);
+	}
+
 	for (int32 Index = Messages.Num() - 1; Index >= 0; --Index)
 	{
 		FShownMessage& Shown = Messages[Index];
-		Shown.Age += InDeltaTime;
-		const float FadeAge = Shown.Age - ShowSeconds;
-		if (!Shown.Line.IsValid() || FadeAge >= FadeSeconds)
+		Shown.SecondsLeft -= InDeltaTime;
+		if (!Shown.Line.IsValid() || Shown.SecondsLeft <= 0.f)
 		{
 			RemoveMessage(Index);
 		}
-		else if (FadeAge > 0.f)
+		else if (Shown.SecondsLeft < FadeSeconds)
 		{
-			Shown.Line->SetRenderOpacity(1.f - FadeAge / FadeSeconds);
+			Shown.Line->SetRenderOpacity(Shown.SecondsLeft / FadeSeconds);
 		}
 	}
 }

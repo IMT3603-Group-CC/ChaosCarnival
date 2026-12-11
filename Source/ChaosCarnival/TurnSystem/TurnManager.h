@@ -496,7 +496,7 @@ private:
 	bool SpinSlotAgain();
 
 	/** Tells every player what an item did, so they see who caused it and who it hit. Fires OnSabotageReported. */
-	void ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalPlayerState* To, const FText& Message);
+	void ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalPlayerState* To, const FText& Message, bool bMonsterMessage = false);
 
 	/** The name shown for a player in sabotage messages: their player name, or "Player N" if they have none. */
 	FText GetPlayerLabel(int32 PlayerIndex) const;

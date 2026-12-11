@@ -5,6 +5,8 @@
 #include "Items/TrapItemDefinition.h"
 #include "Items/UtilityItemDefinition.h"
 #include "Shop/ChaosShopCatalog.h"
+#include "UI/SabotageFeed/SabotageFeedWidget.h"
+#include "Components/TextBlock.h"
 
 namespace SabotageFeedbackTest
 {
@@ -109,4 +111,31 @@ bool FSabotageFeedbackTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonsterMessageLifetimeTest, "ChaosCarnival.Board.Monsters.MessageLifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMonsterMessageLifetimeTest::RunTest(const FString&)
+{
+	auto* Feed = NewObject<USabotageFeedWidget>();
+	Feed->Initialize();
+	Feed->NativeOnInitialized();
+	const FText Status = FText::FromString(TEXT("Gallowgrin is hunting"));
+	Feed->SetMonsterStatus(Status);
+	Feed->AddMessage(FText::FromString(TEXT("Gallowgrin has awakened!")), ESabotageMessageTone::Others, true);
+	Feed->AddMessage(FText::FromString(TEXT("Item used")), ESabotageMessageTone::Others);
+
+	Feed->NativeTick(FGeometry(), 4.75f);
+	TestEqual(TEXT("Both announcements are still visible"), Feed->GetMessageCount(), 2);
+	TestEqual(TEXT("Monster status is still visible"), Feed->MonsterStatus->GetVisibility(), ESlateVisibility::HitTestInvisible);
+	TestTrue(TEXT("Monster status starts fading before the five-second deadline"), Feed->MonsterStatus->GetRenderOpacity() < 1.f);
+	Feed->SetMonsterStatus(Status);
+	Feed->NativeTick(FGeometry(), .25f);
+	TestEqual(TEXT("Only the item announcement remains after five seconds"), Feed->GetMessageCount(), 1);
+	TestEqual(TEXT("Repeating a status does not extend it"), Feed->MonsterStatus->GetVisibility(), ESlateVisibility::Collapsed);
+	Feed->SetMonsterStatus(Status);
+	TestEqual(TEXT("An expired status stays hidden on refresh"), Feed->MonsterStatus->GetVisibility(), ESlateVisibility::Collapsed);
+	Feed->SetMonsterStatus(FText::FromString(TEXT("Gallowgrin is searching")));
+	TestEqual(TEXT("A new status appears"), Feed->MonsterStatus->GetVisibility(), ESlateVisibility::HitTestInvisible);
+	return true;
+}
 #endif

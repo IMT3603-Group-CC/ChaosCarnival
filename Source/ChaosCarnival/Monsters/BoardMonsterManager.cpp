@@ -311,7 +311,7 @@ void ABoardMonsterManager::Notify(const FText& Message)
 {
 	UE_LOG(LogBoardMonsters, Log, TEXT("%s"), *Message.ToString());
 	if (Turns)
-		Turns->ReportSabotage(nullptr, nullptr, Message);
+		Turns->ReportSabotage(nullptr, nullptr, Message, true);
 }
 
 void ABoardMonsterManager::Block(AActor* Tile)

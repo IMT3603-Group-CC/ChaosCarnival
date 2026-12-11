@@ -86,7 +86,7 @@ void AChaosCarnivalHUD::RefreshMonsterStatus()
 	if (SabotageFeed) SabotageFeed->SetMonsterStatus(IsValid(Monster) ? Monster->Status() : FText::GetEmpty());
 }
 
-void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message)
+void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message, bool bMonsterMessage)
 {
 	if (!SabotageFeed)
 	{
@@ -97,7 +97,7 @@ void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlaye
 	const ESabotageMessageTone Tone = Local && To == Local ? ESabotageMessageTone::HitYou
 		: Local && By == Local ? ESabotageMessageTone::ByYou
 		: ESabotageMessageTone::Others;
-	SabotageFeed->AddMessage(Message, Tone);
+	SabotageFeed->AddMessage(Message, Tone, bMonsterMessage);
 }
 
 void AChaosCarnivalHUD::HideBoardHud()

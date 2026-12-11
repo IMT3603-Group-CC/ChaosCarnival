@@ -32,7 +32,7 @@ class CHAOSCARNIVAL_API USabotageFeedWidget : public UUserWidget
 
 public:
 	/** @brief Adds a message under the ones already shown, dropping the oldest if there are too many. */
-	void AddMessage(const FText& Message, ESabotageMessageTone Tone);
+	void AddMessage(const FText& Message, ESabotageMessageTone Tone, bool bMonsterMessage = false);
 	void SetMonsterStatus(const FText& Message);
 
 	/** @brief How many messages are on screen. */
@@ -52,12 +52,14 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
+	friend class FMonsterMessageLifetimeTest;
 	UPROPERTY(Transient)
 	TObjectPtr<class UTextBlock> MonsterStatus;
+	float MonsterStatusSecondsLeft = 0.f;
 	struct FShownMessage
 	{
 		TWeakObjectPtr<UBorder> Line;
-		float Age = 0.f;
+		float SecondsLeft;
 	};
 
 	void RemoveMessage(int32 Index);
