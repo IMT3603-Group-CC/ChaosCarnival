@@ -313,6 +313,7 @@ void AMinigameManager::SetPlayerReady(AChaosCarnivalPlayerState* Player)
 
 /**
  * Takes a player who left the game out of the ready-up and the minigame, and removes their parked board pawn.
+ * Anyone who watched them watches another player still in the minigame.
  * @param Player The player who is leaving. Still in the GameState's player list during this call.
  */
 void AMinigameManager::HandlePlayerLeft(AChaosCarnivalPlayerState* Player)
@@ -336,6 +337,13 @@ void AMinigameManager::HandlePlayerLeft(AChaosCarnivalPlayerState* Player)
 			BoardPlayers.RemoveAt(Index);
 		}
 	}
+
+	// A watcher who leaves needs nothing back. Whoever watched the leaving player now watches someone still playing.
+	Watchers.RemoveAll([Player](const APlayerController* Watcher)
+	{
+		return !IsValid(Watcher) || Watcher->PlayerState == Player;
+	});
+	PointWatchersAtMinigame();
 
 	if (IsWaitingForReady())
 	{
@@ -498,6 +506,9 @@ void AMinigameManager::MovePlayersInBehindCurtain()
 
 	StartingPlayers.Reset();
 	StartingPlayers.Append(Players);
+
+	// Still behind the curtain, so nobody sees their camera jump to the minigame.
+	ShowMinigameToWatchers();
 
 	if (NameHoldTime > 0.f)
 	{
@@ -736,6 +747,9 @@ TArray<AChaosCarnivalPlayerState*> AMinigameManager::MovePlayersIntoMinigame(con
  */
 void AMinigameManager::ReturnPlayersToBoard()
 {
+	// First, while the minigame pawns they look through are still there.
+	ReturnWatchersToBoard();
+
 	for (const FBoardPlayer& BoardPlayer : BoardPlayers)
 	{
 		APawn* BoardPawn = BoardPlayer.BoardPawn;
@@ -817,6 +831,116 @@ void AMinigameManager::SaveBoardPlayer(AChaosCarnivalPlayerState* Player, APlaye
 	// Nobody is on the board during the minigame, so hide the pawn and keep it safe from board hazards.
 	BoardPawn->SetActorHiddenInGame(true);
 	BoardPawn->SetCanBeDamaged(false);
+}
+
+/**
+ * Has every player who is not in the minigame watch it: eliminated players, players who joined after the first turn
+ * and only watch, and players sitting this minigame out. Called behind the closed curtain, once the players are in.
+ */
+void AMinigameManager::ShowMinigameToWatchers()
+{
+	Watchers.Reset();
+
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* Controller = It->Get();
+		const bool bPlaying = BoardPlayers.ContainsByPredicate([Controller](const FBoardPlayer& BoardPlayer)
+		{
+			return BoardPlayer.Controller == Controller;
+		});
+
+		if (IsValid(Controller) && !bPlaying)
+		{
+			Watchers.Add(Controller);
+		}
+	}
+
+	PointWatchersAtMinigame();
+}
+
+/**
+ * Points every watcher's camera at the first player still in the minigame.
+ * Set on the server: the engine sends the new camera to the watcher's machine, and the server then sends the watcher
+ * what is around that player (AChaosCarnivalPlayerController::GetPlayerViewPoint).
+ */
+void AMinigameManager::PointWatchersAtMinigame()
+{
+	if (Watchers.IsEmpty())
+	{
+		return;
+	}
+
+	APawn* Watched = FindPawnToWatch();
+
+	// Nobody is left in the minigame, so it is finishing. The watchers keep their view until the curtain closes.
+	if (!Watched)
+	{
+		return;
+	}
+
+	for (APlayerController* Watcher : Watchers)
+	{
+		if (IsValid(Watcher))
+		{
+			Watcher->SetViewTarget(Watched);
+		}
+	}
+
+	const APlayerState* WatchedPlayer = Watched->GetPlayerState();
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("%d players watch the minigame through %s's camera."),
+		Watchers.Num(),
+		WatchedPlayer ? *WatchedPlayer->GetPlayerName() : *Watched->GetName()
+	);
+}
+
+/**
+ * Points every watcher's camera back at their own pawn. A player who only watches has no pawn: looking through their
+ * own controller shows their spectator camera again. Called behind the closed curtain, before the minigame pawns go.
+ */
+void AMinigameManager::ReturnWatchersToBoard()
+{
+	for (APlayerController* Watcher : Watchers)
+	{
+		if (!IsValid(Watcher))
+		{
+			continue;
+		}
+
+		APawn* OwnPawn = Watcher->GetPawn();
+		Watcher->SetViewTarget(OwnPawn ? static_cast<AActor*>(OwnPawn) : Watcher);
+	}
+
+	Watchers.Reset();
+}
+
+/**
+ * @return The minigame pawn of the first player still in the minigame, in the order they were moved in,
+ * or nullptr if nobody is left
+ */
+APawn* AMinigameManager::FindPawnToWatch() const
+{
+	for (const FBoardPlayer& BoardPlayer : BoardPlayers)
+	{
+		const APlayerController* Controller = BoardPlayer.Controller;
+		APawn* Pawn = IsValid(Controller) ? Controller->GetPawn() : nullptr;
+
+		// Not a pawn going away with a player who is leaving.
+		if (IsValid(Pawn) && !Pawn->IsActorBeingDestroyed() && MinigamePawns.Contains(Pawn))
+		{
+			return Pawn;
+		}
+	}
+
+	return nullptr;
 }
 
 /**
