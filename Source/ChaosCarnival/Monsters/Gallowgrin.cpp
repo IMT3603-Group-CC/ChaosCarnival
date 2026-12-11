@@ -125,7 +125,7 @@ bool AGallowgrin::HitBy(int32 Player, int32 Round)
 
 void AGallowgrin::Defeat()
 {
-	if (!HasAuthority() || !Manager || Manager->ActiveMonster != this)
+	if (!HasAuthority() || !Manager || !Manager->Monsters.Contains(this))
 		return;
 	Health = 0;
 	Interrupt();

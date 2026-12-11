@@ -122,14 +122,25 @@ void AChaosCarnivalPlayerController::StrikeBoardMonster()
 {
 	const auto* Game = GetWorld()->GetGameState<AChaosCarnivalGameState>();
 	const auto* Board = Cast<ABoardMonsterManager>(UGameplayStatics::GetActorOfClass(this, ABoardMonsterManager::StaticClass()));
-	if (Game && Board && Cast<AGallowgrin>(Board->ActiveMonster) && Game->GetTurnPhase()==ETurnPhase::ItemChoice)
-		ServerStrikeBoardMonster(Board->ActiveMonster, Game->GetRoundNumber());
+	if (!Game || !Board || Game->GetTurnPhase() != ETurnPhase::ItemChoice)
+		return;
+	for (ABoardMonster* Monster : Board->Monsters)
+		if (IsValid(Monster) && Monster->IsA<AGallowgrin>())
+		{
+			ServerStrikeBoardMonster(Monster, Game->GetRoundNumber());
+			return;
+		}
 }
 
 void AChaosCarnivalPlayerController::ServerStrikeBoardMonster_Implementation(ABoardMonster* Expected, int32 Round)
 {
-	if (auto* Board = IsValid(Expected) ? Cast<ABoardMonsterManager>(Expected->GetOwner()) : nullptr)
-		Board->Strike(this, Expected, Round);
+	auto* Board = IsValid(Expected) ? Cast<ABoardMonsterManager>(Expected->GetOwner()) : nullptr;
+	if (!Board || !Board->Monsters.Contains(Expected) || !Expected->IsA<AGallowgrin>() || Board->Strike(this, Expected, Round))
+		return;
+	// F strikes one eligible hunter, even when the first is out of reach or was already hit.
+	for (ABoardMonster* Monster : Board->Monsters)
+		if (Monster != Expected && Board->Strike(this, Monster, Round))
+			return;
 }
 
 void AChaosCarnivalPlayerController::ChooseBoardPath(int32 ChoiceIndex)

@@ -36,14 +36,15 @@ public:
 	void Retire(ABoardMonster& Monster);
 	void InterruptAction();
 	void Notify(const FText& Message);
-	void Block(AActor* Tile);
+	void SetTileBlocked(AActor* Tile, bool bBlocked);
 	bool Strike(APlayerController* Player, ABoardMonster* Expected, int32 Round);
 	FSimpleMulticastDelegate OnStatusChanged;
 	bool IsStandingPlayer(int32 Index) const;
 	bool Occupied(AActor* Tile) const;
 	TArray<AActor*> Neighbors(AActor* Tile) const;
 	FMonsterRoutes Routes(AActor* From, AActor* Exclude = nullptr, bool AvoidPlayers = false, AActor* Goal = nullptr) const;
-	bool SafeToBlock(AActor* Tile) const;
+	bool SafeToBlock(AActor* Tile, const ABoardMonster* Blocker = nullptr) const;
+	AActor* PickBlockTile() const;
 	AActor* PickSpawn(AActor* Target, bool Charger) const;
 	AActor* PickLaunchTile(AActor* From) const;
 
@@ -62,9 +63,6 @@ public:
 	float KnellmareWeight = 1;
 	UPROPERTY(EditAnywhere, Category="Activation", meta=(ClampMin="0"))
 	float ThornmantleWeight = 1;
-	/** Earliest new activation is the retirement round plus this value. Zero allows another landing this round. */
-	UPROPERTY(EditAnywhere, Category="Activation", meta=(ClampMin="0"))
-	int32 CooldownRounds = 0;
 	/** Time to show all players the spawn tile before the monster acts. Zero disables the cutaway. */
 	UPROPERTY(EditAnywhere, Category="Activation", meta=(ClampMin="0", Units="s"))
 	float SpawnCameraSeconds = 2.f;
@@ -101,11 +99,14 @@ public:
 	int32 BlockingRounds = 2;
 
 	UPROPERTY(ReplicatedUsing=RefreshStatus, BlueprintReadOnly, Category="Monsters")
+	TArray<TObjectPtr<ABoardMonster>> Monsters;
+	/** The monster taking its action, or the most recent survivor between landings. */
+	UPROPERTY(ReplicatedUsing=RefreshStatus, BlueprintReadOnly, Category="Monsters")
 	TObjectPtr<ABoardMonster> ActiveMonster;
 	UFUNCTION()
 	void RefreshStatus() { OnStatusChanged.Broadcast(); }
-	UPROPERTY(ReplicatedUsing=OnRep_BlockedTile, BlueprintReadOnly, Category="Monsters")
-	TObjectPtr<AActor> BlockedTile;
+	UPROPERTY(ReplicatedUsing=OnRep_BlockedTiles, BlueprintReadOnly, Category="Monsters")
+	TArray<TObjectPtr<AActor>> BlockedTiles;
 	UPROPERTY(Transient)
 	TObjectPtr<ATurnManager> Turns;
 	UPROPERTY(Transient)
@@ -116,13 +117,15 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
 	UFUNCTION()
-	void OnRep_BlockedTile(AActor* Previous);
+	void OnRep_BlockedTiles();
 	UFUNCTION()
 	void MonsterRemoved(AActor* Monster);
 	UFUNCTION()
 	void PlayerOut(int32 Index);
 	bool Activate(AChaosCarnivalPlayerState* Player);
-	int32 NextActivationRound = 0;
+	bool HasMonsterAt(AActor* Tile, const ABoardMonster* Ignore = nullptr) const;
+	TArray<TWeakObjectPtr<AActor>> AppliedBlocks;
+	TArray<TWeakObjectPtr<ABoardMonster>> PendingActions;
 	bool bActivating = false;
 	bool bActionPending = false;
 	TWeakObjectPtr<AActor> LandingTile;

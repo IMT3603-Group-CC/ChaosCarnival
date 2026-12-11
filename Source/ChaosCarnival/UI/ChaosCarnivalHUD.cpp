@@ -82,8 +82,12 @@ void AChaosCarnivalHUD::DrawHUD()
 
 void AChaosCarnivalHUD::RefreshMonsterStatus()
 {
-	auto* Monster = MonsterManager.IsValid() ? MonsterManager->ActiveMonster.Get() : nullptr;
-	if (SabotageFeed) SabotageFeed->SetMonsterStatus(IsValid(Monster) ? Monster->Status() : FText::GetEmpty());
+	if (!SabotageFeed) return;
+	TArray<FText> Statuses;
+	if (MonsterManager.IsValid())
+		for (const ABoardMonster* Monster : MonsterManager->Monsters)
+			if (IsValid(Monster)) Statuses.Add(Monster->Status());
+	SabotageFeed->SetMonsterStatus(FText::Join(FText::FromString(TEXT("\n")), Statuses));
 }
 
 void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message, bool bMonsterMessage)

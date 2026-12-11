@@ -55,21 +55,18 @@ void AThornmantle::Think()
 		Wait(.42f);
 		return;
 	}
-	if (!Manager->SafeToBlock(CurrentTile))
+	if (!Manager->SafeToBlock(CurrentTile, this))
 	{
-		TArray<AActor*> Alternatives;
-		for (AActor* Tile : Manager->BlockableTiles)
-			if (Manager->SafeToBlock(Tile))
-				Alternatives.AddUnique(Tile);
-		if (Alternatives.IsEmpty())
+		AActor* Alternative = Manager->PickBlockTile();
+		if (!Alternative)
 		{
 			Withdraw();
 			return;
 		}
-		CurrentTile = Alternatives[FMath::RandHelper(Alternatives.Num())];
+		CurrentTile = Alternative;
 		PlaceOnCurrentTile();
 	}
-	Manager->Block(CurrentTile);
+	Manager->SetTileBlocked(CurrentTile, true);
 	SetState(EMonsterState::Blocking);
 	MulticastCue(true, false, .55f);
 	Manager->Notify(Status());

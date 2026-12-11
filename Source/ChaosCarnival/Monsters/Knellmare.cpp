@@ -18,18 +18,29 @@ AKnellmare::AKnellmare()
 
 void AKnellmare::Act()
 {
+	if (State == EMonsterState::Spawning)
+	{
+		Manager->Notify(FText::Format(
+		    NSLOCTEXT("Monsters", "ChargeWarning", "Knellmare is lining up a charge at Player {0}!"), TargetIndex + 1));
+		Wait(.85f);
+		return;
+	}
 	Visited.Reset();
 	RunUp = 0;
 	Speed = FMath::Min(180.f, FMath::Max(1.f, Manager->ChargeMaxSpeed));
-	Manager->Notify(FText::Format(
-	    NSLOCTEXT("Monsters", "ChargeWarning", "Knellmare is lining up a charge at Player {0}!"), TargetIndex + 1));
-	Wait(.85f);
+	Wait(.02f);
 }
 
 void AKnellmare::Think()
 {
 	if (!Manager || Manager->ActiveMonster != this)
 		return;
+	if (State == EMonsterState::Spawning)
+	{
+		SetState(EMonsterState::LiningUp);
+		Manager->FinishAction();
+		return;
+	}
 	if (State == EMonsterState::LaunchingPlayer || !Manager->IsStandingPlayer(TargetIndex))
 	{
 		Withdraw();
@@ -57,7 +68,7 @@ void AKnellmare::Think()
 		Wait(.76f);
 		return;
 	}
-	if (CurrentTile == Goal && RunUp >= Manager->ChargeDistance)
+	if (CurrentTile == Goal)
 	{
 		if (State != EMonsterState::Charging)
 		{
@@ -84,7 +95,7 @@ void AKnellmare::Think()
 	               FMath::Sqrt(Speed * Speed + 2 * FMath::Max(1.f, Manager->ChargeAcceleration) * Length));
 	const float Duration = 2 * Length / (Speed + EndSpeed);
 	const float InitialRatio = 2 * Speed / (Speed + EndSpeed);
-	if (RunUp >= Manager->ChargeDistance)
+	if (RunUp >= Manager->ChargeDistance || (Next == Goal && RunUp + Length < Manager->ChargeDistance))
 		BeginCharge();
 	else
 	{

@@ -23,7 +23,7 @@ UENUM(BlueprintType)
 enum class EMonsterState : uint8
 {
 	Inactive, Spawning, Searching, Pursuing, Attacking, Defeated, Despawning,
-	Accelerating, Charging, Headbutting, LaunchingPlayer, SelectingTile, Moving, Blocking
+	Accelerating, Charging, Headbutting, LaunchingPlayer, SelectingTile, Moving, Blocking, LiningUp
 };
 
 UCLASS(Abstract, Blueprintable)
