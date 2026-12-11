@@ -49,8 +49,8 @@ bool ATurnManager::EliminatePlayer(int32 PlayerIndex)
 	EliminatedPlayers.Add(PlayerIndex);
 	UpdatePlayerStatuses();
 
-	// Mark the engine PlayerState as a spectator. Camera/input behavior is left
-	// to the game's eventual spectator design.
+	// Mark the engine PlayerState as a spectator. They keep their board pawn and camera,
+	// and the MinigameManager shows them the minigames they are no longer in.
 	if (AChaosCarnivalPlayerState* PlayerState = GetBoardPlayerState(PlayerIndex))
 	{
 		PlayerState->SetIsSpectator(true);

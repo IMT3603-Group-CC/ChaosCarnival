@@ -149,6 +149,13 @@ public:
 	void RequestReadyForMinigame();
 
 	/**
+	 * @brief Where this player sees from. The server also uses it to pick what to send them.
+	 * While the server has them watch another player's pawn (AMinigameManager shows a minigame to the players who are
+	 * not in it), the server sees them at that pawn, so they get what is around it.
+	 */
+	virtual void GetPlayerViewPoint(FVector& Location, FRotator& Rotation) const override;
+
+	/**
 	 * @brief Server to the active player's machine: the reels stopped, pick which value to move.
 	 * Stores the options and fires OnSlotChoicesOffered.
 	 * @param Options One per reel, left to right.

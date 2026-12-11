@@ -88,6 +88,9 @@ struct FLoadedMinigameLevel
  * Put it in the board level and select it in the TurnManager's MinigameManager setting.
  * Each minigame is its own level with an AMinigameBase actor in it. The level is loaded into
  * the board world far away from the board, so the board and the match state stay loaded.
+ *
+ * Players who are not in the minigame (eliminated players, players who only watch, players sitting it out) watch it
+ * through the camera of a player who is, from behind the closed curtain until it closes again for the board.
  */
 UCLASS()
 class CHAOSCARNIVAL_API AMinigameManager : public AActor
@@ -172,7 +175,7 @@ public:
 	/**
 	 * Server only: a player left the game (called from the GameMode's Logout, while their PlayerState is still valid).
 	 * Stops the ready-up and the minigame from waiting for them, and removes their parked board pawn,
-	 * so it doesn't come back onto the board when the others return.
+	 * so it doesn't come back onto the board when the others return. Anyone who watched them watches another player.
 	 *
 	 * @param Player The player who is leaving
 	 */
@@ -191,6 +194,7 @@ private:
 	friend class FMinigamePickListTest;
 	friend class FMinigameCurtainTest;
 	friend class FPlayerLeaveTest;
+	friend class FMinigameWatchersTest;
 
 	/** The minigames to pick from. Each level needs one minigame actor (a subclass of MinigameBase). */
 	UPROPERTY(EditAnywhere, Category = "Minigame")
@@ -301,6 +305,24 @@ private:
 	void SaveBoardPlayer(AChaosCarnivalPlayerState* Player, APlayerController* Controller);
 
 	/**
+	 * Behind the closed curtain, once the players are in the minigame: every other player watches it through the
+	 * camera of a player who is in it. Their own pawn stays where it is.
+	 */
+	void ShowMinigameToWatchers();
+
+	/**
+	 * Points every watcher's camera at a player still in the minigame, for example again when the one they watched left.
+	 * Keeps their view if nobody is left in the minigame.
+	 */
+	void PointWatchersAtMinigame();
+
+	/** Behind the closed curtain: points every watcher's camera back at their own pawn, or their spectator camera. */
+	void ReturnWatchersToBoard();
+
+	/** Gets the minigame pawn of the first player still in the minigame, or nullptr if nobody is left. */
+	APawn* FindPawnToWatch() const;
+
+	/**
 	 * Logs each player's Tickets, Joker Cards, health and board position, to check nothing is lost.
 	 *
 	 * @param When Describes when the log is made, e.g. "saved"
@@ -362,4 +384,8 @@ private:
 	/** The board state of every player in the minigame. */
 	UPROPERTY(Transient)
 	TArray<FBoardPlayer> BoardPlayers;
+
+	/** The players watching the minigame without playing in it. Server only. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<APlayerController>> Watchers;
 };
