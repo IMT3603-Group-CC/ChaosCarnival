@@ -5,6 +5,9 @@
 #include "Monsters/BoardMonsterManager.h"
 #include "Monsters/BoardMonster.h"
 #include "Monsters/MonsterSpawnCamera.h"
+#include "Core/ChaosCarnivalGameState.h"
+#include "Minigames/MinigameManager.h"
+#include "Settings/ChaosCarnivalSettings.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimSingleNodeInstance.h"
@@ -256,6 +259,52 @@ bool FBoardKnellmareTest::RunTest(const FString&)
 	B.FinishMonster();
 	TestNull(TEXT("An obstructed charge releases the turn"), M->ActiveMonster.Get());
 	TestTrue(TEXT("Target stays put on a failed charge"), B.States[1]->CurrentTile == B.Tiles[1]);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKnellmareMinigameTest, "ChaosCarnival.Board.Monsters.KnellmareBeforeMinigame",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKnellmareMinigameTest::RunTest(const FString&)
+{
+	const TGuardValue<TSoftObjectPtr<UWorld>> LevelOverride(GetMutableDefault<UChaosCarnivalSettings>()->MinigameLevelOverride,
+		TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Minigames/HighStriker/L_HighStriker.L_HighStriker"))));
+	for (const bool bTileMinigame : {true, false})
+	{
+		FMonsterBoard B;
+		if (!B.Setup(*this, 1)) return false;
+		auto* GameState = B.World->SpawnActor<AChaosCarnivalGameState>();
+		B.World->SetGameState(GameState);
+		for (auto* Player : B.States) GameState->AddPlayerState(Player);
+		auto* Minigames = B.World->SpawnActor<AMinigameManager>();
+		B.Manager->MinigameManager = Minigames;
+		if (bTileMinigame)
+			B.Tiles[1]->Tags.Add(B.Monsters->TileManager->MinigameTileTag);
+		else
+		{
+			B.LandFrom(2);
+			B.Manager->OnTileResolved();
+			B.LandFrom(3);
+			B.Manager->OnTileResolved();
+		}
+
+		auto* Target = B.States[B.ActivePlayer()];
+		B.LandFrom(0);
+		auto* Charger = Cast<AKnellmare>(B.Monsters->ActiveMonster);
+		if (!TestNotNull(TEXT("Knellmare spawns before the minigame"), Charger)) return false;
+		B.Advance(B.Monsters->SpawnCameraSeconds + .1f);
+		if (!bTileMinigame) B.Manager->OnTileResolved();
+		for (int32 Step = 0; Step < 100 && Charger->State != EMonsterState::LaunchingPlayer; ++Step)
+			B.Advance(.1f);
+		TestEqual(TEXT("The charge reaches its target"), Charger->State, EMonsterState::LaunchingPlayer);
+		TestTrue(TEXT("The player is launched onto a different tile"), Target->CurrentTile != B.Tiles[1]);
+		B.Advance(.5f);
+		TestFalse(TEXT("The minigame waits while the player is airborne"), Minigames->IsPlayingMinigame());
+		TestEqual(TEXT("The board still owns the launch"), B.Phase(), ETurnPhase::MonsterActing);
+		B.Advance(.3f);
+		TestTrue(TEXT("The minigame loads after the player lands"), Minigames->IsPlayingMinigame());
+		TestEqual(TEXT("Play switches to the minigame"), B.Phase(), ETurnPhase::PlayingMinigame);
+		TestEqual(TEXT("The transition remembers what triggered it"), B.Manager->bPlayingTileMinigame, bTileMinigame);
+	}
 	return true;
 }
 

@@ -171,17 +171,29 @@ void ATurnManager::OnMovementFinished()
 	ResolveBoardLanding(LandingTile);
 }
 
-void ATurnManager::ResolveBoardLanding(AActor* LandingTile)
+void ATurnManager::ResolveBoardLanding(TWeakObjectPtr<AActor> LandingTile)
 {
 	auto* PS = GetBoardPlayerState(ActivePlayerIndex);
-	if (!PS || PS->CurrentTile != LandingTile) return;
+	if (!LandingTile.IsValid() || !PS || PS->CurrentTile != LandingTile.Get()) return;
 	APlayerController* Controller = RegisteredPlayers[ActivePlayerIndex];
-	if (IsValid(TileManager) && TileManager->ResolveLanding(*this, LandingTile, PS, Controller, MinigameManager))
+	if (IsValid(TileManager) && TileManager->ResolveLanding(*this, LandingTile.Get(), PS, Controller))
+		StartTileMinigame(LandingTile);
+}
+
+void ATurnManager::StartTileMinigame(TWeakObjectPtr<AActor> LandingTile)
+{
+	if (IsValid(MinigameManager) && IsValid(MonsterManager) &&
+		MonsterManager->StartPendingCharges(FSimpleDelegate::CreateUObject(this, &ThisClass::StartTileMinigame, LandingTile)))
+		return;
+	if (IsValid(MinigameManager) && MinigameManager->StartRandomMinigame())
 	{
 		bPlayingTileMinigame = true;
 		SetPhase(ETurnPhase::PlayingMinigame);
+		return;
 	}
-
+	auto* PS = GetBoardPlayerState(ActivePlayerIndex);
+	if (IsValid(TileManager) && LandingTile.IsValid() && PS && PS->CurrentTile == LandingTile.Get())
+		TileManager->ResolveTicketsAndShop(*this, LandingTile.Get(), PS, RegisteredPlayers[ActivePlayerIndex]);
 }
 
 /**

@@ -4,7 +4,6 @@
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "TurnSystem/TurnManager.h"
-#include "Minigames/MinigameManager.h"
 #include "GameFramework/PlayerController.h"
 #include "ShopTransactionComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -100,7 +99,7 @@ void ATileManager::ApplyLandingEffects(ATurnManager& Turns, AActor* Tile, AChaos
 }
 
 bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player,
-	APlayerController* Controller, AMinigameManager* Minigames)
+	APlayerController* Controller)
 {
 	if (!HasAuthority() || !IsValid(Tile) || !IsValid(Player)) return false;
 
@@ -141,11 +140,15 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 		Turns.SuspendNextRound(*Player);
 	}
 
-	if (Tile->ActorHasTag(MinigameTileTag) && IsValid(Minigames) && Minigames->StartRandomMinigame())
-	{
+	if (Tile->ActorHasTag(MinigameTileTag))
 		return true;
-	}
 
+	ResolveTicketsAndShop(Turns, Tile, Player, Controller);
+	return false;
+}
+
+void ATileManager::ResolveTicketsAndShop(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player, APlayerController* Controller)
+{
 	if (UTicketComponent* Tickets = Player->GetTicketComponent())
 	{
 		if (Tile->ActorHasTag(BlueTileTag))
@@ -169,7 +172,6 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 			Shop->ClientOpenShop(Tile);
 		}
 	}
-	return false;
 }
 
 bool ATileManager::IsPortalEntrance(const AActor* Tile) const

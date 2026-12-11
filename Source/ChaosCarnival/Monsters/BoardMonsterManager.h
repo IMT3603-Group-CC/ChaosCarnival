@@ -29,6 +29,7 @@ public:
 	ABoardMonsterManager();
 	void Connect(ATurnManager* Board, ATileManager* Tiles);
 	bool StartLanding(AChaosCarnivalPlayerState* Player);
+	bool StartPendingCharges(FSimpleDelegate OnFinished);
 	void ReachedTile(AActor* Tile);
 	void CompleteRound(int32 Round);
 	void ResetMonsters(bool bResumeLanding = true);
@@ -123,10 +124,11 @@ private:
 	UFUNCTION()
 	void PlayerOut(int32 Index);
 	bool Activate(AChaosCarnivalPlayerState* Player);
+	bool BeginQueuedActions(FSimpleDelegate OnFinished);
 	bool HasMonsterAt(AActor* Tile, const ABoardMonster* Ignore = nullptr) const;
 	TArray<TWeakObjectPtr<AActor>> AppliedBlocks;
 	TArray<TWeakObjectPtr<ABoardMonster>> PendingActions;
 	bool bActivating = false;
 	bool bActionPending = false;
-	TWeakObjectPtr<AActor> LandingTile;
+	FSimpleDelegate AfterActions;
 };

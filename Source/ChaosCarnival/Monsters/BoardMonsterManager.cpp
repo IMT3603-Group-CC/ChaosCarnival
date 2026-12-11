@@ -282,9 +282,23 @@ bool ABoardMonsterManager::StartLanding(AChaosCarnivalPlayerState* Player)
 	for (ABoardMonster* Monster : Monsters)
 		if (IsValid(Monster) && Monster->State != EMonsterState::Blocking)
 			PendingActions.Add(Monster);
-	if (PendingActions.IsEmpty())
-		return false;
-	LandingTile = Player->CurrentTile;
+	return BeginQueuedActions(FSimpleDelegate::CreateUObject(Turns.Get(), &ATurnManager::ResolveBoardLanding,
+	                                                         TWeakObjectPtr<AActor>(Player->CurrentTile.Get())));
+}
+
+bool ABoardMonsterManager::StartPendingCharges(FSimpleDelegate OnFinished)
+{
+	if (!HasAuthority() || !Turns || bActionPending) return false;
+	for (ABoardMonster* Monster : Monsters)
+		if (IsValid(Monster) && Monster->IsA<AKnellmare>() && Monster->State == EMonsterState::LiningUp)
+			PendingActions.Add(Monster);
+	return BeginQueuedActions(MoveTemp(OnFinished));
+}
+
+bool ABoardMonsterManager::BeginQueuedActions(FSimpleDelegate OnFinished)
+{
+	if (PendingActions.IsEmpty()) return false;
+	AfterActions = MoveTemp(OnFinished);
 	bActionPending = true;
 	Turns->SetPhase(ETurnPhase::MonsterActing);
 	FinishAction();
@@ -307,12 +321,11 @@ void ABoardMonsterManager::FinishAction()
 	}
 	ActiveMonster = Monsters.IsEmpty() ? nullptr : Monsters.Last().Get();
 	bActionPending = false;
-	AActor* Original = LandingTile.Get();
-	LandingTile.Reset();
+	FSimpleDelegate Resume = MoveTemp(AfterActions);
 	if (Turns && Turns->GetCurrentPhase() == ETurnPhase::MonsterActing)
 	{
 		Turns->SetPhase(ETurnPhase::ResolvingTile);
-		Turns->ResolveBoardLanding(Original);
+		Resume.ExecuteIfBound();
 	}
 }
 
@@ -321,7 +334,7 @@ void ABoardMonsterManager::InterruptAction()
 	if (!bActionPending)
 		return;
 	bActionPending = false;
-	LandingTile.Reset();
+	AfterActions.Unbind();
 	PendingActions.Reset();
 	if (ActiveMonster)
 		ActiveMonster->Interrupt();
@@ -435,7 +448,7 @@ void ABoardMonsterManager::ResetMonsters(bool bResumeLanding)
 	if (bResumeLanding)
 		FinishAction();
 	bActionPending = false;
-	LandingTile.Reset();
+	AfterActions.Unbind();
 }
 
 void ABoardMonsterManager::EndPlay(const EEndPlayReason::Type Reason)

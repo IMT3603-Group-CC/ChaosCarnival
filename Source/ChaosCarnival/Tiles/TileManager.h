@@ -3,7 +3,6 @@
 #include "GameFramework/Actor.h"
 #include "TileManager.generated.h"
 
-class AMinigameManager;
 class APlayerController;
 class ATurnManager;
 class AChaosCarnivalPlayerState;
@@ -120,8 +119,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Tiles", meta = (TitleProperty = "TileTag"))
 	TArray<FBoardTileType> TileTypes;
 
-	/** Returns true if a tile started a minigame and the turn must wait for it. */
-	bool ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player, APlayerController* Controller, AMinigameManager* Minigames);
+	/** Returns true when this landing requests a minigame. */
+	bool ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player, APlayerController* Controller);
+	void ResolveTicketsAndShop(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player, APlayerController* Controller);
 
 protected:
 	virtual void BeginPlay() override;

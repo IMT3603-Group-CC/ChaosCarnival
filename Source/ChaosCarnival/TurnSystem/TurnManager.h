@@ -430,7 +430,8 @@ private:
 	friend class ABoardMonsterManager;
 	UPROPERTY(EditInstanceOnly, Category="Board")
 	TObjectPtr<ABoardMonsterManager> MonsterManager;
-	void ResolveBoardLanding(AActor* LandingTile);
+	void ResolveBoardLanding(TWeakObjectPtr<AActor> LandingTile);
+	void StartTileMinigame(TWeakObjectPtr<AActor> LandingTile);
 	void StartTurn();
 	void HandleAnvilImpact(TWeakObjectPtr<AChaosCarnivalPlayerState> Target);
 	bool CanSwapWith(int32 TargetIndex) const;
@@ -564,6 +565,7 @@ private:
 	friend class FBoardPlayerCountTest;
 	friend class FSlotValueChoiceTest;
 	friend class FMinigameTileTest;
+	friend class FKnellmareMinigameTest;
 	friend class FSuspensionTileTest;
 	friend class FItemUseTest;
 	friend class FWeaponEffectsTest;
