@@ -77,7 +77,7 @@ public:
 
 	bool IsPortalEntrance(const AActor* Tile) const;
 
-	/** The first tile starts active. Each pickup advances to the next tile in this order. */
+	/** One tile starts active at random. Each pickup moves the Joker to another random tile if available. */
 	UPROPERTY(EditInstanceOnly, Category = "Tiles|Joker Cards")
 	TArray<TObjectPtr<AActor>> JokerTiles;
 
@@ -129,10 +129,13 @@ protected:
 
 private:
 	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=RefreshJokerTiles, Category = "Tiles|Joker Cards")
-	int32 ActiveJokerTileIndex = 0;
+	TObjectPtr<AActor> ActiveJokerTile;
+
+	void PickActiveJokerTile();
 
 	UFUNCTION()
 	void RefreshJokerTiles();
 
 	void ApplyLandingEffects(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player);
+	friend class FJokerTileTest;
 };

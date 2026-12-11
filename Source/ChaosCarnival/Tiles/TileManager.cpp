@@ -45,21 +45,32 @@ ATileManager::ATileManager()
 void ATileManager::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority()) PickActiveJokerTile();
 	RefreshJokerTiles();
 }
 
 void ATileManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(ATileManager, ActiveJokerTileIndex);
+	DOREPLIFETIME(ATileManager, ActiveJokerTile);
+}
+
+void ATileManager::PickActiveJokerTile()
+{
+	TArray<AActor*> Candidates;
+	for (AActor* Tile : JokerTiles)
+	{
+		if (IsValid(Tile)) Candidates.AddUnique(Tile);
+	}
+	if (Candidates.Num() > 1) Candidates.RemoveSingleSwap(ActiveJokerTile.Get());
+	ActiveJokerTile = Candidates.IsEmpty() ? nullptr : Candidates[FMath::RandHelper(Candidates.Num())];
 }
 
 void ATileManager::RefreshJokerTiles()
 {
-	for (int32 Index = 0; Index < JokerTiles.Num(); ++Index)
+	for (AActor* Tile : JokerTiles)
 	{
-		AActor* Tile = JokerTiles[Index];
-		UMaterialInterface* Material = Index == ActiveJokerTileIndex ? ActiveJokerMaterial : InactiveJokerMaterial;
+		UMaterialInterface* Material = Tile == ActiveJokerTile ? ActiveJokerMaterial : InactiveJokerMaterial;
 		if (!IsValid(Tile) || !Material) continue;
 		if (auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>())
 		{
@@ -101,11 +112,11 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 		return false;
 	}
 
-	if (JokerTiles.IsValidIndex(ActiveJokerTileIndex) && Tile == JokerTiles[ActiveJokerTileIndex])
+	if (Tile == ActiveJokerTile)
 	{
 		if (UJokerCardComponent* Cards = Player->GetJokerCardComponent())
 		{
-			ActiveJokerTileIndex = (ActiveJokerTileIndex + 1) % JokerTiles.Num();
+			PickActiveJokerTile();
 			RefreshJokerTiles();
 			ForceNetUpdate();
 			Cards->AddJokerCards(1);

@@ -23,6 +23,7 @@ bool FSwapTileTest::RunTest(const FString& Parameters)
 	Rival->PreviousTile = Board.Tiles[2];
 	TActorIterator<ATileManager> Tiles(Board.World);
 	Tiles->JokerTiles = {Board.Tiles[3]};
+	Tiles->DispatchBeginPlay();
 	Board.Tiles[1]->Tags.Add(Tiles->SwapTileTag);
 	Turns->SkipItem(0);
 	Board.Move(0, 1);

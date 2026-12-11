@@ -23,7 +23,8 @@ bool FJokerTileTest::RunTest(const FString& Parameters)
 		Board.Destroy();
 		return false;
 	}
-	Manager->JokerTiles = {Board.Tiles[1], Board.Tiles[2], Board.Tiles[3], Board.Tiles[4]};
+	Manager->JokerTiles = {nullptr, Board.Tiles[1], Board.Tiles[2], Board.Tiles[3], Board.Tiles[4], Board.Tiles[4]};
+	Manager->DispatchBeginPlay();
 
 	auto Land = [this, &Board](int32 Steps, int32 Reward)
 	{
@@ -43,14 +44,22 @@ bool FJokerTileTest::RunTest(const FString& Parameters)
 		Board.Manager->OnTileResolved();
 	};
 
-	Land(2, 0); // Pass the active first tile and stop on an inactive one.
-	Land(1, 1);
-	Land(1, 0);
-	Land(2, 1);
-	Land(3, 1);
+	for (int32 Pickup = 0; Pickup < 3; ++Pickup)
+	{
+		const int32 Active = Board.Tiles.IndexOfByKey(Manager->ActiveJokerTile.Get());
+		if (!TestTrue(TEXT("A configured Joker tile is active"), Active >= 1 && Active <= 4)) break;
+		Land(Active == 4 ? 1 : 4, 0);
+		Land(Active, 1);
+		TestNotEqual(TEXT("Pickup moves the Joker to another tile"), Manager->ActiveJokerTile.Get(), Board.Tiles[Active]);
+	}
+
+	Manager->JokerTiles = {nullptr, Board.Tiles[4], Board.Tiles[4]};
+	Manager->PickActiveJokerTile();
 	Land(4, 1);
-	Land(4, 0);
-	Land(1, 1); // After tile four, the first tile pays again.
+	Land(4, 1);
+	Manager->JokerTiles = {nullptr};
+	Manager->PickActiveJokerTile();
+	TestNull(TEXT("No valid tiles leaves the Joker inactive"), Manager->ActiveJokerTile.Get());
 	Board.Destroy();
 	return true;
 }
