@@ -227,6 +227,29 @@ void AChaosCarnivalPlayerController::ServerRequestReadyForMinigame_Implementatio
 	}
 }
 
+/**
+ * @brief Where this player sees from. The server also uses it to pick what to send them.
+ * For a remote player, the server only hears where their own pawn or spectator camera is. While the server has them
+ * watch another player's pawn, for example in a minigame they are not in, it sees them at that pawn instead.
+ * Otherwise the minigame they watch would stay empty: it is loaded far away from the board.
+ */
+void AChaosCarnivalPlayerController::GetPlayerViewPoint(FVector& Location, FRotator& Rotation) const
+{
+	Super::GetPlayerViewPoint(Location, Rotation);
+
+	if (!HasAuthority() || IsLocalController())
+	{
+		return;
+	}
+
+	const APawn* Watched = Cast<APawn>(GetViewTarget());
+	if (Watched && Watched != GetPawn())
+	{
+		Location = Watched->GetActorLocation();
+		Rotation = Watched->GetActorRotation();
+	}
+}
+
 void AChaosCarnivalPlayerController::ServerRequestSkipItem_Implementation()
 {
 	ATurnManager* Manager = FindTurnManager();
