@@ -139,6 +139,10 @@ Health**). A player who drops to 0 is knocked out of the match, so four hits
 from the Confetti Cannon or Popcorn Mine take out a player at full health. The
 values and descriptions are in `Source/ChaosCarnival/Shop/ChaosShopCatalog.cpp`.
 
+Knocked-out players still watch the minigames, through the camera of a player
+who is in them. So do players who join after the first turn and players who
+sit a minigame out.
+
 ### Using items
 
 At the start of their turn, before spinning, the active player can use one item
