@@ -37,6 +37,11 @@ void UMonsterSpawnCamera::Show(ABoardMonster& Monster, double EndTime)
 	CameraOwner->SetGameCameraCutThisFrame();
 }
 
+ABoardMonster* UMonsterSpawnCamera::GetShownMonster() const
+{
+	return IsDisabled() ? nullptr : Subject.Get();
+}
+
 bool UMonsterSpawnCamera::ModifyCamera(float DeltaTime, FMinimalViewInfo& POV)
 {
 	const ABoardMonster* Monster = Subject.Get();

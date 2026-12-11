@@ -7,7 +7,6 @@
 
 class UCarnivalHudWidget;
 class USabotageFeedWidget;
-class ABoardMonsterManager;
 
 /**
  * @brief Creates the UMG HUD widget (player cards) and the interactive HUD panels for the local player.
@@ -40,8 +39,6 @@ public:
 	 * @param To The player it happened to, or null.
 	 */
 	void ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message, bool bMonsterMessage);
-	void RefreshMonsterStatus();
-	TWeakObjectPtr<ABoardMonsterManager> MonsterManager;
 
 	/**
 	 * @brief Takes the player cards and the sabotage feed off the screen, for the end-of-match show.

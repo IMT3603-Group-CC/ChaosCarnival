@@ -5,6 +5,7 @@
 #include "SabotageFeedWidget.generated.h"
 
 class UBorder;
+class AThornmantle;
 class UVerticalBox;
 
 /** @brief Who a sabotage message is about, seen from the player reading it. Picks the message colour. */
@@ -32,8 +33,8 @@ class CHAOSCARNIVAL_API USabotageFeedWidget : public UUserWidget
 
 public:
 	/** @brief Adds a message under the ones already shown, dropping the oldest if there are too many. */
-	void AddMessage(const FText& Message, ESabotageMessageTone Tone, bool bMonsterMessage = false);
-	void SetMonsterStatus(const FText& Message);
+	UBorder* AddMessage(const FText& Message, ESabotageMessageTone Tone, bool bMonsterMessage = false);
+	void SetThornmantleReveal(const AThornmantle* Thorn);
 
 	/** @brief How many messages are on screen. */
 	int32 GetMessageCount() const { return Messages.Num(); }
@@ -53,9 +54,8 @@ protected:
 
 private:
 	friend class FMonsterMessageLifetimeTest;
-	UPROPERTY(Transient)
-	TObjectPtr<class UTextBlock> MonsterStatus;
-	float MonsterStatusSecondsLeft = 0.f;
+	TWeakObjectPtr<UBorder> RevealLine;
+	int32 ShownBlockingRounds = 0;
 	struct FShownMessage
 	{
 		TWeakObjectPtr<UBorder> Line;

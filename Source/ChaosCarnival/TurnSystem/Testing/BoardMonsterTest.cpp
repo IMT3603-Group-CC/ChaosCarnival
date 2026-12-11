@@ -133,6 +133,7 @@ bool FBoardMonsterCameraTest::RunTest(const FString&)
 	Shot->Show(*Monster, B.World->GetTimeSeconds() + 2);
 	FMinimalViewInfo View;
 	TestTrue(TEXT("Reveal supplies the player's camera view"), Shot->ModifyCamera(0, View));
+	TestTrue(TEXT("The spawn caption follows the revealed monster"), Shot->GetShownMonster() == Monster);
 	const FVector ToTile = Monster->GetActorLocation() - View.Location;
 	TestTrue(TEXT("Camera looks down at the monster's tile"),
 	         ToTile.Z < 0 && FVector::DotProduct(ToTile.GetSafeNormal(), View.Rotation.Vector()) > .95);
@@ -151,6 +152,10 @@ bool FBoardMonsterCameraTest::RunTest(const FString&)
 	B.World->TimeSeconds += .4;
 	Shot->ModifyCamera(0, View);
 	TestTrue(TEXT("Players get a steady overview before the camera returns"), View.Location.Equals(Overview));
+	B.World->TimeSeconds += .3;
+	TestFalse(TEXT("The reveal ends at its deadline"), Shot->ModifyCamera(0, View));
+	TestNull(TEXT("The spawn caption clears when the player camera returns"), Shot->GetShownMonster());
+	Shot->Show(*Monster, B.World->GetTimeSeconds() + 2);
 	B.Monsters->ResetMonsters();
 	View.Location = FVector(450, 900, 200);
 	TestFalse(TEXT("Removing the monster releases the camera"), Shot->ModifyCamera(0, View));

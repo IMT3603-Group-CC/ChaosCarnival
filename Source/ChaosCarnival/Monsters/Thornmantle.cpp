@@ -71,7 +71,8 @@ void AThornmantle::Think()
 	Manager->SetTileBlocked(CurrentTile, true);
 	SetState(EMonsterState::Blocking);
 	MulticastCue(true, false, .55f);
-	Manager->Notify(Status());
+	if (Manager->SpawnCameraSeconds <= 0.f)
+		Manager->Notify(Status());
 	Manager->FinishAction();
 }
 
