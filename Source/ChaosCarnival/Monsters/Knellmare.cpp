@@ -10,7 +10,7 @@
 AKnellmare::AKnellmare()
 {
 	MonsterName = NSLOCTEXT("Monsters", "Knellmare", "Knellmare");
-	ConfigureArt(TEXT("Knellmare"), TEXT("Knellmare"));
+	ConfigureArt(TEXT("Knellmare"), TEXT("Knellmare"), TEXT("_Gallop"), TEXT("_Headbutt"), TEXT("_Paw"));
 	Aura->SetLightColor(FLinearColor(1, .38f, .02f));
 	ImpactShake = UMonsterImpactShake::StaticClass();
 	Impact = LoadObject<USoundBase>(nullptr, TEXT("/Game/Minigames/HighStriker/Sounds/S_HighStriker_Launch"));

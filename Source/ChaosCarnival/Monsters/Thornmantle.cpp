@@ -4,13 +4,15 @@
 #include "TurnSystem/BoardPathTypes.h"
 #include "TurnSystem/TurnManager.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 
 AThornmantle::AThornmantle()
 {
 	MonsterName = NSLOCTEXT("Monsters", "Thornmantle", "Thornmantle");
-	ConfigureArt(TEXT("Thornmantle/Thornmantle"), TEXT("Thornmantle"));
+	ConfigureArt(TEXT("Thornmantle/Thornmantle"), TEXT("Thornmantle"), nullptr, nullptr, TEXT("_Brace"));
+	Body->SetRelativeRotation(FRotator(0, -90, 0));
 	Aura->SetLightColor(FLinearColor(.18f, 1, .12f));
 	Impact = LoadObject<USoundBase>(nullptr, TEXT("/Game/Minigames/ShrinkingCarousel/Sounds/S_Carousel_Fall"));
 }

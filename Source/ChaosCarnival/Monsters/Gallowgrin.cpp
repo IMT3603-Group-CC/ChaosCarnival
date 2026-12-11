@@ -10,7 +10,7 @@
 AGallowgrin::AGallowgrin()
 {
 	MonsterName = NSLOCTEXT("Monsters", "Gallowgrin", "Gallowgrin");
-	ConfigureArt(TEXT("Gallowgrin"), TEXT("Gallowgrin"));
+	ConfigureArt(TEXT("Gallowgrin"), TEXT("Gallowgrin"), TEXT("_Stride"), TEXT("_Bite"), nullptr);
 	Aura->SetLightColor(FLinearColor(1.f, .08f, .025f));
 }
 

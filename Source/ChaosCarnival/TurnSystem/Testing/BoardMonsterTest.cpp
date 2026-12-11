@@ -7,6 +7,7 @@
 #include "Monsters/MonsterSpawnCamera.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Tiles/TileManager.h"
 #include "EngineUtils.h"
 #include "Engine/Level.h"
@@ -76,6 +77,45 @@ struct FMonsterBoard : FItemTestBoard
 	}
 };
 } // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardMonsterAnimationTest, "ChaosCarnival.Board.Monsters.Animation",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FBoardMonsterAnimationTest::RunTest(const FString&)
+{
+	FMonsterBoard B;
+	if (!B.Setup(*this, 0)) return false;
+	auto* Hunter = B.World->SpawnActor<AGallowgrin>();
+	auto* Charger = B.World->SpawnActor<AKnellmare>();
+	auto* Blocker = B.World->SpawnActor<AThornmantle>();
+	Hunter->DispatchBeginPlay();
+	Charger->DispatchBeginPlay();
+	Blocker->DispatchBeginPlay();
+	auto Check = [this](ABoardMonster* Monster, EMonsterState State, const TCHAR* Name, FName Bone, bool bLoop)
+	{
+		Monster->SetState(State);
+		auto* Mesh = Monster->Body.Get();
+		auto* Player = Mesh->GetSingleNodeInstance();
+		if (!TestNotNull(Name, Player) || !TestEqual(Name, GetNameSafe(Player->GetCurrentAsset()), FString(Name))) return;
+		TestEqual(TEXT("Action uses its intended loop mode"), Player->IsLooping(), bLoop);
+		auto Sample = [Mesh, Bone](float Time)
+		{
+			Mesh->SetPosition(Time, false);
+			Mesh->TickAnimation(0, false);
+			Mesh->RefreshBoneTransforms();
+			return Mesh->GetSocketTransform(Bone, RTS_ParentBoneSpace).GetRotation();
+		};
+		const FQuat Start = Sample(0);
+		TestTrue(FString::Printf(TEXT("%s moves %s"), Name, *Bone.ToString()),
+		         Start.AngularDistance(Sample(Player->GetLength() * .25f)) > FMath::DegreesToRadians(2.));
+	};
+	Check(Hunter, EMonsterState::Pursuing, TEXT("Gallowgrin_Stride"), TEXT("Thigh_R"), true);
+	Check(Hunter, EMonsterState::Attacking, TEXT("Gallowgrin_Bite"), TEXT("Head"), false);
+	Check(Charger, EMonsterState::LiningUp, TEXT("Knellmare_Paw"), TEXT("FrontNear"), true);
+	Check(Charger, EMonsterState::Charging, TEXT("Knellmare_Gallop"), TEXT("FrontNear"), true);
+	Check(Charger, EMonsterState::Headbutting, TEXT("Knellmare_Headbutt"), TEXT("Skull"), false);
+	Check(Blocker, EMonsterState::Blocking, TEXT("Thornmantle_Brace"), TEXT("Wing_R"), true);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardMonsterCameraTest, "ChaosCarnival.Board.Monsters.SpawnCamera",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

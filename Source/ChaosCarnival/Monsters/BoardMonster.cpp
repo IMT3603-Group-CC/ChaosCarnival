@@ -13,6 +13,7 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Sound/SoundBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -43,7 +44,7 @@ ABoardMonster::ABoardMonster()
 	Body->SetupAttachment(RootComponent);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->SetRelativeScale3D(FVector(0.48));
-	Body->SetRelativeRotation(FRotator(0, -90, 0));
+	Body->SetRelativeRotation(FRotator(0, 90, 0));
 	Aura = CreateDefaultSubobject<UPointLightComponent>(TEXT("BoardGlow"));
 	Aura->SetupAttachment(RootComponent);
 	Aura->SetRelativeLocation(FVector(0, 0, 85));
@@ -54,20 +55,24 @@ ABoardMonster::ABoardMonster()
 	Impact = Footstep;
 }
 
-void ABoardMonster::ConfigureArt(const TCHAR* Folder, const TCHAR* Name)
+void ABoardMonster::ConfigureArt(const TCHAR* Folder, const TCHAR* Name, const TCHAR* Travel, const TCHAR* Attack, const TCHAR* Stance)
 {
 	const FString Path = FString::Printf(TEXT("/Game/Characters/%s/SkeletalMeshes/%s"), Folder, Name);
 	Body->SetSkeletalMeshAsset(LoadObject<USkeletalMesh>(nullptr, *Path));
 	Locomotion = LoadObject<UAnimSequence>(nullptr, *(Path + TEXT("_Anim")));
-	Movement->IdleAnimation = Locomotion;
-	Movement->MovingAnimation = Locomotion;
+	if (Travel) TravelAnimation = LoadObject<UAnimSequence>(nullptr, *(Path + Travel));
+	if (Attack) AttackAnimation = LoadObject<UAnimSequence>(nullptr, *(Path + Attack));
+	if (Stance) StanceAnimation = LoadObject<UAnimSequence>(nullptr, *(Path + Stance));
+	// A travel update can arrive during a bite or headbutt. The replicated monster state owns mesh playback.
+	Movement->IdleAnimation = nullptr;
+	Movement->MovingAnimation = nullptr;
 }
 
 void ABoardMonster::BeginPlay()
 {
 	Super::BeginPlay();
 	BaseScale = Body->GetRelativeScale3D();
-	Movement->SetAnimations(Locomotion, Locomotion);
+	MeshYaw = Body->GetRelativeRotation().Yaw;
 	OnRep_State();
 }
 
@@ -105,21 +110,65 @@ void ABoardMonster::OnRep_State()
 	if (BaseScale.IsNearlyZero() || GetNetMode() == NM_DedicatedServer)
 		return;
 	PoseTime = 0;
-	Body->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0, -90, 0));
+	Body->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0, MeshYaw, 0));
 	if (State == EMonsterState::Searching)
 		Body->SetRelativeLocation(FVector(-48, 0, 0));
 	Body->SetRelativeScale3D(BaseScale);
-	Body->SetPlayRate(State == EMonsterState::Charging ? 2.3f : 1.f);
-	SetActorTickEnabled(State != EMonsterState::Inactive && State != EMonsterState::Searching);
-	if ((State == EMonsterState::Defeated || State == EMonsterState::Despawning) && DeathAnimation)
-		Movement->PlayOneShot(DeathAnimation);
+	PlayStateAnimation();
+	SetActorTickEnabled(State != EMonsterState::Inactive && (State != EMonsterState::Searching || HurtTime > 0));
+}
+
+void ABoardMonster::PlayStateAnimation()
+{
+	UAnimSequence* Clip = nullptr;
+	bool bLoop = true;
+	switch (State)
+	{
+	case EMonsterState::Pursuing:
+	case EMonsterState::Accelerating:
+	case EMonsterState::Charging:
+		Clip = TravelAnimation;
+		break;
+	case EMonsterState::Attacking:
+	case EMonsterState::Headbutting:
+	case EMonsterState::LaunchingPlayer:
+		Clip = AttackAnimation;
+		bLoop = false;
+		break;
+	case EMonsterState::LiningUp:
+	case EMonsterState::Blocking:
+		Clip = StanceAnimation;
+		break;
+	case EMonsterState::Defeated:
+	case EMonsterState::Despawning:
+		Clip = DeathAnimation;
+		bLoop = false;
+		break;
+	default:
+		break;
+	}
+	if (!Clip)
+	{
+		Clip = Locomotion;
+		bLoop = true;
+	}
+	if (!Clip || !Body->GetSkeletalMeshAsset() || Clip->GetSkeleton() != Body->GetSkeletalMeshAsset()->GetSkeleton())
+		return;
+	auto* Player = Body->GetSingleNodeInstance();
+	if (!Player || Player->GetCurrentAsset() != Clip || Player->IsLooping() != bLoop)
+		Body->PlayAnimation(Clip, bLoop);
+	Body->SetPlayRate(State == EMonsterState::Charging ? 1.5f : 1.f);
 }
 
 void ABoardMonster::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	PoseTime += Delta;
-	HurtTime = FMath::Max(0.f, HurtTime - Delta);
+	if (HurtTime > 0)
+	{
+		HurtTime = FMath::Max(0.f, HurtTime - Delta);
+		if (HurtTime == 0 && HurtAnimation) PlayStateAnimation();
+	}
 	const float Stride = FMath::Abs(FMath::Sin(PoseTime * (State == EMonsterState::Charging ? 21.f : 11.f)));
 	FVector Offset(0, 0, 0);
 	float Pitch = 0, Scale = 1;
@@ -157,7 +206,7 @@ void ABoardMonster::Tick(float Delta)
 	default:
 		break;
 	}
-	Body->SetRelativeLocationAndRotation(Offset, FRotator(Pitch + HurtTime * 85, -90, 0));
+	Body->SetRelativeLocationAndRotation(Offset, FRotator(Pitch + HurtTime * 85, MeshYaw, 0));
 	Body->SetRelativeScale3D(BaseScale * Scale);
 	Aura->SetIntensity((State == EMonsterState::Blocking ? 3000 + 800 * FMath::Sin(PoseTime * 2.f) : 1400) +
 	                   HurtTime * 12500);
@@ -171,12 +220,15 @@ void ABoardMonster::MulticastCue_Implementation(bool Hit, bool Hurt, float Pitch
 		return;
 	if (Hit)
 	{
-		if (UAnimSequence* Clip = Hurt ? HurtAnimation : AttackAnimation)
-			Movement->PlayOneShot(Clip);
 		if (Hurt)
 		{
+			if (HurtAnimation) Movement->PlayOneShot(HurtAnimation);
 			HurtTime = .32f;
 			SetActorTickEnabled(true);
+		}
+		else if (State == EMonsterState::Blocking && AttackAnimation)
+		{
+			Movement->PlayOneShot(AttackAnimation);
 		}
 	}
 	if (USoundBase* Sound = Hit ? Impact : Footstep)

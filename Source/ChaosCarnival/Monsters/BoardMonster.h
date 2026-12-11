@@ -53,6 +53,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category="Presentation")
 	TObjectPtr<UAnimSequence> Locomotion;
 	UPROPERTY(EditDefaultsOnly, Category="Presentation")
+	TObjectPtr<UAnimSequence> TravelAnimation;
+	UPROPERTY(EditDefaultsOnly, Category="Presentation")
+	TObjectPtr<UAnimSequence> StanceAnimation;
+	UPROPERTY(EditDefaultsOnly, Category="Presentation")
 	TObjectPtr<UAnimSequence> AttackAnimation;
 	UPROPERTY(EditDefaultsOnly, Category="Presentation")
 	TObjectPtr<UAnimSequence> HurtAnimation;
@@ -73,7 +77,7 @@ protected:
 	void MoveTo(AActor* Next, float Seconds, float InitialSpeedRatio = 1.f);
 	virtual void Think() {}
 	void Wait(float Seconds);
-	void ConfigureArt(const TCHAR* Folder, const TCHAR* Name);
+	void ConfigureArt(const TCHAR* Folder, const TCHAR* Name, const TCHAR* Travel, const TCHAR* Attack, const TCHAR* Stance);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastCue(bool Hit, bool Hurt, float Pitch);
 	UPROPERTY(Transient)
@@ -84,13 +88,16 @@ protected:
 	TObjectPtr<UPointLightComponent> Aura;
 	FTimerHandle Timer;
 private:
+	friend class FBoardMonsterAnimationTest;
 	UFUNCTION()
 	void OnRep_State();
+	void PlayStateAnimation();
 	void Arrive();
 	TWeakObjectPtr<AActor> Destination;
 	float PoseTime = 0;
 	float HurtTime = 0;
 	FVector BaseScale = FVector::ZeroVector;
+	float MeshYaw = 0.f;
 };
 
 UCLASS()
