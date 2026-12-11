@@ -1,11 +1,9 @@
 #include "ChaosCarnivalHUD.h"
 #include "CarnivalHudWidget.h"
-#include "Monsters/BoardMonsterManager.h"
 #include "Monsters/BoardMonster.h"
 #include "Monsters/MonsterSpawnCamera.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
-#include "EngineUtils.h"
 #include "UI/SabotageFeed/SabotageFeedWidget.h"
 #include "Settings/ChaosCarnivalSettings.h"
 #include "GameFramework/PlayerController.h"
@@ -45,28 +43,19 @@ void AChaosCarnivalHUD::BeginPlay()
 	if (SabotageFeed)
 	{
 		SabotageFeed->AddToViewport(SabotageFeedZOrder);
-		TActorIterator<ABoardMonsterManager> Manager(GetWorld());
-		if (Manager)
-		{
-			MonsterManager = *Manager;
-			Manager->OnStatusChanged.AddUObject(this, &ThisClass::RefreshMonsterStatus);
-			RefreshMonsterStatus();
-		}
 	}
 }
 
 void AChaosCarnivalHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	auto* Thorn = MonsterManager.IsValid() ? Cast<AThornmantle>(MonsterManager->ActiveMonster) : nullptr;
-	if (!Canvas || !Thorn || Thorn->State != EMonsterState::SelectingTile)
-		return;
 	APlayerController* PC = GetOwningPlayerController();
 	auto* Camera = PC ? PC->PlayerCameraManager.Get() : nullptr;
-	if (!Camera || Camera->GetCameraLocation().Z - Thorn->GetActorLocation().Z < 1500)
-		return;
-	const auto* Shot = Camera->FindCameraModifierByClass(UMonsterSpawnCamera::StaticClass());
-	if (!Shot || Shot->IsDisabled())
+	const auto* Shot = Camera ? Cast<UMonsterSpawnCamera>(Camera->FindCameraModifierByClass(UMonsterSpawnCamera::StaticClass())) : nullptr;
+	const auto* Thorn = Shot ? Cast<AThornmantle>(Shot->GetShownMonster()) : nullptr;
+	if (SabotageFeed)
+		SabotageFeed->SetThornmantleReveal(Thorn);
+	if (!Canvas || !Thorn || Camera->GetCameraLocation().Z - Thorn->GetActorLocation().Z < 1500)
 		return;
 
 	const FVector Screen = Canvas->Project(Thorn->GetActorLocation());
@@ -80,13 +69,7 @@ void AChaosCarnivalHUD::DrawHUD()
 	}
 }
 
-void AChaosCarnivalHUD::RefreshMonsterStatus()
-{
-	auto* Monster = MonsterManager.IsValid() ? MonsterManager->ActiveMonster.Get() : nullptr;
-	if (SabotageFeed) SabotageFeed->SetMonsterStatus(IsValid(Monster) ? Monster->Status() : FText::GetEmpty());
-}
-
-void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message)
+void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlayerState* To, const FText& Message, bool bMonsterMessage)
 {
 	if (!SabotageFeed)
 	{
@@ -97,7 +80,7 @@ void AChaosCarnivalHUD::ShowSabotageMessage(const APlayerState* By, const APlaye
 	const ESabotageMessageTone Tone = Local && To == Local ? ESabotageMessageTone::HitYou
 		: Local && By == Local ? ESabotageMessageTone::ByYou
 		: ESabotageMessageTone::Others;
-	SabotageFeed->AddMessage(Message, Tone);
+	SabotageFeed->AddMessage(Message, Tone, bMonsterMessage);
 }
 
 void AChaosCarnivalHUD::HideBoardHud()

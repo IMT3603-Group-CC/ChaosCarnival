@@ -175,7 +175,7 @@ public:
 	 * @param Message What happened, e.g. "Player 1 hit Player 2 with the Confetti Cannon: -25 health."
 	 */
 	UFUNCTION(Client, Reliable)
-	void ClientShowSabotageMessage(APlayerState* By, APlayerState* To, const FText& Message);
+	void ClientShowSabotageMessage(APlayerState* By, APlayerState* To, const FText& Message, bool bMonsterMessage);
 
 	/**
 	 * @brief Server to every player's machine: a player uses an item. Plays its use action on their pawn.

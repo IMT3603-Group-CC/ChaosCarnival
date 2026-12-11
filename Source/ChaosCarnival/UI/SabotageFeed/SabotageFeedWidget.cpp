@@ -1,4 +1,5 @@
 #include "UI/SabotageFeed/SabotageFeedWidget.h"
+#include "Monsters/BoardMonster.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/TextBlock.h"
@@ -14,25 +15,24 @@ void USabotageFeedWidget::NativeOnInitialized()
 	List = WidgetTree->ConstructWidget<UVerticalBox>();
 	WidgetTree->RootWidget = List;
 	List->SetRenderTranslation(FVector2D(0, 170));
-	MonsterStatus = WidgetTree->ConstructWidget<UTextBlock>();
-	MonsterStatus->SetShadowOffset(FVector2D(1,1));
-	MonsterStatus->SetShadowColorAndOpacity(FLinearColor::Black);
-	MonsterStatus->SetVisibility(ESlateVisibility::Collapsed);
-	List->AddChildToVerticalBox(MonsterStatus)->SetHorizontalAlignment(HAlign_Center);
 }
 
-void USabotageFeedWidget::SetMonsterStatus(const FText& Message)
+void USabotageFeedWidget::SetThornmantleReveal(const AThornmantle* Thorn)
 {
-	if (!MonsterStatus) return;
-	MonsterStatus->SetText(Message);
-	MonsterStatus->SetVisibility(Message.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	const int32 Rounds = Thorn ? Thorn->RoundsLeft : 0;
+	if (Rounds == ShownBlockingRounds) return;
+	ShownBlockingRounds = Rounds;
+	const int32 Index = Messages.IndexOfByPredicate([this](const FShownMessage& Message) { return Message.Line == RevealLine; });
+	if (Index != INDEX_NONE)
+		RemoveMessage(Index);
+	RevealLine = Rounds > 0 ? AddMessage(Thorn->Status(), ESabotageMessageTone::Others, true) : nullptr;
 }
 
-void USabotageFeedWidget::AddMessage(const FText& Message, ESabotageMessageTone Tone)
+UBorder* USabotageFeedWidget::AddMessage(const FText& Message, ESabotageMessageTone Tone, bool bMonsterMessage)
 {
 	if (!List || Message.IsEmpty())
 	{
-		return;
+		return nullptr;
 	}
 
 	while (Messages.Num() >= MaxMessages)
@@ -62,7 +62,8 @@ void USabotageFeedWidget::AddMessage(const FText& Message, ESabotageMessageTone 
 	LineSlot->SetHorizontalAlignment(HAlign_Center);
 	LineSlot->SetPadding(FMargin(0, 0, 0, 6));
 
-	Messages.Add({Line, 0.f});
+	Messages.Add({Line, bMonsterMessage ? ShowSeconds : ShowSeconds + FadeSeconds});
+	return Line;
 }
 
 void USabotageFeedWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -72,15 +73,14 @@ void USabotageFeedWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	for (int32 Index = Messages.Num() - 1; Index >= 0; --Index)
 	{
 		FShownMessage& Shown = Messages[Index];
-		Shown.Age += InDeltaTime;
-		const float FadeAge = Shown.Age - ShowSeconds;
-		if (!Shown.Line.IsValid() || FadeAge >= FadeSeconds)
+		Shown.SecondsLeft -= InDeltaTime;
+		if (!Shown.Line.IsValid() || Shown.SecondsLeft <= 0.f)
 		{
 			RemoveMessage(Index);
 		}
-		else if (FadeAge > 0.f)
+		else if (Shown.SecondsLeft < FadeSeconds)
 		{
-			Shown.Line->SetRenderOpacity(1.f - FadeAge / FadeSeconds);
+			Shown.Line->SetRenderOpacity(Shown.SecondsLeft / FadeSeconds);
 		}
 	}
 }

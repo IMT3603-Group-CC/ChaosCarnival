@@ -5,9 +5,15 @@
 #include "Monsters/BoardMonsterManager.h"
 #include "Monsters/BoardMonster.h"
 #include "Monsters/MonsterSpawnCamera.h"
+#include "Core/ChaosCarnivalGameState.h"
+#include "Minigames/MinigameManager.h"
+#include "Settings/ChaosCarnivalSettings.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Tiles/TileManager.h"
 #include "EngineUtils.h"
+#include "Engine/Level.h"
 #include "UObject/Script.h"
 #include "Movement/BoardPawnMovementComponent.h"
 
@@ -75,6 +81,45 @@ struct FMonsterBoard : FItemTestBoard
 };
 } // namespace
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardMonsterAnimationTest, "ChaosCarnival.Board.Monsters.Animation",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FBoardMonsterAnimationTest::RunTest(const FString&)
+{
+	FMonsterBoard B;
+	if (!B.Setup(*this, 0)) return false;
+	auto* Hunter = B.World->SpawnActor<AGallowgrin>();
+	auto* Charger = B.World->SpawnActor<AKnellmare>();
+	auto* Blocker = B.World->SpawnActor<AThornmantle>();
+	Hunter->DispatchBeginPlay();
+	Charger->DispatchBeginPlay();
+	Blocker->DispatchBeginPlay();
+	auto Check = [this](ABoardMonster* Monster, EMonsterState State, const TCHAR* Name, FName Bone, bool bLoop)
+	{
+		Monster->SetState(State);
+		auto* Mesh = Monster->Body.Get();
+		auto* Player = Mesh->GetSingleNodeInstance();
+		if (!TestNotNull(Name, Player) || !TestEqual(Name, GetNameSafe(Player->GetCurrentAsset()), FString(Name))) return;
+		TestEqual(TEXT("Action uses its intended loop mode"), Player->IsLooping(), bLoop);
+		auto Sample = [Mesh, Bone](float Time)
+		{
+			Mesh->SetPosition(Time, false);
+			Mesh->TickAnimation(0, false);
+			Mesh->RefreshBoneTransforms();
+			return Mesh->GetSocketTransform(Bone, RTS_ParentBoneSpace).GetRotation();
+		};
+		const FQuat Start = Sample(0);
+		TestTrue(FString::Printf(TEXT("%s moves %s"), Name, *Bone.ToString()),
+		         Start.AngularDistance(Sample(Player->GetLength() * .25f)) > FMath::DegreesToRadians(2.));
+	};
+	Check(Hunter, EMonsterState::Pursuing, TEXT("Gallowgrin_Stride"), TEXT("Thigh_R"), true);
+	Check(Hunter, EMonsterState::Attacking, TEXT("Gallowgrin_Bite"), TEXT("Head"), false);
+	Check(Charger, EMonsterState::LiningUp, TEXT("Knellmare_Paw"), TEXT("FrontNear"), true);
+	Check(Charger, EMonsterState::Charging, TEXT("Knellmare_Gallop"), TEXT("FrontNear"), true);
+	Check(Charger, EMonsterState::Headbutting, TEXT("Knellmare_Headbutt"), TEXT("Skull"), false);
+	Check(Blocker, EMonsterState::Blocking, TEXT("Thornmantle_Brace"), TEXT("Wing_R"), true);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardMonsterCameraTest, "ChaosCarnival.Board.Monsters.SpawnCamera",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FBoardMonsterCameraTest::RunTest(const FString&)
@@ -91,6 +136,7 @@ bool FBoardMonsterCameraTest::RunTest(const FString&)
 	Shot->Show(*Monster, B.World->GetTimeSeconds() + 2);
 	FMinimalViewInfo View;
 	TestTrue(TEXT("Reveal supplies the player's camera view"), Shot->ModifyCamera(0, View));
+	TestTrue(TEXT("The spawn caption follows the revealed monster"), Shot->GetShownMonster() == Monster);
 	const FVector ToTile = Monster->GetActorLocation() - View.Location;
 	TestTrue(TEXT("Camera looks down at the monster's tile"),
 	         ToTile.Z < 0 && FVector::DotProduct(ToTile.GetSafeNormal(), View.Rotation.Vector()) > .95);
@@ -109,6 +155,10 @@ bool FBoardMonsterCameraTest::RunTest(const FString&)
 	B.World->TimeSeconds += .4;
 	Shot->ModifyCamera(0, View);
 	TestTrue(TEXT("Players get a steady overview before the camera returns"), View.Location.Equals(Overview));
+	B.World->TimeSeconds += .3;
+	TestFalse(TEXT("The reveal ends at its deadline"), Shot->ModifyCamera(0, View));
+	TestNull(TEXT("The spawn caption clears when the player camera returns"), Shot->GetShownMonster());
+	Shot->Show(*Monster, B.World->GetTimeSeconds() + 2);
 	B.Monsters->ResetMonsters();
 	View.Location = FVector(450, 900, 200);
 	TestFalse(TEXT("Removing the monster releases the camera"), Shot->ModifyCamera(0, View));
@@ -134,6 +184,14 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 	B.Advance(1.f);
 	TestEqual(TEXT("Hunter stays on its spawn tile during the camera reveal"), Hunter->State, EMonsterState::Spawning);
 	TestTrue(TEXT("Camera frames the original position before the hunt"), Hunter->CurrentTile == B.Tiles[0]);
+	APawn* TargetPawn = B.Players[0]->GetPawn();
+	TargetPawn->SetActorRotation(FRotator(0, 135, 0));
+	B.Advance(M->SpawnCameraSeconds);
+	TestEqual(TEXT("Hunter pursues before the bite"), Hunter->State, EMonsterState::Pursuing);
+	B.Advance(1.f);
+	TestEqual(TEXT("Hunter bites on arrival"), Hunter->State, EMonsterState::Attacking);
+	TestTrue(TEXT("The biting model faces the same way as the target pawn"),
+	         (-Hunter->Body->GetRightVector()).Equals(TargetPawn->GetActorForwardVector(), .001));
 	B.FinishMonster();
 	TestEqual(TEXT("Owner loses exactly ten HP"), B.States[0]->GetHealthComponent()->GetHealth(), Before - 10);
 	TestEqual(TEXT("Hunter arrives on target's logical tile"), Hunter->CurrentTile.Get(), B.Tiles[1]);
@@ -147,13 +205,14 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 	TestFalse(TEXT("Repeated strike ignored"), M->Strike(B.Players[1], Hunter, Round));
 	B.LandFrom(0);
 	B.FinishMonster();
-	TestTrue(TEXT("Landing on another activation keeps the same hunter"), M->ActiveMonster == Hunter);
+	TestTrue(TEXT("A second hunter spawns alongside the first"),
+	         M->Monsters.Num() == 2 && M->Monsters.Contains(Hunter) && M->ActiveMonster != Hunter);
 	TestEqual(TEXT("Attack cooldown prevents another hit"), B.States[0]->GetHealthComponent()->GetHealth(),
 	          Before - 10);
 	B.Manager->OnTileResolved();
 	B.States[2]->CurrentTile = B.Tiles[2];
 	TestTrue(TEXT("Second player's strike defeats the hunter"), M->Strike(B.Players[2], Hunter, Round));
-	TestNull(TEXT("Defeat releases the encounter immediately"), M->ActiveMonster.Get());
+	TestTrue(TEXT("Defeat removes only the struck hunter"), M->Monsters.Num() == 1 && !M->Monsters.Contains(Hunter));
 
 	B.LandFrom(0);
 	B.FinishMonster();
@@ -178,32 +237,82 @@ bool FBoardKnellmareTest::RunTest(const FString&)
 	if (!B.Setup(*this, 1))
 		return false;
 	auto* M = B.Monsters;
-	M->CooldownRounds = 1;
-	// Keep the loop's sole run-up tile free for the second activation.
+	M->ChargeDistance = 100000.f;
 	M->KnockbackRangeTiles = 2;
 	B.LandFrom(0);
-	if (!TestNotNull(TEXT("Spawned charger"), Cast<AKnellmare>(M->ActiveMonster)))
+	auto* First = Cast<AKnellmare>(M->ActiveMonster);
+	if (!TestNotNull(TEXT("Knellmare spawns even on a short approach"), First))
 		return false;
+	TestNotNull(TEXT("Knellmare has a visible mesh"), First->Body->GetSkeletalMeshAsset());
 	TestEqual(TEXT("Charger targets the triggering player"), M->ActiveMonster->TargetIndex, 0);
+	B.FinishMonster();
+	TestEqual(TEXT("Knellmare lines up until the next landing"), First->State, EMonsterState::LiningUp);
+	TestTrue(TEXT("The first landing does not launch the player"), B.States[0]->CurrentTile == B.Tiles[1]);
+	B.Manager->OnTileResolved();
+	B.LandFrom(0);
+	auto* Second = Cast<AKnellmare>(M->ActiveMonster);
+	if (!TestTrue(TEXT("Two distinct Knellmares coexist"), Second && Second != First && M->Monsters.Num() == 2))
+		return false;
+	TestTrue(TEXT("The chargers occupy distinct spawn tiles"), First->CurrentTile != Second->CurrentTile);
 	B.FinishMonster();
 	AActor* Landing = B.States[0]->CurrentTile;
 	TestTrue(TEXT("Launch reserves an empty, different non-activation tile"),
 	         Landing != B.Tiles[1] && Landing != B.States[1]->CurrentTile && Landing != B.States[2]->CurrentTile &&
 	             FBoardTileLinks::IsWalkable(Landing));
-	TestNull(TEXT("Charge finishes and despawns"), M->ActiveMonster.Get());
+	TestTrue(TEXT("Only the first charger despawns"), M->Monsters.Num() == 1 && M->ActiveMonster == Second);
 	TestEqual(TEXT("Ending the charge releases the turn"), B.Phase(), ETurnPhase::ResolvingTile);
 	B.Manager->OnTileResolved();
-	B.LandFrom(0);
-	TestNull(TEXT("Cooldown prevents a same-round activation"), M->ActiveMonster.Get());
-	B.Manager->OnTileResolved();
-	M->ResetMonsters();
-	B.LandFrom(0);
-	if (!TestNotNull(TEXT("Reset clears cooldown"), M->ActiveMonster.Get()))
-		return false;
+	B.LandFrom(2);
 	B.Tiles[1]->Tags.Add(TEXT("BoardBlocked"));
 	B.FinishMonster();
 	TestNull(TEXT("An obstructed charge releases the turn"), M->ActiveMonster.Get());
-	TestTrue(TEXT("Target stays put on a failed charge"), B.States[2]->CurrentTile == B.Tiles[1]);
+	TestTrue(TEXT("Target stays put on a failed charge"), B.States[1]->CurrentTile == B.Tiles[1]);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKnellmareMinigameTest, "ChaosCarnival.Board.Monsters.KnellmareBeforeMinigame",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKnellmareMinigameTest::RunTest(const FString&)
+{
+	const TGuardValue<TSoftObjectPtr<UWorld>> LevelOverride(GetMutableDefault<UChaosCarnivalSettings>()->MinigameLevelOverride,
+		TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Minigames/HighStriker/L_HighStriker.L_HighStriker"))));
+	for (const bool bTileMinigame : {true, false})
+	{
+		FMonsterBoard B;
+		if (!B.Setup(*this, 1)) return false;
+		auto* GameState = B.World->SpawnActor<AChaosCarnivalGameState>();
+		B.World->SetGameState(GameState);
+		for (auto* Player : B.States) GameState->AddPlayerState(Player);
+		auto* Minigames = B.World->SpawnActor<AMinigameManager>();
+		B.Manager->MinigameManager = Minigames;
+		if (bTileMinigame)
+			B.Tiles[1]->Tags.Add(B.Monsters->TileManager->MinigameTileTag);
+		else
+		{
+			B.LandFrom(2);
+			B.Manager->OnTileResolved();
+			B.LandFrom(3);
+			B.Manager->OnTileResolved();
+		}
+
+		auto* Target = B.States[B.ActivePlayer()];
+		B.LandFrom(0);
+		auto* Charger = Cast<AKnellmare>(B.Monsters->ActiveMonster);
+		if (!TestNotNull(TEXT("Knellmare spawns before the minigame"), Charger)) return false;
+		B.Advance(B.Monsters->SpawnCameraSeconds + .1f);
+		if (!bTileMinigame) B.Manager->OnTileResolved();
+		for (int32 Step = 0; Step < 100 && Charger->State != EMonsterState::LaunchingPlayer; ++Step)
+			B.Advance(.1f);
+		TestEqual(TEXT("The charge reaches its target"), Charger->State, EMonsterState::LaunchingPlayer);
+		TestTrue(TEXT("The player is launched onto a different tile"), Target->CurrentTile != B.Tiles[1]);
+		B.Advance(.5f);
+		TestFalse(TEXT("The minigame waits while the player is airborne"), Minigames->IsPlayingMinigame());
+		TestEqual(TEXT("The board still owns the launch"), B.Phase(), ETurnPhase::MonsterActing);
+		B.Advance(.3f);
+		TestTrue(TEXT("The minigame loads after the player lands"), Minigames->IsPlayingMinigame());
+		TestEqual(TEXT("Play switches to the minigame"), B.Phase(), ETurnPhase::PlayingMinigame);
+		TestEqual(TEXT("The transition remembers what triggered it"), B.Manager->bPlayingTileMinigame, bTileMinigame);
+	}
 	return true;
 }
 
@@ -222,12 +331,15 @@ bool FBoardThornmantleTest::RunTest(const FString&)
 	B.Tiles[5]->Tags.Add(TEXT("ShopTile"));
 	TestFalse(TEXT("A block may not remove access to a shop"), M->SafeToBlock(B.Tiles[5]));
 	B.Tiles[5]->Tags.Remove(TEXT("ShopTile"));
+	B.Tiles[6]->SetActorLocation(B.Tiles[5]->GetActorLocation() + FVector(0, 300, 50));
 	B.LandFrom(0);
 	B.FinishMonster();
 	auto* Blocker = Cast<AThornmantle>(M->ActiveMonster);
 	if (!TestNotNull(TEXT("Spawned blocker"), Blocker))
 		return false;
-	TestEqual(TEXT("Safe branch selected"), M->BlockedTile.Get(), B.Tiles[5]);
+	TestTrue(TEXT("Safe branch selected"), M->BlockedTiles.Contains(B.Tiles[5]));
+	TestTrue(TEXT("Thornmantle faces away from the next tile and stays upright"),
+	         (-Blocker->Body->GetRightVector()).Equals(-FVector::RightVector, .001));
 	TestFalse(TEXT("Blocked branch removed from movement"),
 	          FBoardTileLinks::GetNextTiles(B.Tiles[4]).Contains(B.Tiles[5]));
 	B.Manager->OnTileResolved();
@@ -248,6 +360,76 @@ bool FBoardThornmantleTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardMonsterGroupTest, "ChaosCarnival.Board.Monsters.Multiple",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FBoardMonsterGroupTest::RunTest(const FString&)
+{
+	FMonsterBoard B;
+	if (!B.Setup(*this, 2)) return false;
+	auto* M = B.Monsters;
+	B.LandFrom(0);
+	B.FinishMonster();
+	auto* First = M->ActiveMonster.Get();
+	if (!TestNotNull(TEXT("First blocker spawned"), First)) return false;
+	B.Manager->OnTileResolved();
+	B.Link(2, 4);
+	M->BlockableTiles.Add(B.Tiles[3]);
+	B.LandFrom(0);
+	B.FinishMonster();
+	TestEqual(TEXT("Both blockers hold independent tiles"), M->BlockedTiles.Num(), 2);
+	B.Manager->OnTileResolved();
+	M->ThornmantleWeight = 1000000000.f;
+	M->KnellmareWeight = 1;
+	B.LandFrom(0);
+	TestTrue(TEXT("A charger can spawn when every configured blocking tile is taken"),
+	         M->Monsters.Num() == 3 && Cast<AKnellmare>(M->ActiveMonster));
+	{
+		FEditorScriptExecutionGuard ScriptGuard;
+		First->Destroy();
+	}
+	TestEqual(TEXT("Removing one blocker unregisters it"), M->Monsters.Num(), 2);
+	TestEqual(TEXT("One block remains registered"), M->BlockedTiles.Num(), 1);
+	TestTrue(TEXT("The first block is released"), FBoardTileLinks::IsWalkable(B.Tiles[5]));
+	TestFalse(TEXT("The other block stays in place"), FBoardTileLinks::IsWalkable(B.Tiles[3]));
+	TestEqual(TEXT("Removing a bystander does not end the charger's turn"), B.Phase(), ETurnPhase::MonsterActing);
+	B.FinishMonster();
+	M->ResetMonsters();
+	TestTrue(TEXT("Reset removes every monster and block"),
+	         M->Monsters.IsEmpty() && M->BlockedTiles.IsEmpty() && FBoardTileLinks::IsWalkable(B.Tiles[3]));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FIslandKnellmareSpawnTest, "ChaosCarnival.Board.Monsters.IslandSpawns",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FIslandKnellmareSpawnTest::RunTest(const FString&)
+{
+	const UWorld* Island = LoadObject<UWorld>(nullptr, TEXT("/Game/FAB/Maps/RPGTinyFantasyForest/MP_Island.MP_Island"));
+	if (!TestNotNull(TEXT("Island board loads"), Island)) return false;
+	ABoardMonsterManager* Monsters = nullptr;
+	ATurnManager* Turns = nullptr;
+	ATileManager* Tiles = nullptr;
+	for (AActor* Actor : Island->PersistentLevel->Actors)
+	{
+		if (auto* Board = Cast<ABoardMonsterManager>(Actor)) Monsters = Board;
+		if (auto* Manager = Cast<ATurnManager>(Actor)) Turns = Manager;
+		if (auto* Manager = Cast<ATileManager>(Actor)) Tiles = Manager;
+	}
+	if (!TestTrue(TEXT("Island has its board managers"), Monsters && Turns && Tiles)) return false;
+	TGuardValue<TObjectPtr<ATurnManager>> UseTurns(Monsters->Turns, Turns);
+	TGuardValue<TObjectPtr<ATileManager>> UseTiles(Monsters->TileManager, Tiles);
+	TestTrue(TEXT("Knellmare is enabled on the island"), Monsters->ChargerClass && Monsters->KnellmareWeight > 0);
+	TestFalse(TEXT("Island has monster tiles"), Monsters->ActivationTiles.IsEmpty());
+	for (AActor* Goal : Monsters->ActivationTiles)
+		TestTrue(FString::Printf(TEXT("Knellmare has an approach to %s"), *GetNameSafe(Goal)),
+		         IsValid(Goal) && Monsters->PickSpawn(Goal, true));
+	AActor* FirstBlock = Monsters->PickBlockTile();
+	if (!TestNotNull(TEXT("The island has a safe blocker tile"), FirstBlock)) return false;
+	TGuardValue<TArray<FName>> RestoreTags(FirstBlock->Tags, FirstBlock->Tags);
+	FirstBlock->Tags.AddUnique(FBoardTileLinks::ThornBlockTag);
+	TestNotNull(TEXT("The island supports a second simultaneous route block"), Monsters->PickBlockTile());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardMonsterCleanupTest, "ChaosCarnival.Board.Monsters.Interruptions",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FBoardMonsterCleanupTest::RunTest(const FString&)
@@ -259,6 +441,9 @@ bool FBoardMonsterCleanupTest::RunTest(const FString&)
 	auto* M = B.Monsters;
 	M->KnockbackRangeTiles = 2;
 	B.LandFrom(0);
+	B.FinishMonster();
+	B.Manager->OnTileResolved();
+	B.LandFrom(1);
 	for (int32 Step = 0; Step < 10 && M->ActiveMonster && M->ActiveMonster->State != EMonsterState::Headbutting; ++Step)
 		B.Advance(1.f);
 	if (!TestTrue(TEXT("Reached headbutt before reserving the launch"),
@@ -281,14 +466,14 @@ bool FBoardMonsterCleanupTest::RunTest(const FString&)
 	TestNull(TEXT("Reset clears actor and action timer"), M->ActiveMonster.Get());
 	TestEqual(TEXT("Reset during action restores the landing phase"), B.Phase(), ETurnPhase::ResolvingTile);
 	B.Advance(5.f);
-	TestTrue(TEXT("Cancelled windup cannot displace a player later"), B.States[2]->CurrentTile == B.Tiles[1]);
+	TestTrue(TEXT("Cancelled windup cannot displace a player later"), B.States[B.ActivePlayer()]->CurrentTile == B.Tiles[1]);
 	B.Manager->OnTileResolved();
 	B.LandFrom(0);
 	B.Manager->EliminatePlayer(1);
 	B.Manager->EliminatePlayer(2);
 	TestTrue(TEXT("Game ends on last player standing"), B.Manager->isGameOver());
 	TestNull(TEXT("Game over removes current monster"), M->ActiveMonster.Get());
-	TestNull(TEXT("Game over clears the board block"), M->BlockedTile.Get());
+	TestTrue(TEXT("Game over clears the board blocks"), M->BlockedTiles.IsEmpty());
 	return true;
 }
 #endif

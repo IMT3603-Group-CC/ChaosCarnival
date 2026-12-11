@@ -1,16 +1,18 @@
 #include "Monsters/BoardMonster.h"
 #include "Monsters/BoardMonsterManager.h"
+#include "Movement/BoardPawnMovementComponent.h"
 #include "TurnSystem/TurnManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/Health/HealthComponent.h"
 #include "Components/PointLightComponent.h"
+#include "GameFramework/Pawn.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
 AGallowgrin::AGallowgrin()
 {
 	MonsterName = NSLOCTEXT("Monsters", "Gallowgrin", "Gallowgrin");
-	ConfigureArt(TEXT("Gallowgrin"), TEXT("Gallowgrin"));
+	ConfigureArt(TEXT("Gallowgrin"), TEXT("Gallowgrin"), TEXT("_Stride"), TEXT("_Bite"), nullptr);
 	Aura->SetLightColor(FLinearColor(1.f, .08f, .025f));
 }
 
@@ -74,6 +76,12 @@ void AGallowgrin::Think()
 	auto* Target = Manager->Turns->GetBoardPlayerState(TargetIndex);
 	if (Target && CurrentTile == Target->CurrentTile && AttackWait == 0)
 	{
+		if (const APawn* Pawn = Target->GetPawn(); IsValid(Pawn))
+		{
+			SetActorRotation(FRotator(0, Pawn->GetActorRotation().Yaw, 0));
+			// Publish the bite facing through the same travel state that positioned the hunter.
+			Movement->StopTravel(false);
+		}
 		SetState(EMonsterState::Attacking);
 		AttackWait = FMath::Max(1, Manager->AttackEveryLandings);
 		MulticastCue(true, false, .7f);
@@ -125,7 +133,7 @@ bool AGallowgrin::HitBy(int32 Player, int32 Round)
 
 void AGallowgrin::Defeat()
 {
-	if (!HasAuthority() || !Manager || Manager->ActiveMonster != this)
+	if (!HasAuthority() || !Manager || !Manager->Monsters.Contains(this))
 		return;
 	Health = 0;
 	Interrupt();

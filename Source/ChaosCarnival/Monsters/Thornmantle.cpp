@@ -1,15 +1,18 @@
 #include "Monsters/BoardMonster.h"
 #include "Monsters/BoardMonsterManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
+#include "TurnSystem/BoardPathTypes.h"
 #include "TurnSystem/TurnManager.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 
 AThornmantle::AThornmantle()
 {
 	MonsterName = NSLOCTEXT("Monsters", "Thornmantle", "Thornmantle");
-	ConfigureArt(TEXT("Thornmantle/Thornmantle"), TEXT("Thornmantle"));
+	ConfigureArt(TEXT("Thornmantle/Thornmantle"), TEXT("Thornmantle"), nullptr, nullptr, TEXT("_Brace"));
+	Body->SetRelativeRotation(FRotator(0, -90, 0));
 	Aura->SetLightColor(FLinearColor(.18f, 1, .12f));
 	Impact = LoadObject<USoundBase>(nullptr, TEXT("/Game/Minigames/ShrinkingCarousel/Sounds/S_Carousel_Fall"));
 }
@@ -17,9 +20,28 @@ AThornmantle::AThornmantle()
 void AThornmantle::Initialize(ABoardMonsterManager& Board, AActor* Tile, int32 Player)
 {
 	Super::Initialize(Board, Tile, INDEX_NONE);
+	PlaceOnCurrentTile();
 	RoundsLeft = FMath::Max(1, Board.BlockingRounds);
 	LastCountedRound = Board.Turns->GetRoundNumber();
 	SetState(EMonsterState::SelectingTile);
+}
+
+void AThornmantle::PlaceOnCurrentTile()
+{
+	const FVector Location = CurrentTile->GetActorLocation();
+	FRotator Facing = GetActorRotation();
+	for (const AActor* Next : FBoardTileLinks::GetNextTiles(CurrentTile))
+	{
+		const FVector Outgoing = (Next->GetActorLocation() - Location).GetSafeNormal2D();
+		if (!Outgoing.IsNearlyZero())
+		{
+			// Thornmantle's snout points along local -Y, so the body's -90 yaw faces it backward on the actor.
+			Facing = Outgoing.Rotation();
+			break;
+		}
+	}
+	SetActorLocationAndRotation(Location, Facing);
+	Movement->StopTravel(false);
 }
 
 void AThornmantle::Act()
@@ -35,25 +57,22 @@ void AThornmantle::Think()
 		Wait(.42f);
 		return;
 	}
-	if (!Manager->SafeToBlock(CurrentTile))
+	if (!Manager->SafeToBlock(CurrentTile, this))
 	{
-		TArray<AActor*> Alternatives;
-		for (AActor* Tile : Manager->BlockableTiles)
-			if (Manager->SafeToBlock(Tile))
-				Alternatives.AddUnique(Tile);
-		if (Alternatives.IsEmpty())
+		AActor* Alternative = Manager->PickBlockTile();
+		if (!Alternative)
 		{
 			Withdraw();
 			return;
 		}
-		CurrentTile = Alternatives[FMath::RandHelper(Alternatives.Num())];
-		SetActorLocation(CurrentTile->GetActorLocation());
-		Movement->StopTravel(false);
+		CurrentTile = Alternative;
+		PlaceOnCurrentTile();
 	}
-	Manager->Block(CurrentTile);
+	Manager->SetTileBlocked(CurrentTile, true);
 	SetState(EMonsterState::Blocking);
 	MulticastCue(true, false, .55f);
-	Manager->Notify(Status());
+	if (Manager->SpawnCameraSeconds <= 0.f)
+		Manager->Notify(Status());
 	Manager->FinishAction();
 }
 

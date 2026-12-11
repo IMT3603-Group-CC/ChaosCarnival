@@ -5,6 +5,10 @@
 #include "Items/TrapItemDefinition.h"
 #include "Items/UtilityItemDefinition.h"
 #include "Shop/ChaosShopCatalog.h"
+#include "UI/SabotageFeed/SabotageFeedWidget.h"
+#include "Monsters/BoardMonster.h"
+#include "Components/Border.h"
+#include "Components/VerticalBox.h"
 
 namespace SabotageFeedbackTest
 {
@@ -109,4 +113,37 @@ bool FSabotageFeedbackTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonsterMessageLifetimeTest, "ChaosCarnival.Board.Monsters.MessageLifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMonsterMessageLifetimeTest::RunTest(const FString&)
+{
+	auto* Feed = NewObject<USabotageFeedWidget>();
+	Feed->Initialize();
+	Feed->NativeOnInitialized();
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	auto* Thorn = World->SpawnActor<AThornmantle>();
+	Thorn->RoundsLeft = 2;
+	Feed->SetThornmantleReveal(Thorn);
+	Feed->SetThornmantleReveal(Thorn);
+	TestEqual(TEXT("Repeated reveal frames show one route message"), Feed->List->GetChildrenCount(), 1);
+	Feed->SetThornmantleReveal(nullptr);
+	TestEqual(TEXT("Returning to the players removes the route message"), Feed->List->GetChildrenCount(), 0);
+
+	Feed->SetThornmantleReveal(Thorn);
+	UBorder* Hunter = Feed->AddMessage(FText::FromString(TEXT("Gallowgrin has awakened!")), ESabotageMessageTone::Others, true);
+	Feed->AddMessage(FText::FromString(TEXT("Knellmare has awakened!")), ESabotageMessageTone::Others, true);
+	Feed->AddMessage(FText::FromString(TEXT("Item used")), ESabotageMessageTone::Others);
+
+	Feed->NativeTick(FGeometry(), 4.75f);
+	TestEqual(TEXT("Each announcement has one row"), Feed->List->GetChildrenCount(), 4);
+	TestTrue(TEXT("Monster announcements fade before expiry"), Hunter && Hunter->GetRenderOpacity() < 1.f);
+	Feed->NativeTick(FGeometry(), .25f);
+	Feed->SetThornmantleReveal(Thorn);
+	TestEqual(TEXT("Only the item row remains after all monster messages expire"), Feed->List->GetChildrenCount(), 1);
+	Feed->NativeTick(FGeometry(), .75f);
+	TestEqual(TEXT("The feed has no lingering status rows"), Feed->List->GetChildrenCount(), 0);
+	World->DestroyWorld(false);
+	return true;
+}
 #endif

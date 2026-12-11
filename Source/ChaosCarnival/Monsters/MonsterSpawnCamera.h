@@ -12,6 +12,7 @@ class UMonsterSpawnCamera : public UCameraModifier
 	GENERATED_BODY()
 public:
 	void Show(ABoardMonster& Monster, double EndTime);
+	ABoardMonster* GetShownMonster() const;
 	virtual bool ModifyCamera(float DeltaTime, FMinimalViewInfo& POV) override;
 private:
 	TWeakObjectPtr<ABoardMonster> Subject;

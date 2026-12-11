@@ -4,7 +4,6 @@
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "TurnSystem/TurnManager.h"
-#include "Minigames/MinigameManager.h"
 #include "GameFramework/PlayerController.h"
 #include "ShopTransactionComponent.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
@@ -45,21 +44,32 @@ ATileManager::ATileManager()
 void ATileManager::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority()) PickActiveJokerTile();
 	RefreshJokerTiles();
 }
 
 void ATileManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(ATileManager, ActiveJokerTileIndex);
+	DOREPLIFETIME(ATileManager, ActiveJokerTile);
+}
+
+void ATileManager::PickActiveJokerTile()
+{
+	TArray<AActor*> Candidates;
+	for (AActor* Tile : JokerTiles)
+	{
+		if (IsValid(Tile)) Candidates.AddUnique(Tile);
+	}
+	if (Candidates.Num() > 1) Candidates.RemoveSingleSwap(ActiveJokerTile.Get());
+	ActiveJokerTile = Candidates.IsEmpty() ? nullptr : Candidates[FMath::RandHelper(Candidates.Num())];
 }
 
 void ATileManager::RefreshJokerTiles()
 {
-	for (int32 Index = 0; Index < JokerTiles.Num(); ++Index)
+	for (AActor* Tile : JokerTiles)
 	{
-		AActor* Tile = JokerTiles[Index];
-		UMaterialInterface* Material = Index == ActiveJokerTileIndex ? ActiveJokerMaterial : InactiveJokerMaterial;
+		UMaterialInterface* Material = Tile == ActiveJokerTile ? ActiveJokerMaterial : InactiveJokerMaterial;
 		if (!IsValid(Tile) || !Material) continue;
 		if (auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>())
 		{
@@ -89,7 +99,7 @@ void ATileManager::ApplyLandingEffects(ATurnManager& Turns, AActor* Tile, AChaos
 }
 
 bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player,
-	APlayerController* Controller, AMinigameManager* Minigames)
+	APlayerController* Controller)
 {
 	if (!HasAuthority() || !IsValid(Tile) || !IsValid(Player)) return false;
 
@@ -101,11 +111,11 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 		return false;
 	}
 
-	if (JokerTiles.IsValidIndex(ActiveJokerTileIndex) && Tile == JokerTiles[ActiveJokerTileIndex])
+	if (Tile == ActiveJokerTile)
 	{
 		if (UJokerCardComponent* Cards = Player->GetJokerCardComponent())
 		{
-			ActiveJokerTileIndex = (ActiveJokerTileIndex + 1) % JokerTiles.Num();
+			PickActiveJokerTile();
 			RefreshJokerTiles();
 			ForceNetUpdate();
 			Cards->AddJokerCards(1);
@@ -130,11 +140,15 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 		Turns.SuspendNextRound(*Player);
 	}
 
-	if (Tile->ActorHasTag(MinigameTileTag) && IsValid(Minigames) && Minigames->StartRandomMinigame())
-	{
+	if (Tile->ActorHasTag(MinigameTileTag))
 		return true;
-	}
 
+	ResolveTicketsAndShop(Turns, Tile, Player, Controller);
+	return false;
+}
+
+void ATileManager::ResolveTicketsAndShop(ATurnManager& Turns, AActor* Tile, AChaosCarnivalPlayerState* Player, APlayerController* Controller)
+{
 	if (UTicketComponent* Tickets = Player->GetTicketComponent())
 	{
 		if (Tile->ActorHasTag(BlueTileTag))
@@ -158,7 +172,6 @@ bool ATileManager::ResolveLanding(ATurnManager& Turns, AActor* Tile, AChaosCarni
 			Shop->ClientOpenShop(Tile);
 		}
 	}
-	return false;
 }
 
 bool ATileManager::IsPortalEntrance(const AActor* Tile) const
