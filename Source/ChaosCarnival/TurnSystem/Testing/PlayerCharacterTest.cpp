@@ -29,8 +29,8 @@ bool FPlayerCharacterTest::RunTest(const FString& Parameters)
 {
 	const TArray<FPlayerCharacterOption>& Characters = GetDefault<UChaosCarnivalSettings>()->PlayerCharacters;
 	const TArray<int32> Open = UChaosCarnivalSettings::GetOpenCharacters();
-	if (!TestEqual(TEXT("Seven player characters are set up"), Characters.Num(), 7) ||
-		!TestEqual(TEXT("Three of them are secret easter eggs"), Characters.Num() - Open.Num(), 3))
+	if (!TestEqual(TEXT("Eight player characters are set up"), Characters.Num(), 8) ||
+		!TestEqual(TEXT("Four of them are secret easter eggs"), Characters.Num() - Open.Num(), 4))
 	{
 		return false;
 	}
