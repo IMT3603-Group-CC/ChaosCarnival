@@ -55,6 +55,7 @@ UChaosCarnivalSettings::UChaosCarnivalSettings()
 		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Simen", "Simen"), TEXT("Simen"), TEXT("Simen"), true),
 		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Bjorn", "Bjørn"), TEXT("Bjorn"), TEXT("Bjorn"), true),
 		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Frikk", "Frikk"), TEXT("Frikk"), TEXT("Frikk"), true),
+		MakeCarnivalCharacter(NSLOCTEXT("PlayerCharacters", "Arpit", "Arpit"), TEXT("Arpit"), TEXT("Arpit"), true),
 	};
 
 	EndShowLevel = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Results/L_CannonShow.L_CannonShow")));

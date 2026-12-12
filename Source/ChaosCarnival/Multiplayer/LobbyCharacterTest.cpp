@@ -124,7 +124,7 @@ bool FLobbySecretCharactersTest::RunTest(const FString& Parameters)
 			Secret.Add(Index);
 		}
 	}
-	if (!TestEqual(TEXT("Three secret characters"), Secret.Num(), 3)) return false;
+	if (!TestEqual(TEXT("Four secret characters"), Secret.Num(), 4)) return false;
 
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
 	if (!TestNotNull(TEXT("Isolated test world"), World)) return false;
@@ -146,14 +146,14 @@ bool FLobbySecretCharactersTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Another player who types the code gets one too"), Lobby->UnlockSecretCharacters(Players[1]));
 	TestEqual(TEXT("The secret character nobody has"), Players[1]->GetCharacterIndex(), Secret[0]);
 
-	// Two open characters are free now, but the secret one left isn't for players without the code.
+	// Two open characters are free now, but the secret ones left aren't for players without the code.
 	for (int32 Step = 0; Step < Characters.Num(); ++Step)
 	{
 		TestTrue(TEXT("Without the code the arrows change the character"), Lobby->ChangeCharacter(Players[2], 1));
 		TestTrue(TEXT("Without the code the arrows skip the secret characters"), Open.Contains(Players[2]->GetCharacterIndex()));
 	}
-	TestTrue(TEXT("The last secret character goes to the next player with the code"), Lobby->UnlockSecretCharacters(Players[3]));
-	TestEqual(TEXT("The last secret character"), Players[3]->GetCharacterIndex(), Secret[2]);
+	TestTrue(TEXT("A free secret character goes to the next player with the code"), Lobby->UnlockSecretCharacters(Players[3]));
+	TestEqual(TEXT("The third secret character"), Players[3]->GetCharacterIndex(), Secret[2]);
 
 	AChaosCarnivalPlayerState* BoardPlayer = World->SpawnActor<AChaosCarnivalPlayerState>();
 	Players[0]->DispatchCopyProperties(BoardPlayer);
