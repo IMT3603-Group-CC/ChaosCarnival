@@ -12,6 +12,7 @@
 
 #include "TurnSystem/TurnManager.h"
 #include "Minigames/MinigameManager.h"
+#include "Multiplayer/LanSessionSubsystem.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -123,21 +124,26 @@ void AChaosCarnivalGameModeBase::PreLogin(const FString& Options, const FString&
 	}
 }
 
-/**
- * @brief Gives each joining player a default name like "Player 1", "Player 2".
- * The name is stored on the PlayerState, which replicates it to every client.
- * Can later be replaced by a name chosen in a lobby.
- * @param NewPlayer The controller of the player who joined.
- */
-void AChaosCarnivalGameModeBase::PostLogin(APlayerController* NewPlayer)
+FString AChaosCarnivalGameModeBase::InitNewPlayer(APlayerController* NewPlayerController, const FUniqueNetIdRepl& UniqueId,
+	const FString& Options, const FString& Portal)
 {
-	Super::PostLogin(NewPlayer);
-
-	if (NewPlayer && NewPlayer->PlayerState)
+	const FString ErrorMessage = Super::InitNewPlayer(NewPlayerController, UniqueId, Options, Portal);
+	if (!ErrorMessage.IsEmpty())
 	{
-		NewPlayer->PlayerState->SetPlayerName(
-			FString::Printf(TEXT("%s %d"), *PlayerNamePrefix, NextPlayerNumber++));
+		return ErrorMessage;
 	}
+
+	// Unreal fills ?Name= with the network account name. Only ?PlayerName= is player-selected.
+	FString PlayerName = UGameplayStatics::ParseOption(Options, ULanSessionSubsystem::PlayerNameOption)
+		.TrimStartAndEnd()
+		.Left(ULanSessionSubsystem::MaxNameLength);
+	const int32 PlayerNumber = NextPlayerNumber++;
+	if (PlayerName.IsEmpty())
+	{
+		PlayerName = FString::Printf(TEXT("%s %d"), *PlayerNamePrefix, PlayerNumber);
+	}
+	ChangeName(NewPlayerController, PlayerName, false);
+	return ErrorMessage;
 }
 
 /**
