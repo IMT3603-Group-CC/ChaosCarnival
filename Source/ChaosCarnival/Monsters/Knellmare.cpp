@@ -21,7 +21,7 @@ void AKnellmare::Act()
 	if (State == EMonsterState::Spawning)
 	{
 		Manager->Notify(FText::Format(
-		    NSLOCTEXT("Monsters", "ChargeWarning", "Knellmare is lining up a charge at Player {0}!"), TargetIndex + 1));
+		    NSLOCTEXT("Monsters", "ChargeWarning", "Knellmare is lining up a charge at {0}!"), GetTargetLabel()));
 		Wait(.85f);
 		return;
 	}

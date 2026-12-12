@@ -263,7 +263,8 @@ bool ABoardMonsterManager::Activate(AChaosCarnivalPlayerState* Player)
 		if (SpawnCameraSeconds > 0)
 			Spawned->MulticastShowSpawnCamera(GetWorld()->GetTimeSeconds() + SpawnCameraSeconds);
 		RefreshStatus();
-		Notify(FText::Format(NSLOCTEXT("Monsters", "Awoke", "{0} has awakened!"), Spawned->MonsterName));
+		Notify(FText::Format(NSLOCTEXT("Monsters", "Awoke", "{0} awakened {1}!"),
+		                     Turns->GetPlayerLabel(Player->BoardPlayerIndex), Spawned->MonsterName));
 		ForceNetUpdate();
 		return true;
 	}

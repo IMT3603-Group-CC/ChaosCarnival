@@ -29,8 +29,8 @@ FText AGallowgrin::Status() const
 		    NSLOCTEXT("Monsters", "HunterSearching", "Gallowgrin  ·  {0} HP  ·  Searching for a player"), Health);
 	return FText::Format(
 	    NSLOCTEXT("Monsters", "HunterStatus",
-	              "Gallowgrin  ·  {0} HP  ·  Hunting P{1}  ·  F to strike from an adjacent tile during item choice"),
-	    Health, TargetIndex + 1);
+	              "Gallowgrin  ·  {0} HP  ·  Hunting {1}  ·  F to strike from an adjacent tile during item choice"),
+	    Health, GetTargetLabel());
 }
 
 void AGallowgrin::Act()
