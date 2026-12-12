@@ -356,6 +356,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	AChaosCarnivalPlayerState* GetBoardPlayerState(int32 PlayerIndex) const;
 
+	/** The player's display name, or their board number if they have no name. */
+	FText GetPlayerLabel(int32 PlayerIndex) const;
+
 	/** Gets how many players are still in the match. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	int32 GetRemainingPlayerCount() const { return PlayerCount - EliminatedPlayers.Num(); }
@@ -499,8 +502,6 @@ private:
 	/** Tells every player what an item did, so they see who caused it and who it hit. Fires OnSabotageReported. */
 	void ReportSabotage(AChaosCarnivalPlayerState* By, AChaosCarnivalPlayerState* To, const FText& Message, bool bMonsterMessage = false);
 
-	/** The name shown for a player in sabotage messages: their player name, or "Player N" if they have none. */
-	FText GetPlayerLabel(int32 PlayerIndex) const;
 	void EndTurn();
 	void EndRound();
 	void StartNextRound();

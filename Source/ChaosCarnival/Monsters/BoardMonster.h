@@ -72,6 +72,7 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void SetState(EMonsterState Next);
+	FText GetTargetLabel() const;
 	UFUNCTION()
 	void UpdateStatus();
 	void MoveTo(AActor* Next, float Seconds, float InitialSpeedRatio = 1.f);
