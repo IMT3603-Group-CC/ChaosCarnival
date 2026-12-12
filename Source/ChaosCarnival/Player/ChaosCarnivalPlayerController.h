@@ -312,7 +312,8 @@ protected:
 	virtual void PlayerTick(float DeltaTime) override;
 
 private:
-	TSharedPtr<class SWidget> SwapPrompt;
+	UPROPERTY(Transient)
+	TObjectPtr<class USwapPlayerWidget> SwapPrompt;
 	void HideSwapPrompt();
 
 	/** @brief The paths of the current fork, sorted left to right. Empty when there is no choice to make. */
