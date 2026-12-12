@@ -5,11 +5,41 @@
 #include "TurnSystem/TurnManager.h"
 #include "Movement/BoardPawnMovementComponent.h"
 #include "Player/ChaosCarnivalPlayerController.h"
+#include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "GameFramework/PlayerStart.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardPlayerNameTest,
+	"ChaosCarnival.Board.DirectJoinNames",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBoardPlayerNameTest::RunTest(const FString&)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	World->InitializeActorsForPlay(FURL());
+	World->SpawnActor<APlayerStart>();
+	auto* Mode = World->SpawnActor<AChaosCarnivalGameModeBase>();
+	FString Error;
+	Mode->InitGame(TEXT("Board"), TEXT(""), Error);
+	TestTrue(TEXT("Board initializes"), Error.IsEmpty());
+
+	auto Join = [&](const TCHAR* Options)
+	{
+		auto* PC = World->SpawnActor<AChaosCarnivalPlayerController>();
+		PC->PlayerState = World->SpawnActor<AChaosCarnivalPlayerState>();
+		TestTrue(TEXT("Player joins"), Mode->InitNewPlayer(PC, FUniqueNetIdRepl(), Options).IsEmpty());
+		return PC->PlayerState->GetPlayerName();
+	};
+	TestEqual(TEXT("Chosen name wins"), Join(TEXT("?Name=Machine?PlayerName= Alex ")), FString(TEXT("Alex")));
+	TestEqual(TEXT("No chosen name uses join order"), Join(TEXT("?Name=Machine")), FString(TEXT("Player 2")));
+	TestEqual(TEXT("Blank name uses join order"), Join(TEXT("?PlayerName=  ")), FString(TEXT("Player 3")));
+	World->DestroyWorld(false);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBoardPlayerCountTest,
 	"ChaosCarnival.Board.SelectedPlayerCountAndIdle",

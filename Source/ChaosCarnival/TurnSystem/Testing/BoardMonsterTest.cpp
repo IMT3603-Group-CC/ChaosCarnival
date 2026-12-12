@@ -175,11 +175,13 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 		return false;
 	auto* M = B.Monsters;
 	M->HunterHealth = 20;
+	B.States[0]->SetPlayerName(TEXT("Alex"));
 	const int32 Before = B.States[0]->GetHealthComponent()->GetHealth();
 	B.LandFrom(0);
 	auto* Hunter = Cast<AGallowgrin>(M->ActiveMonster);
 	if (!TestNotNull(TEXT("Spawned hunter through a normal landing"), Hunter))
 		return false;
+	TestTrue(TEXT("Hunter status names the player who landed"), Hunter->Status().ToString().Contains(TEXT("Alex")));
 	TestFalse(TEXT("Duplicate landing ignored during monster action"), M->StartLanding(B.States[0]));
 	B.Advance(1.f);
 	TestEqual(TEXT("Hunter stays on its spawn tile during the camera reveal"), Hunter->State, EMonsterState::Spawning);
@@ -224,6 +226,7 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 		B.Manager->HandlePlayerLeft(B.Players[2]);
 	}
 	TestEqual(TEXT("Disconnect retargets nearest surviving player"), Hunter->TargetIndex, 0);
+	TestTrue(TEXT("Hunter status follows the new target"), Hunter->Status().ToString().Contains(TEXT("Alex")));
 	B.LandFrom(6);
 	TestNull(TEXT("Stepping onto rescue defeats the hunter"), M->ActiveMonster.Get());
 	return true;
@@ -249,7 +252,19 @@ bool FBoardKnellmareTest::RunTest(const FString&)
 	TestEqual(TEXT("Knellmare lines up until the next landing"), First->State, EMonsterState::LiningUp);
 	TestTrue(TEXT("The first landing does not launch the player"), B.States[0]->CurrentTile == B.Tiles[1]);
 	B.Manager->OnTileResolved();
+	B.States[1]->SetPlayerName(TEXT("Robin"));
+	TArray<FString> Messages;
+	const FDelegateHandle Listener = B.Manager->OnSabotageReported.AddLambda(
+		[&Messages](AChaosCarnivalPlayerState*, AChaosCarnivalPlayerState*, const FText& Message)
+		{
+			Messages.Add(Message.ToString());
+		});
 	B.LandFrom(0);
+	B.Manager->OnSabotageReported.Remove(Listener);
+	TestTrue(TEXT("The second player's spawn announcement uses their display name"),
+	         Messages.Contains(FString(TEXT("Robin awakened Knellmare!"))));
+	TestTrue(TEXT("The charge warning names the same player"),
+	         Messages.Contains(FString(TEXT("Knellmare is lining up a charge at Robin!"))));
 	auto* Second = Cast<AKnellmare>(M->ActiveMonster);
 	if (!TestTrue(TEXT("Two distinct Knellmares coexist"), Second && Second != First && M->Monsters.Num() == 2))
 		return false;
