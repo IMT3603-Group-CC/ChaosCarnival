@@ -5,7 +5,10 @@
 #include "Tiles/TileManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/ChaosCarnivalPlayerController.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
@@ -32,6 +35,38 @@ ABoardMonsterManager::ABoardMonsterManager()
 	HunterClass = AGallowgrin::StaticClass();
 	ChargerClass = AKnellmare::StaticClass();
 	BlockerClass = AThornmantle::StaticClass();
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Rescue(
+		TEXT("/Game/ChaosCarnavial/Materials/BoardTiles/M_Tile_Rescue.M_Tile_Rescue"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Travel(
+		TEXT("/Game/ChaosCarnavial/Materials/BoardTiles/MI_Tile_Travel.MI_Tile_Travel"));
+	RescueMaterial = Rescue.Object;
+	TravelMaterial = Travel.Object;
+}
+
+void ABoardMonsterManager::BeginPlay()
+{
+	Super::BeginPlay();
+	RefreshMonsters();
+}
+
+bool ABoardMonsterManager::HasGallowgrin() const
+{
+	return Monsters.ContainsByPredicate([](const ABoardMonster* Monster)
+	{
+		return IsValid(Monster) && Monster->IsA<AGallowgrin>();
+	});
+}
+
+void ABoardMonsterManager::RefreshMonsters()
+{
+	UMaterialInterface* Material = HasGallowgrin() ? RescueMaterial : TravelMaterial;
+	for (AActor* Tile : RescueTiles)
+	{
+		if (!IsValid(Tile) || !Material) continue;
+		if (auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>())
+			Mesh->SetMaterial(0, Material);
+	}
+	RefreshStatus();
 }
 
 void ABoardMonsterManager::Connect(ATurnManager* Board, ATileManager* Tiles)
@@ -262,7 +297,7 @@ bool ABoardMonsterManager::Activate(AChaosCarnivalPlayerState* Player)
 		Spawned->Initialize(*this, Spawn, Player->BoardPlayerIndex);
 		if (SpawnCameraSeconds > 0)
 			Spawned->MulticastShowSpawnCamera(GetWorld()->GetTimeSeconds() + SpawnCameraSeconds);
-		RefreshStatus();
+		RefreshMonsters();
 		Notify(FText::Format(NSLOCTEXT("Monsters", "Awoke", "{0} awakened {1}!"),
 		                     Turns->GetPlayerLabel(Player->BoardPlayerIndex), Spawned->MonsterName));
 		ForceNetUpdate();
@@ -354,7 +389,7 @@ void ABoardMonsterManager::InterruptAction()
 
 void ABoardMonsterManager::ReachedTile(AActor* Tile)
 {
-	if (!HasAuthority() || !RescueTiles.Contains(Tile)) return;
+	if (!HasAuthority() || !RescueTiles.Contains(Tile) || !HasGallowgrin()) return;
 	const auto Present = Monsters;
 	for (ABoardMonster* Monster : Present)
 		if (auto* Hunter = Cast<AGallowgrin>(Monster))
@@ -432,7 +467,7 @@ void ABoardMonsterManager::Retire(ABoardMonster& Monster)
 		ActiveMonster = Monsters.IsEmpty() ? nullptr : Monsters.Last().Get();
 		FinishAction();
 	}
-	RefreshStatus();
+	RefreshMonsters();
 	ForceNetUpdate();
 }
 
@@ -456,7 +491,7 @@ void ABoardMonsterManager::ResetMonsters(bool bResumeLanding)
 	BlockedTiles.Reset();
 	OnRep_BlockedTiles();
 	ForceNetUpdate();
-	RefreshStatus();
+	RefreshMonsters();
 	if (bResumeLanding)
 		FinishAction();
 	bActionPending = false;

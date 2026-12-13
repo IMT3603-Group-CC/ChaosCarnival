@@ -11,6 +11,7 @@ class AThornmantle;
 class ATileManager;
 class ATurnManager;
 class AChaosCarnivalPlayerState;
+class UMaterialInterface;
 
 // A breadth-first traversal of the directed board graph. The origin is its own parent.
 struct FMonsterRoutes
@@ -99,7 +100,7 @@ public:
 	UPROPERTY(EditAnywhere, Category="Thornmantle", meta=(ClampMin="1"))
 	int32 BlockingRounds = 2;
 
-	UPROPERTY(ReplicatedUsing=RefreshStatus, BlueprintReadOnly, Category="Monsters")
+	UPROPERTY(ReplicatedUsing=RefreshMonsters, BlueprintReadOnly, Category="Monsters")
 	TArray<TObjectPtr<ABoardMonster>> Monsters;
 	/** The monster taking its action, or the most recent survivor between landings. */
 	UPROPERTY(ReplicatedUsing=RefreshStatus, BlueprintReadOnly, Category="Monsters")
@@ -114,9 +115,17 @@ public:
 	TObjectPtr<ATileManager> TileManager;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> RescueMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> TravelMaterial;
+	bool HasGallowgrin() const;
+	UFUNCTION()
+	void RefreshMonsters();
 	UFUNCTION()
 	void OnRep_BlockedTiles();
 	UFUNCTION()

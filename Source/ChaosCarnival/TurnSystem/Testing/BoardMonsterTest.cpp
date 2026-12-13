@@ -10,6 +10,8 @@
 #include "Settings/ChaosCarnivalSettings.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Tiles/TileManager.h"
 #include "EngineUtils.h"
@@ -175,12 +177,25 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 		return false;
 	auto* M = B.Monsters;
 	M->HunterHealth = 20;
+	M->RescueTiles.Add(B.Tiles[5]);
+	M->DispatchBeginPlay();
+	auto CheckRescueTiles = [this, M](const TCHAR* Stage, bool bActive)
+	{
+		for (AActor* Tile : M->RescueTiles)
+		{
+			auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>();
+			if (TestNotNull(TEXT("Rescue tile has a mesh"), Mesh))
+				TestEqual(Stage, GetNameSafe(Mesh->GetMaterial(0)), FString(bActive ? TEXT("M_Tile_Rescue") : TEXT("MI_Tile_Travel")));
+		}
+	};
+	CheckRescueTiles(TEXT("Rescue starts inactive"), false);
 	B.States[0]->SetPlayerName(TEXT("Alex"));
 	const int32 Before = B.States[0]->GetHealthComponent()->GetHealth();
 	B.LandFrom(0);
 	auto* Hunter = Cast<AGallowgrin>(M->ActiveMonster);
 	if (!TestNotNull(TEXT("Spawned hunter through a normal landing"), Hunter))
 		return false;
+	CheckRescueTiles(TEXT("First hunter activates rescue"), true);
 	TestTrue(TEXT("Hunter status names the player who landed"), Hunter->Status().ToString().Contains(TEXT("Alex")));
 	TestFalse(TEXT("Duplicate landing ignored during monster action"), M->StartLanding(B.States[0]));
 	B.Advance(1.f);
@@ -215,6 +230,7 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 	B.States[2]->CurrentTile = B.Tiles[2];
 	TestTrue(TEXT("Second player's strike defeats the hunter"), M->Strike(B.Players[2], Hunter, Round));
 	TestTrue(TEXT("Defeat removes only the struck hunter"), M->Monsters.Num() == 1 && !M->Monsters.Contains(Hunter));
+	CheckRescueTiles(TEXT("Rescue stays active while a hunter remains"), true);
 
 	B.LandFrom(0);
 	B.FinishMonster();
@@ -229,6 +245,7 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 	TestTrue(TEXT("Hunter status follows the new target"), Hunter->Status().ToString().Contains(TEXT("Alex")));
 	B.LandFrom(6);
 	TestNull(TEXT("Stepping onto rescue defeats the hunter"), M->ActiveMonster.Get());
+	CheckRescueTiles(TEXT("Rescue deactivates after the last hunter leaves"), false);
 	return true;
 }
 
