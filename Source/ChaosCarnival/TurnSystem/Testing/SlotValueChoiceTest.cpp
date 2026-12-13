@@ -11,6 +11,10 @@
 #include "UI/Panels/Action/ActionPanelWidget.h"
 #include "UI/Panels/Action/SlotChoiceButtonWidget.h"
 #include "UI/Panels/Action/SlotChoicePanelWidget.h"
+#include "Core/ChaosCarnivalGameState.h"
+#include "Settings/ChaosCarnivalSettings.h"
+#include "Engine/Engine.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "UObject/Script.h"
@@ -354,6 +358,29 @@ bool FSlotValueChoiceTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Four of a kind gives two Joker Cards"), FourJokers->GetJokerCards(), JokersBefore + 2);
 		TestEqual(TEXT("Four of a kind still offers one value per reel"),
 			FourPC->GetPendingSlotChoices().Num(), SlotMachine->GetRolledSymbols().Num());
+
+		// Give the isolated world a local player and a map camera for the pending choice.
+		auto* GameState = World->SpawnActor<AChaosCarnivalGameState>();
+		World->SetGameState(GameState);
+		GameState->SetTurnState(ETurnPhase::WaitingForSlotResult, FourPlayer, Manager->RoundNumber, 10);
+		World->SpawnActor<AActor>()->Tags.Add(TEXT("MapCamera"));
+		auto* LocalPlayer = NewObject<ULocalPlayer>(GEngine);
+		LocalPlayer->PlayerController = FourPC;
+		FourPC->Player = LocalPlayer;
+		World->AddController(FourPC);
+		auto* Panel = CreateWidget<USlotChoicePanelWidget>(FourPC,
+			GetDefault<UChaosCarnivalSettings>()->SlotChoicePanelClass.LoadSynchronous());
+		if (TestNotNull(TEXT("Slot choice panel"), Panel))
+		{
+			const auto Widget = Panel->TakeWidget();
+			TestTrue(TEXT("Slot choices start visible"), Panel->IsVisible());
+			FourPC->ToggleMapView();
+			TestTrue(TEXT("Map hides the choices"), FourPC->IsShowingMap() && !Panel->IsVisible());
+			FourPC->ToggleMapView();
+			TestTrue(TEXT("Closing the map restores the choices"), !FourPC->IsShowingMap() && Panel->IsVisible());
+		}
+		FourPC->Player = nullptr;
+		LocalPlayer->PlayerController = nullptr;
 		FourPC->ChooseSlotValue(0);
 		TestEqual(TEXT("Four Sevens move seven tiles"), Manager->PendingMovementSteps, 7);
 	};

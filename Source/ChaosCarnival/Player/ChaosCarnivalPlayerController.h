@@ -288,6 +288,8 @@ public:
 	UFUNCTION(BlueprintPure, Category="Map View")
 	bool IsShowingMap() const { return bShowingMap; }
 
+	FSimpleMulticastDelegate OnMapViewChanged;
+
 	/**
 	 * @brief The fewest tiles this player must move to land on a shop tile, down any path at a fork.
 	 * The tile they stand on does not count, so on a shop it gives the distance to the next one.
