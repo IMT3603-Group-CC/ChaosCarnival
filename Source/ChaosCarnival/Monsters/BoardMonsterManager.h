@@ -30,7 +30,7 @@ public:
 	ABoardMonsterManager();
 	void Connect(ATurnManager* Board, ATileManager* Tiles);
 	bool StartLanding(AChaosCarnivalPlayerState* Player);
-	bool FinishBeforeMinigame(FSimpleDelegate OnFinished);
+	bool FinishPendingAttacks(FSimpleDelegate OnFinished);
 	void ReachedTile(AActor* Tile);
 	void CompleteRound(int32 Round);
 	void ResetMonsters(bool bResumeLanding = true);

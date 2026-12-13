@@ -236,7 +236,7 @@ AActor* ABoardMonsterManager::PickSpawn(AActor* Goal, bool Charger) const
 		return Configured;
 	if (AActor* Tile = Pick(Map.Tiles))
 		return Tile;
-	// Players can move out of the way before Knellmare charges on the next landing.
+	// Prefer a short clear charge over a route blocked by another player.
 	const auto& Fallback = ShortRunUps.IsEmpty() ? WaitingTiles : ShortRunUps;
 	return Fallback.IsEmpty() ? nullptr : Fallback[FMath::RandHelper(Fallback.Num())];
 }
@@ -322,12 +322,12 @@ bool ABoardMonsterManager::StartLanding(AChaosCarnivalPlayerState* Player)
 	                                                         TWeakObjectPtr<AActor>(Player->CurrentTile.Get())));
 }
 
-bool ABoardMonsterManager::FinishBeforeMinigame(FSimpleDelegate OnFinished)
+bool ABoardMonsterManager::FinishPendingAttacks(FSimpleDelegate OnFinished)
 {
 	if (!HasAuthority() || !Turns) return false;
 	if (bActionPending)
 	{
-		// An elimination can end the round during a landing. Finish the queue before resuming the round transition.
+		// A bite can eliminate the active player. Finish the queue before passing the turn.
 		AfterActions = MoveTemp(OnFinished);
 		return true;
 	}
