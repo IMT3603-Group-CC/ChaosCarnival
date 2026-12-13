@@ -122,7 +122,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> RescueMaterial;
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> TravelMaterial;
+	TObjectPtr<UMaterialInterface> InactiveRescueMaterial;
 	bool HasGallowgrin() const;
 	UFUNCTION()
 	void RefreshMonsters();

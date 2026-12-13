@@ -37,10 +37,10 @@ ABoardMonsterManager::ABoardMonsterManager()
 	BlockerClass = AThornmantle::StaticClass();
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Rescue(
 		TEXT("/Game/ChaosCarnavial/Materials/BoardTiles/M_Tile_Rescue.M_Tile_Rescue"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Travel(
-		TEXT("/Game/ChaosCarnavial/Materials/BoardTiles/MI_Tile_Travel.MI_Tile_Travel"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> InactiveRescue(
+		TEXT("/Game/ChaosCarnavial/Materials/BoardTiles/M_Tile_Rescue_Inactive.M_Tile_Rescue_Inactive"));
 	RescueMaterial = Rescue.Object;
-	TravelMaterial = Travel.Object;
+	InactiveRescueMaterial = InactiveRescue.Object;
 }
 
 void ABoardMonsterManager::BeginPlay()
@@ -59,7 +59,7 @@ bool ABoardMonsterManager::HasGallowgrin() const
 
 void ABoardMonsterManager::RefreshMonsters()
 {
-	UMaterialInterface* Material = HasGallowgrin() ? RescueMaterial : TravelMaterial;
+	UMaterialInterface* Material = HasGallowgrin() ? RescueMaterial : InactiveRescueMaterial;
 	for (AActor* Tile : RescueTiles)
 	{
 		if (!IsValid(Tile) || !Material) continue;

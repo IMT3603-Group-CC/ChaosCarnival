@@ -185,7 +185,7 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 		{
 			auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>();
 			if (TestNotNull(TEXT("Rescue tile has a mesh"), Mesh))
-				TestEqual(Stage, GetNameSafe(Mesh->GetMaterial(0)), FString(bActive ? TEXT("M_Tile_Rescue") : TEXT("MI_Tile_Travel")));
+				TestEqual(Stage, GetNameSafe(Mesh->GetMaterial(0)), FString(bActive ? TEXT("M_Tile_Rescue") : TEXT("M_Tile_Rescue_Inactive")));
 		}
 	};
 	CheckRescueTiles(TEXT("Rescue starts inactive"), false);
@@ -536,6 +536,15 @@ bool FIslandKnellmareSpawnTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("Island has its board managers"), Monsters && Turns && Tiles)) return false;
 	TGuardValue<TObjectPtr<ATurnManager>> UseTurns(Monsters->Turns, Turns);
 	TGuardValue<TObjectPtr<ATileManager>> UseTiles(Monsters->TileManager, Tiles);
+	TSet<AActor*> Rescues;
+	for (AActor* Tile : Monsters->RescueTiles)
+	{
+		if (!TestNotNull(TEXT("Rescue tile exists"), Tile)) return false;
+		Rescues.Add(Tile);
+		TestFalse(TEXT("Rescue tiles have no ticket effect"),
+		          Tile->ActorHasTag(Tiles->BlueTileTag) || Tile->ActorHasTag(Tiles->RedTileTag));
+	}
+	TestEqual(TEXT("The island has five distinct rescue tiles"), Rescues.Num(), 5);
 	TestTrue(TEXT("Knellmare is enabled on the island"), Monsters->ChargerClass && Monsters->KnellmareWeight > 0);
 	TestFalse(TEXT("Island has monster tiles"), Monsters->ActivationTiles.IsEmpty());
 	for (AActor* Goal : Monsters->ActivationTiles)
