@@ -29,8 +29,16 @@ FText AGallowgrin::Status() const
 		    NSLOCTEXT("Monsters", "HunterSearching", "Gallowgrin  ·  {0} HP  ·  Searching for a player"), Health);
 	return FText::Format(
 	    NSLOCTEXT("Monsters", "HunterStatus",
-	              "Gallowgrin  ·  {0} HP  ·  Hunting P{1}  ·  F to strike from an adjacent tile during item choice"),
-	    Health, TargetIndex + 1);
+	              "Gallowgrin  ·  {0} HP  ·  Hunting {1}  ·  F to strike from an adjacent tile during item choice"),
+	    Health, GetTargetLabel());
+}
+
+bool AGallowgrin::CanFinishHunt() const
+{
+	if (State != EMonsterState::Searching || AttackWait > 0 || !Manager->IsStandingPlayer(TargetIndex))
+		return false;
+	AActor* Goal = Manager->Turns->GetBoardPlayerState(TargetIndex)->CurrentTile;
+	return Manager->Routes(CurrentTile, nullptr, true, Goal).Parent.Contains(Goal);
 }
 
 void AGallowgrin::Act()

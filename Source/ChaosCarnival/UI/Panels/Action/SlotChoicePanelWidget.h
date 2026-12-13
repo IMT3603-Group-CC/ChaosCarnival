@@ -65,6 +65,8 @@ private:
 	UFUNCTION()
 	void HandleSlotChoicesCleared();
 
+	void RefreshMapVisibility();
+
 	/** @brief Sends the choice once, then hides the panel. */
 	void HandleOptionClicked(int32 ReelIndex);
 

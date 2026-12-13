@@ -10,6 +10,8 @@
 #include "Settings/ChaosCarnivalSettings.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Tiles/TileManager.h"
 #include "EngineUtils.h"
@@ -175,11 +177,26 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 		return false;
 	auto* M = B.Monsters;
 	M->HunterHealth = 20;
+	M->RescueTiles.Add(B.Tiles[5]);
+	M->DispatchBeginPlay();
+	auto CheckRescueTiles = [this, M](const TCHAR* Stage, bool bActive)
+	{
+		for (AActor* Tile : M->RescueTiles)
+		{
+			auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>();
+			if (TestNotNull(TEXT("Rescue tile has a mesh"), Mesh))
+				TestEqual(Stage, GetNameSafe(Mesh->GetMaterial(0)), FString(bActive ? TEXT("M_Tile_Rescue") : TEXT("M_Tile_Rescue_Inactive")));
+		}
+	};
+	CheckRescueTiles(TEXT("Rescue starts inactive"), false);
+	B.States[0]->SetPlayerName(TEXT("Alex"));
 	const int32 Before = B.States[0]->GetHealthComponent()->GetHealth();
 	B.LandFrom(0);
 	auto* Hunter = Cast<AGallowgrin>(M->ActiveMonster);
 	if (!TestNotNull(TEXT("Spawned hunter through a normal landing"), Hunter))
 		return false;
+	CheckRescueTiles(TEXT("First hunter activates rescue"), true);
+	TestTrue(TEXT("Hunter status names the player who landed"), Hunter->Status().ToString().Contains(TEXT("Alex")));
 	TestFalse(TEXT("Duplicate landing ignored during monster action"), M->StartLanding(B.States[0]));
 	B.Advance(1.f);
 	TestEqual(TEXT("Hunter stays on its spawn tile during the camera reveal"), Hunter->State, EMonsterState::Spawning);
@@ -213,6 +230,7 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 	B.States[2]->CurrentTile = B.Tiles[2];
 	TestTrue(TEXT("Second player's strike defeats the hunter"), M->Strike(B.Players[2], Hunter, Round));
 	TestTrue(TEXT("Defeat removes only the struck hunter"), M->Monsters.Num() == 1 && !M->Monsters.Contains(Hunter));
+	CheckRescueTiles(TEXT("Rescue stays active while a hunter remains"), true);
 
 	B.LandFrom(0);
 	B.FinishMonster();
@@ -224,8 +242,10 @@ bool FBoardGallowgrinTest::RunTest(const FString&)
 		B.Manager->HandlePlayerLeft(B.Players[2]);
 	}
 	TestEqual(TEXT("Disconnect retargets nearest surviving player"), Hunter->TargetIndex, 0);
+	TestTrue(TEXT("Hunter status follows the new target"), Hunter->Status().ToString().Contains(TEXT("Alex")));
 	B.LandFrom(6);
 	TestNull(TEXT("Stepping onto rescue defeats the hunter"), M->ActiveMonster.Get());
+	CheckRescueTiles(TEXT("Rescue deactivates after the last hunter leaves"), false);
 	return true;
 }
 
@@ -246,27 +266,64 @@ bool FBoardKnellmareTest::RunTest(const FString&)
 	TestNotNull(TEXT("Knellmare has a visible mesh"), First->Body->GetSkeletalMeshAsset());
 	TestEqual(TEXT("Charger targets the triggering player"), M->ActiveMonster->TargetIndex, 0);
 	B.FinishMonster();
-	TestEqual(TEXT("Knellmare lines up until the next landing"), First->State, EMonsterState::LiningUp);
-	TestTrue(TEXT("The first landing does not launch the player"), B.States[0]->CurrentTile == B.Tiles[1]);
+	TestEqual(TEXT("Knellmare lines up before the turn ends"), First->State, EMonsterState::LiningUp);
 	B.Manager->OnTileResolved();
-	B.LandFrom(0);
-	auto* Second = Cast<AKnellmare>(M->ActiveMonster);
-	if (!TestTrue(TEXT("Two distinct Knellmares coexist"), Second && Second != First && M->Monsters.Num() == 2))
-		return false;
-	TestTrue(TEXT("The chargers occupy distinct spawn tiles"), First->CurrentTile != Second->CurrentTile);
-	B.FinishMonster();
+	for (int32 Step = 0; Step < 10 && First->State != EMonsterState::LaunchingPlayer; ++Step)
+		B.Advance(1.f);
+	TestEqual(TEXT("Knellmare launches on the triggering turn"), First->State, EMonsterState::LaunchingPlayer);
+	TestEqual(TEXT("The target keeps the turn while airborne"), B.ActivePlayer(), 0);
 	AActor* Landing = B.States[0]->CurrentTile;
 	TestTrue(TEXT("Launch reserves an empty, different non-activation tile"),
 	         Landing != B.Tiles[1] && Landing != B.States[1]->CurrentTile && Landing != B.States[2]->CurrentTile &&
 	             FBoardTileLinks::IsWalkable(Landing));
-	TestTrue(TEXT("Only the first charger despawns"), M->Monsters.Num() == 1 && M->ActiveMonster == Second);
-	TestEqual(TEXT("Ending the charge releases the turn"), B.Phase(), ETurnPhase::ResolvingTile);
+	B.FinishMonster();
+	TestNull(TEXT("The charger leaves before the next turn"), M->ActiveMonster.Get());
+	TestEqual(TEXT("The next player starts after touchdown"), B.ActivePlayer(), 1);
+	TestEqual(TEXT("The next player can choose an item"), B.Phase(), ETurnPhase::ItemChoice);
+	B.States[1]->SetPlayerName(TEXT("Robin"));
+	TArray<FString> Messages;
+	const FDelegateHandle Listener = B.Manager->OnSabotageReported.AddLambda(
+		[&Messages](AChaosCarnivalPlayerState*, AChaosCarnivalPlayerState*, const FText& Message)
+		{
+			Messages.Add(Message.ToString());
+		});
+	B.LandFrom(0);
+	B.Manager->OnSabotageReported.Remove(Listener);
+	TestTrue(TEXT("The second player's spawn announcement uses their display name"),
+	         Messages.Contains(FString(TEXT("Robin awakened Knellmare!"))));
+	TestTrue(TEXT("The charge warning names the same player"),
+	         Messages.Contains(FString(TEXT("Knellmare is lining up a charge at Robin!"))));
+	B.FinishMonster();
 	B.Manager->OnTileResolved();
-	B.LandFrom(2);
 	B.Tiles[1]->Tags.Add(TEXT("BoardBlocked"));
 	B.FinishMonster();
 	TestNull(TEXT("An obstructed charge releases the turn"), M->ActiveMonster.Get());
 	TestTrue(TEXT("Target stays put on a failed charge"), B.States[1]->CurrentTile == B.Tiles[1]);
+	TestEqual(TEXT("A failed charge still passes the turn"), B.ActivePlayer(), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGallowgrinTurnTest, "ChaosCarnival.Board.Monsters.GallowgrinBeforeTurnSwitch",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGallowgrinTurnTest::RunTest(const FString&)
+{
+	FMonsterBoard B;
+	if (!B.Setup(*this, 0)) return false;
+	B.Monsters->HuntStepsPerLanding = 1;
+	B.Monsters->SpawnTiles = {B.Tiles[7]};
+	auto* Health = B.States[0]->GetHealthComponent();
+	const int32 Before = Health->GetHealth();
+	B.LandFrom(0);
+	B.FinishMonster();
+	TestEqual(TEXT("The first step falls short of the target"), Health->GetHealth(), Before);
+	B.Manager->OnTileResolved();
+	for (int32 Step = 0; Step < 10 && Health->GetHealth() == Before; ++Step)
+		B.Advance(1.f);
+	TestEqual(TEXT("The bite lands before the turn changes"), B.ActivePlayer(), 0);
+	TestEqual(TEXT("The bite deals damage"), Health->GetHealth(), Before - B.Monsters->HunterDamage);
+	B.FinishMonster();
+	TestEqual(TEXT("The next player starts after the bite"), B.ActivePlayer(), 1);
+	TestEqual(TEXT("The bite only hits once"), Health->GetHealth(), Before - B.Monsters->HunterDamage);
 	return true;
 }
 
@@ -276,15 +333,19 @@ bool FKnellmareMinigameTest::RunTest(const FString&)
 {
 	const TGuardValue<TSoftObjectPtr<UWorld>> LevelOverride(GetMutableDefault<UChaosCarnivalSettings>()->MinigameLevelOverride,
 		TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Minigames/HighStriker/L_HighStriker.L_HighStriker"))));
+	auto AddMinigames = [](FMonsterBoard& B)
+	{
+		auto* GameState = B.World->SpawnActor<AChaosCarnivalGameState>();
+		B.World->SetGameState(GameState);
+		for (auto* Player : B.States) GameState->AddPlayerState(Player);
+		B.Manager->MinigameManager = B.World->SpawnActor<AMinigameManager>();
+		return B.Manager->MinigameManager.Get();
+	};
 	for (const bool bTileMinigame : {true, false})
 	{
 		FMonsterBoard B;
 		if (!B.Setup(*this, 1)) return false;
-		auto* GameState = B.World->SpawnActor<AChaosCarnivalGameState>();
-		B.World->SetGameState(GameState);
-		for (auto* Player : B.States) GameState->AddPlayerState(Player);
-		auto* Minigames = B.World->SpawnActor<AMinigameManager>();
-		B.Manager->MinigameManager = Minigames;
+		auto* Minigames = AddMinigames(B);
 		if (bTileMinigame)
 			B.Tiles[1]->Tags.Add(B.Monsters->TileManager->MinigameTileTag);
 		else
@@ -295,7 +356,11 @@ bool FKnellmareMinigameTest::RunTest(const FString&)
 			B.Manager->OnTileResolved();
 		}
 
-		auto* Target = B.States[B.ActivePlayer()];
+		const int32 TargetIndex = B.ActivePlayer();
+		auto* Target = B.States[TargetIndex];
+		APawn* Pawn = B.Players[TargetIndex]->GetPawn();
+		auto* Movement = Pawn->FindComponentByClass<UBoardPawnMovementComponent>();
+		if (!TestNotNull(TEXT("Target has board movement"), Movement)) return false;
 		B.LandFrom(0);
 		auto* Charger = Cast<AKnellmare>(B.Monsters->ActiveMonster);
 		if (!TestNotNull(TEXT("Knellmare spawns before the minigame"), Charger)) return false;
@@ -306,12 +371,66 @@ bool FKnellmareMinigameTest::RunTest(const FString&)
 		TestEqual(TEXT("The charge reaches its target"), Charger->State, EMonsterState::LaunchingPlayer);
 		TestTrue(TEXT("The player is launched onto a different tile"), Target->CurrentTile != B.Tiles[1]);
 		B.Advance(.5f);
+		TestTrue(TEXT("The pawn is still airborne"), Movement->IsKnockedBack());
 		TestFalse(TEXT("The minigame waits while the player is airborne"), Minigames->IsPlayingMinigame());
 		TestEqual(TEXT("The board still owns the launch"), B.Phase(), ETurnPhase::MonsterActing);
 		B.Advance(.3f);
 		TestTrue(TEXT("The minigame loads after the player lands"), Minigames->IsPlayingMinigame());
+		TestFalse(TEXT("No launch remains to play on return"), Movement->IsKnockedBack());
+		TestTrue(TEXT("The pawn reached its reserved tile"), Pawn->GetActorLocation().Equals(
+			B.Manager->GetTileStandingLocation(Target->CurrentTile, TargetIndex)));
+		TestTrue(TEXT("No charge carries into the next turn"), B.Monsters->Monsters.IsEmpty());
 		TestEqual(TEXT("Play switches to the minigame"), B.Phase(), ETurnPhase::PlayingMinigame);
 		TestEqual(TEXT("The transition remembers what triggered it"), B.Manager->bPlayingTileMinigame, bTileMinigame);
+		AActor* Landing = Target->CurrentTile;
+		B.Manager->HandleMinigameEnded();
+		B.Advance(2.f);
+		TestEqual(TEXT("The board resumes without another charge"), B.Phase(), ETurnPhase::ItemChoice);
+		TestTrue(TEXT("The launch is final on return"), Target->CurrentTile == Landing && !Movement->IsKnockedBack());
+	}
+	{
+		FMonsterBoard B;
+		if (!B.Setup(*this, 1)) return false;
+		auto* Minigames = AddMinigames(B);
+		B.LandFrom(2);
+		B.Manager->OnTileResolved();
+		B.LandFrom(3);
+		B.Manager->OnTileResolved();
+		B.LandFrom(0);
+		B.FinishMonster();
+		B.Manager->OnTileResolved();
+		for (int32 Step = 0; Step < 10 && B.States[2]->CurrentTile == B.Tiles[1]; ++Step)
+			B.Advance(1.f);
+		TestTrue(TEXT("The last player is launched before loading"), B.States[2]->CurrentTile != B.Tiles[1]);
+		B.Manager->EliminatePlayer(2);
+		TestFalse(TEXT("Ending the round mid-charge waits for Knellmare"), Minigames->IsPlayingMinigame());
+		B.FinishMonster();
+		TestTrue(TEXT("The interrupted turn still starts its minigame"), Minigames->IsPlayingMinigame());
+	}
+	for (const bool bBlocked : {false, true})
+	{
+		FMonsterBoard B;
+		if (!B.Setup(*this, 0)) return false;
+		auto* Minigames = AddMinigames(B);
+		B.Monsters->HuntStepsPerLanding = 1;
+		B.Monsters->SpawnTiles = {B.Tiles[7]};
+		B.Tiles[1]->Tags.Add(B.Monsters->TileManager->MinigameTileTag);
+		auto* Health = B.States[0]->GetHealthComponent();
+		const int32 Before = Health->GetHealth();
+		B.LandFrom(0);
+		B.Advance(B.Monsters->SpawnCameraSeconds + .1f);
+		if (bBlocked) B.Tiles[0]->Tags.Add(TEXT("BoardBlocked"));
+		B.Advance(4.f);
+		if (bBlocked)
+		{
+			TestTrue(TEXT("An unreachable target does not stall loading"), Minigames->IsPlayingMinigame());
+			TestEqual(TEXT("No bite through a blocked route"), Health->GetHealth(), Before);
+			continue;
+		}
+		TestFalse(TEXT("The curtain waits for the rest of the hunt"), Minigames->IsPlayingMinigame());
+		B.FinishMonster();
+		TestEqual(TEXT("Gallowgrin bites once before loading"), Health->GetHealth(), Before - B.Monsters->HunterDamage);
+		TestTrue(TEXT("The minigame starts after the bite"), Minigames->IsPlayingMinigame());
 	}
 	return true;
 }
@@ -417,6 +536,15 @@ bool FIslandKnellmareSpawnTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("Island has its board managers"), Monsters && Turns && Tiles)) return false;
 	TGuardValue<TObjectPtr<ATurnManager>> UseTurns(Monsters->Turns, Turns);
 	TGuardValue<TObjectPtr<ATileManager>> UseTiles(Monsters->TileManager, Tiles);
+	TSet<AActor*> Rescues;
+	for (AActor* Tile : Monsters->RescueTiles)
+	{
+		if (!TestNotNull(TEXT("Rescue tile exists"), Tile)) return false;
+		Rescues.Add(Tile);
+		TestFalse(TEXT("Rescue tiles have no ticket effect"),
+		          Tile->ActorHasTag(Tiles->BlueTileTag) || Tile->ActorHasTag(Tiles->RedTileTag));
+	}
+	TestEqual(TEXT("The island has five distinct rescue tiles"), Rescues.Num(), 5);
 	TestTrue(TEXT("Knellmare is enabled on the island"), Monsters->ChargerClass && Monsters->KnellmareWeight > 0);
 	TestFalse(TEXT("Island has monster tiles"), Monsters->ActivationTiles.IsEmpty());
 	for (AActor* Goal : Monsters->ActivationTiles)
@@ -443,7 +571,6 @@ bool FBoardMonsterCleanupTest::RunTest(const FString&)
 	B.LandFrom(0);
 	B.FinishMonster();
 	B.Manager->OnTileResolved();
-	B.LandFrom(1);
 	for (int32 Step = 0; Step < 10 && M->ActiveMonster && M->ActiveMonster->State != EMonsterState::Headbutting; ++Step)
 		B.Advance(1.f);
 	if (!TestTrue(TEXT("Reached headbutt before reserving the launch"),
@@ -453,7 +580,6 @@ bool FBoardMonsterCleanupTest::RunTest(const FString&)
 	B.FinishMonster();
 	TestTrue(TEXT("Occupied destinations are rejected at impact"), B.States[0]->CurrentTile == B.Tiles[1]);
 	TestNull(TEXT("Charger leaves after failed impact"), M->ActiveMonster.Get());
-	B.Manager->OnTileResolved();
 	B.LandFrom(0);
 	if (!TestNotNull(TEXT("Second monster active"), M->ActiveMonster.Get()))
 		return false;

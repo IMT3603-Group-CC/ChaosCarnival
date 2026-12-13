@@ -576,6 +576,7 @@ void AChaosCarnivalPlayerController::ToggleMapView()
 	ViewTargetBeforeMap = GetViewTarget();
 	SetViewTargetWithBlend(MapCameras[0], MapViewBlendTime, VTBlend_EaseInOut, 2.f);
 	bShowingMap = true;
+	OnMapViewChanged.Broadcast();
 	SetMapLightsOn(true);
 
 	AddUIInputRequest(MapCameras[0]);
@@ -588,6 +589,7 @@ void AChaosCarnivalPlayerController::ToggleMapView()
 void AChaosCarnivalPlayerController::CloseMapView()
 {
 	bShowingMap = false;
+	OnMapViewChanged.Broadcast();
 	SetMapLightsOn(false);
 	RestoreMapLightIntensities();
 	RemoveUIInputRequest(ZoomedMapCamera.Get());

@@ -5,7 +5,10 @@
 #include "Tiles/TileManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
 #include "Player/ChaosCarnivalPlayerController.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
@@ -32,6 +35,38 @@ ABoardMonsterManager::ABoardMonsterManager()
 	HunterClass = AGallowgrin::StaticClass();
 	ChargerClass = AKnellmare::StaticClass();
 	BlockerClass = AThornmantle::StaticClass();
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Rescue(
+		TEXT("/Game/ChaosCarnavial/Materials/BoardTiles/M_Tile_Rescue.M_Tile_Rescue"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> InactiveRescue(
+		TEXT("/Game/ChaosCarnavial/Materials/BoardTiles/M_Tile_Rescue_Inactive.M_Tile_Rescue_Inactive"));
+	RescueMaterial = Rescue.Object;
+	InactiveRescueMaterial = InactiveRescue.Object;
+}
+
+void ABoardMonsterManager::BeginPlay()
+{
+	Super::BeginPlay();
+	RefreshMonsters();
+}
+
+bool ABoardMonsterManager::HasGallowgrin() const
+{
+	return Monsters.ContainsByPredicate([](const ABoardMonster* Monster)
+	{
+		return IsValid(Monster) && Monster->IsA<AGallowgrin>();
+	});
+}
+
+void ABoardMonsterManager::RefreshMonsters()
+{
+	UMaterialInterface* Material = HasGallowgrin() ? RescueMaterial : InactiveRescueMaterial;
+	for (AActor* Tile : RescueTiles)
+	{
+		if (!IsValid(Tile) || !Material) continue;
+		if (auto* Mesh = Tile->FindComponentByClass<UStaticMeshComponent>())
+			Mesh->SetMaterial(0, Material);
+	}
+	RefreshStatus();
 }
 
 void ABoardMonsterManager::Connect(ATurnManager* Board, ATileManager* Tiles)
@@ -201,7 +236,7 @@ AActor* ABoardMonsterManager::PickSpawn(AActor* Goal, bool Charger) const
 		return Configured;
 	if (AActor* Tile = Pick(Map.Tiles))
 		return Tile;
-	// Players can move out of the way before Knellmare charges on the next landing.
+	// Prefer a short clear charge over a route blocked by another player.
 	const auto& Fallback = ShortRunUps.IsEmpty() ? WaitingTiles : ShortRunUps;
 	return Fallback.IsEmpty() ? nullptr : Fallback[FMath::RandHelper(Fallback.Num())];
 }
@@ -262,8 +297,9 @@ bool ABoardMonsterManager::Activate(AChaosCarnivalPlayerState* Player)
 		Spawned->Initialize(*this, Spawn, Player->BoardPlayerIndex);
 		if (SpawnCameraSeconds > 0)
 			Spawned->MulticastShowSpawnCamera(GetWorld()->GetTimeSeconds() + SpawnCameraSeconds);
-		RefreshStatus();
-		Notify(FText::Format(NSLOCTEXT("Monsters", "Awoke", "{0} has awakened!"), Spawned->MonsterName));
+		RefreshMonsters();
+		Notify(FText::Format(NSLOCTEXT("Monsters", "Awoke", "{0} awakened {1}!"),
+		                     Turns->GetPlayerLabel(Player->BoardPlayerIndex), Spawned->MonsterName));
 		ForceNetUpdate();
 		return true;
 	}
@@ -286,12 +322,23 @@ bool ABoardMonsterManager::StartLanding(AChaosCarnivalPlayerState* Player)
 	                                                         TWeakObjectPtr<AActor>(Player->CurrentTile.Get())));
 }
 
-bool ABoardMonsterManager::StartPendingCharges(FSimpleDelegate OnFinished)
+bool ABoardMonsterManager::FinishPendingAttacks(FSimpleDelegate OnFinished)
 {
-	if (!HasAuthority() || !Turns || bActionPending) return false;
+	if (!HasAuthority() || !Turns) return false;
+	if (bActionPending)
+	{
+		// A bite can eliminate the active player. Finish the queue before passing the turn.
+		AfterActions = MoveTemp(OnFinished);
+		return true;
+	}
 	for (ABoardMonster* Monster : Monsters)
-		if (IsValid(Monster) && Monster->IsA<AKnellmare>() && Monster->State == EMonsterState::LiningUp)
+	{
+		if (!IsValid(Monster)) continue;
+		const auto* Hunter = Cast<AGallowgrin>(Monster);
+		if ((Monster->IsA<AKnellmare>() && Monster->State == EMonsterState::LiningUp) ||
+		    (Hunter && Hunter->CanFinishHunt()))
 			PendingActions.Add(Monster);
+	}
 	return BeginQueuedActions(MoveTemp(OnFinished));
 }
 
@@ -342,7 +389,7 @@ void ABoardMonsterManager::InterruptAction()
 
 void ABoardMonsterManager::ReachedTile(AActor* Tile)
 {
-	if (!HasAuthority() || !RescueTiles.Contains(Tile)) return;
+	if (!HasAuthority() || !RescueTiles.Contains(Tile) || !HasGallowgrin()) return;
 	const auto Present = Monsters;
 	for (ABoardMonster* Monster : Present)
 		if (auto* Hunter = Cast<AGallowgrin>(Monster))
@@ -420,7 +467,7 @@ void ABoardMonsterManager::Retire(ABoardMonster& Monster)
 		ActiveMonster = Monsters.IsEmpty() ? nullptr : Monsters.Last().Get();
 		FinishAction();
 	}
-	RefreshStatus();
+	RefreshMonsters();
 	ForceNetUpdate();
 }
 
@@ -444,7 +491,7 @@ void ABoardMonsterManager::ResetMonsters(bool bResumeLanding)
 	BlockedTiles.Reset();
 	OnRep_BlockedTiles();
 	ForceNetUpdate();
-	RefreshStatus();
+	RefreshMonsters();
 	if (bResumeLanding)
 		FinishAction();
 	bActionPending = false;

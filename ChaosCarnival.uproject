@@ -131,10 +131,6 @@
 			"Enabled": true
 		},
 		{
-			"Name": "MetaHumanGenerator",
-			"Enabled": true
-		},
-		{
 			"Name": "GameFeaturesToolset",
 			"Enabled": true
 		},

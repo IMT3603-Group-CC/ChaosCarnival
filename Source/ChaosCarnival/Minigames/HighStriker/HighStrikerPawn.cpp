@@ -376,10 +376,7 @@ void AHighStrikerPawn::SetMinigame(AHighStrikerMinigame* InMinigame, int32 InTar
 	RecentPressTimes.Reset();
 	BellRingTime = -1.0;
 
-	// The label shows the same name as the board HUD (the PlayerState's name), but only reads it when it changes hands.
-	// When a GameMode spawns this pawn as a player joins, it is possessed before AChaosCarnivalGameModeBase::PostLogin
-	// renames the player to "Player N", so the label still has the computer's name. By now every name is final.
-	// Clients only ever receive the final name, so only the server's labels can be out of date.
+	// Refresh the label from the same PlayerState name used by the board HUD.
 	UpdateNameLabel();
 }
 

@@ -288,6 +288,8 @@ public:
 	UFUNCTION(BlueprintPure, Category="Map View")
 	bool IsShowingMap() const { return bShowingMap; }
 
+	FSimpleMulticastDelegate OnMapViewChanged;
+
 	/**
 	 * @brief The fewest tiles this player must move to land on a shop tile, down any path at a fork.
 	 * The tile they stand on does not count, so on a shop it gives the distance to the next one.
@@ -312,7 +314,8 @@ protected:
 	virtual void PlayerTick(float DeltaTime) override;
 
 private:
-	TSharedPtr<class SWidget> SwapPrompt;
+	UPROPERTY(Transient)
+	TObjectPtr<class USwapPlayerWidget> SwapPrompt;
 	void HideSwapPrompt();
 
 	/** @brief The paths of the current fork, sorted left to right. Empty when there is no choice to make. */

@@ -50,12 +50,9 @@ public:
 	 */
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 
-	/**
-	 * @brief Called on the server when a player joins. Gives them a default name.
-	 * Not called for players coming from the LAN lobby, who keep the name they chose there.
-	 * @param NewPlayer The controller of the player who joined.
-	 */
-	virtual void PostLogin(APlayerController* NewPlayer) override;
+	/** Direct joins use the chosen player name or a numbered default. Seamless travel keeps the lobby name. */
+	virtual FString InitNewPlayer(APlayerController* NewPlayerController, const FUniqueNetIdRepl& UniqueId,
+		const FString& Options, const FString& Portal = TEXT("")) override;
 
 	/**
 	 * @brief Called on the server when a player leaves. Takes them out of the turn order and any minigame,
@@ -96,6 +93,6 @@ private:
 	/** @brief Round count from the launch options, or INDEX_NONE to keep the TurnManager's own value. */
 	int32 RequestedRoundCount = INDEX_NONE;
 
-	/** @brief Number given to the next player who joins. Never reused, so names stay unique. */
+	/** @brief Counts direct joins, including players who supply their own name. */
 	int32 NextPlayerNumber = 1;
 };

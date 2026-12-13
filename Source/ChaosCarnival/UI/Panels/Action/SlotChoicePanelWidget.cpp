@@ -23,6 +23,7 @@ void USlotChoicePanelWidget::NativeConstruct()
 
 	PlayerController->OnSlotChoicesOffered.AddUniqueDynamic(this, &USlotChoicePanelWidget::HandleSlotChoicesOffered);
 	PlayerController->OnSlotChoicesCleared.AddUniqueDynamic(this, &USlotChoicePanelWidget::HandleSlotChoicesCleared);
+	PlayerController->OnMapViewChanged.AddUObject(this, &USlotChoicePanelWidget::RefreshMapVisibility);
 	BoundController = PlayerController;
 
 	// The offer can arrive before the HUD creates this panel.
@@ -38,6 +39,7 @@ void USlotChoicePanelWidget::NativeDestruct()
 	{
 		PlayerController->OnSlotChoicesOffered.RemoveDynamic(this, &USlotChoicePanelWidget::HandleSlotChoicesOffered);
 		PlayerController->OnSlotChoicesCleared.RemoveDynamic(this, &USlotChoicePanelWidget::HandleSlotChoicesCleared);
+		PlayerController->OnMapViewChanged.RemoveAll(this);
 	}
 	BoundController.Reset();
 
@@ -84,7 +86,17 @@ void USlotChoicePanelWidget::HandleSlotChoicesOffered(const TArray<FSlotChoiceOp
 		NextShopText->SetText(PlayerController ? PlayerController->GetTilesToNextShopText() : FText::GetEmpty());
 	}
 	ShowPanel();
+	RefreshMapVisibility();
 	OnOptionsShown(Options);
+}
+
+void USlotChoicePanelWidget::RefreshMapVisibility()
+{
+	// Keep the offer active so turn changes can still dismiss it while the map is open.
+	if (IsPanelShown() && BoundController.IsValid())
+	{
+		SetVisibility(BoundController->IsShowingMap() ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+	}
 }
 
 void USlotChoicePanelWidget::HandleSlotChoicesCleared()

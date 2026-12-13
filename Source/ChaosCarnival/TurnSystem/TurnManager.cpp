@@ -314,6 +314,10 @@ void ATurnManager::StartTurn()
  */
 void ATurnManager::EndTurn()
 {
+	if (IsValid(MonsterManager) &&
+		MonsterManager->FinishPendingAttacks(FSimpleDelegate::CreateUObject(this, &ThisClass::EndTurn)))
+		return;
+
 	UE_LOG(
 		LogTemp,
 		Warning,
@@ -352,10 +356,6 @@ void ATurnManager::EndTurn()
 void ATurnManager::EndRound()
 {
 	PendingMovementSteps = 0;
-
-	if (IsValid(MinigameManager) && IsValid(MonsterManager) &&
-		MonsterManager->StartPendingCharges(FSimpleDelegate::CreateUObject(this, &ThisClass::EndRound)))
-		return;
 
 	if (MinigameManager && MinigameManager->StartRandomMinigame())
 	{

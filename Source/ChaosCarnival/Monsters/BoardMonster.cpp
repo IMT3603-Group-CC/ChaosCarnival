@@ -104,6 +104,24 @@ FText ABoardMonster::Status() const
 	return MonsterName;
 }
 
+FText ABoardMonster::GetTargetLabel() const
+{
+	if (Manager && Manager->Turns)
+		return Manager->Turns->GetPlayerLabel(TargetIndex);
+
+	// Clients have the replicated player states, while the host owns the board controllers.
+	if (const auto* GameState = GetWorld()->GetGameState())
+	{
+		for (const auto& PlayerState : GameState->PlayerArray)
+		{
+			const auto* Player = Cast<AChaosCarnivalPlayerState>(PlayerState.Get());
+			if (Player && Player->BoardPlayerIndex == TargetIndex && !Player->GetPlayerName().IsEmpty())
+				return FText::FromString(Player->GetPlayerName());
+		}
+	}
+	return NSLOCTEXT("Monsters", "UnnamedTarget", "a player");
+}
+
 void ABoardMonster::OnRep_State()
 {
 	UpdateStatus();
