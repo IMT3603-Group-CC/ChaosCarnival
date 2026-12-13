@@ -183,7 +183,7 @@ void ATurnManager::ResolveBoardLanding(TWeakObjectPtr<AActor> LandingTile)
 void ATurnManager::StartTileMinigame(TWeakObjectPtr<AActor> LandingTile)
 {
 	if (IsValid(MinigameManager) && IsValid(MonsterManager) &&
-		MonsterManager->StartPendingCharges(FSimpleDelegate::CreateUObject(this, &ThisClass::StartTileMinigame, LandingTile)))
+		MonsterManager->FinishBeforeMinigame(FSimpleDelegate::CreateUObject(this, &ThisClass::StartTileMinigame, LandingTile)))
 		return;
 	if (IsValid(MinigameManager) && MinigameManager->StartRandomMinigame())
 	{

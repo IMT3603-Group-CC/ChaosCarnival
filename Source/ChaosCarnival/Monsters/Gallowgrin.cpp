@@ -33,6 +33,14 @@ FText AGallowgrin::Status() const
 	    Health, GetTargetLabel());
 }
 
+bool AGallowgrin::CanFinishHunt() const
+{
+	if (State != EMonsterState::Searching || AttackWait > 0 || !Manager->IsStandingPlayer(TargetIndex))
+		return false;
+	AActor* Goal = Manager->Turns->GetBoardPlayerState(TargetIndex)->CurrentTile;
+	return Manager->Routes(CurrentTile, nullptr, true, Goal).Parent.Contains(Goal);
+}
+
 void AGallowgrin::Act()
 {
 	StepsLeft = FMath::Max(1, Manager->HuntStepsPerLanding);

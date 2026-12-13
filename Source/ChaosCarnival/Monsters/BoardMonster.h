@@ -111,6 +111,7 @@ public:
 	virtual void Act() override;
 	virtual FText Status() const override;
 	bool HitBy(int32 Player, int32 Round);
+	bool CanFinishHunt() const;
 	void Defeat();
 	void Retarget();
 	UPROPERTY(ReplicatedUsing=UpdateStatus, BlueprintReadOnly, Category="Monster")

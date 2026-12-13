@@ -2,6 +2,8 @@
 #include "Monsters/BoardMonsterManager.h"
 #include "TurnSystem/TurnManager.h"
 #include "Player/PlayerState/ChaosCarnivalPlayerState.h"
+#include "Movement/BoardPawnMovementComponent.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/PointLightComponent.h"
 #include "Sound/SoundBase.h"
@@ -41,7 +43,17 @@ void AKnellmare::Think()
 		Manager->FinishAction();
 		return;
 	}
-	if (State == EMonsterState::LaunchingPlayer || !Manager->IsStandingPlayer(TargetIndex))
+	if (State == EMonsterState::LaunchingPlayer)
+	{
+		// The launch timer can expire before the pawn's final movement tick.
+		auto* Target = Manager->Turns->GetBoardPlayerState(TargetIndex);
+		APawn* Pawn = Target ? Target->GetPawn() : nullptr;
+		auto* Travel = IsValid(Pawn) ? Pawn->FindComponentByClass<UBoardPawnMovementComponent>() : nullptr;
+		if (Travel && Travel->IsKnockedBack()) Travel->StopTravel(true);
+		Withdraw();
+		return;
+	}
+	if (!Manager->IsStandingPlayer(TargetIndex))
 	{
 		Withdraw();
 		return;

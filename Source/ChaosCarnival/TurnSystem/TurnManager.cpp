@@ -354,7 +354,7 @@ void ATurnManager::EndRound()
 	PendingMovementSteps = 0;
 
 	if (IsValid(MinigameManager) && IsValid(MonsterManager) &&
-		MonsterManager->StartPendingCharges(FSimpleDelegate::CreateUObject(this, &ThisClass::EndRound)))
+		MonsterManager->FinishBeforeMinigame(FSimpleDelegate::CreateUObject(this, &ThisClass::EndRound)))
 		return;
 
 	if (MinigameManager && MinigameManager->StartRandomMinigame())

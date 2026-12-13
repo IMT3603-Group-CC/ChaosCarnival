@@ -287,12 +287,23 @@ bool ABoardMonsterManager::StartLanding(AChaosCarnivalPlayerState* Player)
 	                                                         TWeakObjectPtr<AActor>(Player->CurrentTile.Get())));
 }
 
-bool ABoardMonsterManager::StartPendingCharges(FSimpleDelegate OnFinished)
+bool ABoardMonsterManager::FinishBeforeMinigame(FSimpleDelegate OnFinished)
 {
-	if (!HasAuthority() || !Turns || bActionPending) return false;
+	if (!HasAuthority() || !Turns) return false;
+	if (bActionPending)
+	{
+		// An elimination can end the round during a landing. Finish the queue before resuming the round transition.
+		AfterActions = MoveTemp(OnFinished);
+		return true;
+	}
 	for (ABoardMonster* Monster : Monsters)
-		if (IsValid(Monster) && Monster->IsA<AKnellmare>() && Monster->State == EMonsterState::LiningUp)
+	{
+		if (!IsValid(Monster)) continue;
+		const auto* Hunter = Cast<AGallowgrin>(Monster);
+		if ((Monster->IsA<AKnellmare>() && Monster->State == EMonsterState::LiningUp) ||
+		    (Hunter && Hunter->CanFinishHunt()))
 			PendingActions.Add(Monster);
+	}
 	return BeginQueuedActions(MoveTemp(OnFinished));
 }
 
