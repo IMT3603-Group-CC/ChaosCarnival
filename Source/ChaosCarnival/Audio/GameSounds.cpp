@@ -239,7 +239,10 @@ void UTurnSoundSubsystem::HandleTurnStateChanged(ETurnPhase Phase, int32 ActiveP
 	else if (Phase == ETurnPhase::PlayingMinigame && Previous != ETurnPhase::PlayingMinigame)
 	{
 		UGameSounds::Play(this, Sounds.MinigameDrumroll);
-		UGameSounds::Play(this, Sounds.MinigameTime);
+		if (Sounds.MinigameTimeChance > 0.f && FMath::FRand() <= Sounds.MinigameTimeChance)
+		{
+			UGameSounds::Play(this, Sounds.MinigameTime);
+		}
 	}
 	else if (Phase == ETurnPhase::GameOver && Previous != ETurnPhase::GameOver)
 	{

@@ -126,6 +126,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Barker")
 	FGameSound MinigameTime;
 
+	/** @brief Probability (0 to 1) that the "minigame time" voiceline plays when a minigame starts. */
+	UPROPERTY(Config, EditAnywhere, Category = "Barker", meta = (ClampMin = "0", ClampMax = "1"))
+	float MinigameTimeChance = 0.35f;
+
 	/** @brief "3, 2, 1, GO!" before a minigame starts. */
 	UPROPERTY(Config, EditAnywhere, Category = "Barker")
 	FGameSound Countdown;
