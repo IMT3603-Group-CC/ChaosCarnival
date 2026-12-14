@@ -1,402 +1,346 @@
 # Chaos Carnival - Game Design Document
 
-| | |
+| Project | Details |
 | --- | --- |
-| Team | TBD |
-| Members & roles | msmadhun(Bear), frikkb(Rabbit), eyobmb(Cat), arpitsa(Wolf), bihoie(Puppy), simengud(Owl)|
-| Engine / platform | Unreal Engine / PC |
-| Repo | https://github.com/IMT3603-Group-CC/Chaos-Carnival |
-| Doc version | v0.1 |
-| Last updated | 2026-09-04 |
+| Team | IMT3603 Group CC |
+| Members | msmadhun (Bear), frikkb (Rabbit), eyobmb (Cat), arpitsa (Wolf), bihoie (Puppy), simengud (Owl) |
+| Engine and platform | Unreal Engine 5.8 for desktop PC, with packaging scripts for Windows, macOS and Linux |
+| Multiplayer | 2 to 4 players over LAN or online. One player hosts. |
+| Match length | 10 rounds by default. The host can also choose 15 or 20. |
 
 ## Changelog
 
-| Version | Date | Change | Who |
-|---|---|---|---|
-| v0.1 | 2026-09-04 | Initial structured concept for Chaos Carnival based on the original game idea. | msmadhun |
+| Version | Date | Change | Author |
+| --- | --- | --- | --- |
+| v0.2 | 2026-12-13 | Recorded the 12 design decisions for the island, lobby, match rules and game content. Added examples of team contributions and a playtest plan. | msmadhun |
+| v0.1 | 2026-09-04 | First draft of the game concept. | msmadhun |
 
----
+## 1. Game overview
 
-# 1. Page One - The Core
+### 1.1 Hook
 
-## 1.1 Hook
+In Chaos Carnival, players spin a slot machine to move around a carnival island. They collect Joker Cards and spend Tickets on items to help themselves or sabotage their rivals. Each round ends with a minigame and another chance to win a card.
 
-Chaos Carnival is a multiplayer party game inspired by *Mario Party* and *Pummel Party*. Players travel around a carnival-themed board using a slot-machine-style movement mechanic, collect tickets, spend them on useful or dangerous items, compete in random minigames, sabotage opponents, and attempt to collect Joker Cards while surviving the chaos.
+Say the reels land on 1, 2, 3 and 7 while Gallowgrin is chasing you. Do you move three spaces to the shop and buy a shield for next turn, or go seven spaces to a rescue tile and end the hunt for everyone?
 
-A player wins by having the most Joker Cards at the end of the match or by becoming the last player standing.
+The last player standing wins. If several players survive the final round, whoever has the most Joker Cards wins. Ties go to the player with more health, then to the one with more Tickets. If all three totals match, the players share first place.
 
-## 1.2 Design pillars
+### 1.2 Design pillars
 
-| Pillar | What it means | Consequences |
-|---|---|---|
-| 1. Chaos and unpredictability | The board, minigames, and random events should create unexpected situations. | Random events and changing hazards are central to the experience. |
-| 2. Player sabotage | Players should be able to interfere directly with opponents. | Weapons, traps, damage, and other disruptive tools are core systems. |
-| 3. Variety | Gameplay should regularly change between board movement, minigames, shopping, and combat. | Both 2D and 3D minigames may be used through Unreal Engine. |
+| Pillar | How it shapes play |
+| --- | --- |
+| Chance and choice | The spin decides which distances are available. Players can check the map before choosing how far to go and which route to take. |
+| Player sabotage | A rival can steal the Tickets someone saved for the shop, push them away from a Joker or trap a busy route. A shield can block any of these tricks. |
+| Variety | The board rewards planning. The five minigames test aim, speed, timing, balance and voice control. |
 
-## 1.3 Core loop
+### 1.3 Core loop
 
-```mermaid
-flowchart LR
-    A[Start Turn] --> B{Use an Item?}
-
-    B -->|Yes| C[Use Item]
-    C --> D[Use Movement Reel]
-
-    B -->|No| D
-
-    D --> E[Move Across Board]
-
-    E --> F{What Tile Did You Land On?}
-
-    F -->|Normal Tile| G[Collect Tickets / Resolve Space]
-    F -->|Shop Tile| H[Buy Items]
-    F -->|Player Sabotage Tile| I[Sabotage Opponent]
-    F -->|Random Event Tile| J[Play Random Event]
-    F -->|Minigame Tile| K[Play Minigame]
-
-    G --> L[Earn Rewards / Pursue Joker Cards]
-    H --> L
-    I --> L
-    J --> L
-    K --> L
-
-    L --> A
 ```
-
-- Moment loop: Use the movement reel, travel across the board, and resolve the landed space.
-- Round loop: Players take turns, interact with the board, and periodically enter minigames after all players have played there turn.
-- Session loop: Collect Tickets, improve tactical options, sabotage opponents, survive, and obtain Joker Cards.
-- Session length: TBD.
-
-## 1.4 Audience & genre
-
-Genre: multiplayer party game (type of board game).
-
-Target audience: Players who enjoy social multiplayer games with randomness, minigames, rivalry, and direct sabotage.
-
-Primary references:
-
-- Mario Party: board movement, minigames, social competition, collectible victory objectives.
-- Pummel Party: weapons, traps, player damage, sabotage, and aggressive interaction.
-
-Chaos Carnival should use these ideas as references rather than copying either game's exact systems.
-
-## 1.5 Look, feel, and tone
-
-The game takes place in a colourful but dangerous carnival themed board. Attractions, rides, prize booths, lights, and playful decorations contrast with traps, hazards, monsters, and player sabotage.
-
-
-
-## 1.6 Scope: goals and non-goals
-
-### Goals
-
-- Build a playable multiplayer board-game loop.
-- Implement a slot-machine-style movement mechanic.
-- Let players collect and spend Tickets.
-- Let players buy utilities, weapons, traps, and potentially shortcuts.
-- Include player-versus-player sabotage and damage.
-- Include random minigames.
-- Support both 2D and 3D minigames where practical in Unreal Engine.
-- Implement Joker Cards as the main victory resource.
-- Include random board-wide events.
-
-### Non-goals
-
-- No large story campaign.
-- No open world.
-- No real-money economy.
-- No requirement for a large number of boards or minigames in the first version.
-- No permanent progression system unless time allows after the core game works.
-
-### MoSCoW scope table
-
-| Feature | Priority | Milestone | Owner | Status |
-|---|---|---|---|---|
-| Board movement + slot-machine mechanic | Must | Vertical slice | TBD | not started |
-| Ticket collection | Must | Vertical slice | TBD | not started |
-| Basic shop | Must | Vertical slice | TBD | not started |
-| Player damage / sabotage | Must | Vertical slice | TBD | not started |
-| Joker Card victory condition | Must | Vertical slice | TBD | not started |
-| One minigame | Must | Vertical slice | TBD | not started |
-| One random event | Must | Vertical slice | TBD | not started |
-| Multiple weapons / traps / utilities | Should | Full build | TBD | not started |
-| Multiple minigames | Should | Full build | TBD | not started |
-| Shortcuts | Could | Full build | TBD | not started |
-| Additional boards | Could | Final | TBD | not started |
-| Large story campaign | Won't | Out of scope for this release | N/A | excluded |
-| Open world | Won't | Out of scope for this release | N/A | excluded |
-| Real-money economy | Won't | Out of scope for this release | N/A | excluded |
-| Large number of boards or minigames | Won't | Out of scope for this release | N/A | excluded |
-| Permanent progression system | Won't | Out of scope for this release | N/A | excluded |
-
----
-
-# 2. Gameplay & Mechanics - owner: TBD
-
-## 2.1 Player verbs & controls
-
-Exact controls are TBD. Core player actions are:
-
-- Activate the movement reel.
-- Move along the board.
-- Choose a route where the board branches.
-- Collect Tickets and rewards.
-- Buy items.
-- Use utilities, weapons, and traps.
-- Attack or sabotage opponents.
-- Participate in minigames.
-
-## 2.2 Systems & rules
-
-### 2.2.1 Movement reel
-
-At the beginning of a board turn, the player uses a slot-machine-style mechanic to determine how far they can move. The exact reel symbols, movement range, and probability distribution are TBD.
-
-### 2.2.2 Tickets
-
-Tickets are the main match currency. Players earn them through board spaces, minigames, and events. Tickets can be spent on:
-
-- Utilities.
-- Weapons.
-- Traps.
-- Potential shortcuts.
-- Potential Joker Card opportunities.
-
-Players starts with 0 tickes. Reward amounts, and prices are TBD.
-
-### 2.2.3 Items
-
-The game should contain three main item categories:
-
-- Utilities: tools that help the user move, defend, or gain an advantage.
-- Weapons: tools used to damage or disrupt opponents.
-- Traps: objects placed to punish players later.
-
-The exact item list and inventory rules are TBD.
-
-### 2.2.4 Combat and elimination
-
-Players can sabotage and damage one another. A player who loses all health may be eliminated from the match. Exact health values, damage values, combat controls, revival rules, and elimination behaviour are TBD.
-
-### 2.2.5 Minigames
-
-Random minigames occur during the match. Because the project uses Unreal Engine, minigames may be created in both 3D and 2D formats.
-
-Minigames should:
-
-- Be short.
-- Have clear objectives.
-- Reward performance.
-- Provide Tickets or other useful rewards.
-
-The exact minigame pool is TBD.
-
-### 2.2.6 Joker Cards
-
-Joker Cards are the primary high-value objective. Players can earn rewards that give them opportunities to obtain or buy Joker Cards.
-
-The exact method of acquiring Joker Cards is TBD.
-
-## 2.3 Random events
-
-| Event | Intended effect |
-|---|---|
-| Squall | Moves players a random number of spaces forward or backward. |
-| Double Tickets | Players earn double Tickets for a limited period. |
-| First-Place Hunting | The player currently in first place becomes a target. |
-| Danger Spots | Some normal landing spaces temporarily become dangerous. |
-| Monster Hunt | A monster enters the board and hunts players. |
-
-Exact event durations, probabilities, targeting rules, and numerical values are TBD.
-
-## 2.4 Win conditions
-
-A player wins by either:
-
-1. Having the most Joker Cards when the match reaches its end condition; or
-2. Becoming the last player standing if all other players are eliminated.
-
-The exact round limit and tie-break rules are TBD.
-
----
-
-# 3. Screen Flow & Game States - owner: TBD
-
-Planned states:
-
-```mermaid
 flowchart TD
-
-    A[Title Screen] --> B[Lobby / Match Setup]
-
-    B --> C[Board Gameplay]
-
-    C --> D[Item Use]
-    D --> C
-
-    C --> E[Shop]
-    E --> C
-
-    C --> F[Random Event]
-    F --> C
-
-    C --> G[Minigame]
-    G --> C
-
-    C --> H[Player Sabotage]
-    H --> C
-
-    C --> I[Match Results]
-
-    I --> B
+    A[Next eligible player] --> B[Use up to one item or go straight to Spin]
+    B --> C[Spin four reels and choose a distance]
+    C --> D[Follow the route and choose at forks]
+    D --> E[Resolve trap, monsters and landing effect]
+    E --> F{More turns this round?}
+    F -->|Yes| A
+    F -->|No| G[Play the round minigame if eligible and award prizes]
+    G --> H{Final round?}
+    H -->|No| I[Advance the round and update blocked paths]
+    I --> A
+    H -->|Yes| J[Cannon show and standings]
+    B -->|Last player standing| J
+    E -->|Last player standing| J
 ```
 
-Detailed menus and transitions are TBD.
+Characters move automatically and stop for directions at forks. The turn stays open while a player makes a choice or visits the shop. Pending monster attacks finish before the next turn starts.
 
----
+Players take turns in board order. Anyone who is out, suspended or due to miss a turn sits it out. The final round’s minigame still counts towards the result.
 
-# 4. Story, Setting & Characters - owner: TBD
+The host sets the number of rounds. Match length also depends on player count, time spent on decisions and ready checks, and early eliminations.
 
-## 4.1 Narrative
+### 1.4 Audience and genre
 
-The game is set inside a dangerous carnival competition. A detailed story is not required for the first playable version.
+Chaos Carnival is a multiplayer party game for friends who enjoy competitive board games and short skill challenges. *Mario Party* inspired the mix of board turns and shared minigames. *Pummel Party* inspired the use of weapons and traps to sabotage rivals.
 
-## 4.2 World & areas
+### 1.5 Look, feel and tone
 
-The main environment is a carnival/funfair board containing attractions, shops, hazards, branching routes, and dangerous areas.
+The carnival sits on a forested island. The slot machine spins at the start of each move. A tent curtain closes between games, and the match ends with a human cannonball show. Even a bad turn can get a laugh when an anvil drops on a player. Whoever gets hit should know what caused it and how much it cost.
 
-## 4.3 Characters
+### 1.6 Scope and priorities
 
-Playable character designs, abilities, and animation requirements are TBD. Unique character abilities are not required.
+Section 11 covers the playtests planned for the current build.
 
----
+| MoSCoW priority | Feature | Current scope |
+| --- | --- | --- |
+| Must | Multiplayer board and movement | Players join a lobby, spin four reels and use the map to choose a route. |
+| Must | Tickets, shopping and sabotage | The shop sells nine items. Players can stack duplicates, set traps, block hits, deal damage and heal. |
+| Must | Joker Cards and victory | Players earn cards from pickups, jackpots and round rewards. Eliminations affect the final standings. |
+| Must | Minigames and random events | Minigames rotate each round. Landing on certain tiles can wake a monster or drop an anvil. |
+| Should | Multiple items and minigames | Three weapons, two traps, four utilities and five games in rotation. |
+| Could | Shortcuts and additional boards | The island has one compulsory portal. There are no paid shortcuts or other playable boards. |
+| Won’t | Campaign, open world, real-money economy, permanent progression or a large content library | Outside the scope of this release. |
 
-# 5. Levels & Content Plan - owner: TBD
+## 2. Gameplay and mechanics
 
-Initial target content:
+### 2.1 Player actions
 
-- One playable carnival board.
-- At least 1-2 complete minigame for the vertical slice.
-- More minigames if the core systems are stable.
-- A small set of weapons, utilities, and traps.
-- At least one functioning random event.
+Everyone starts on the same tile with 100 HP, 0 Tickets and 0 Joker Cards. Before spinning, the active player can check the map and use one item. They can also strike a nearby Gallowgrin during item choice. After spinning, they choose a distance and a route. See section 7 for controls.
 
----
+### 2.2 Movement reel
 
-# 6. Interface - owner: TBD
+Each of the four reels spins independently with the same odds. The player picks one of the displayed values. Sometimes the shortest move is the one that gets them where they want to go.
 
-The HUD should eventually communicate:
+| Symbol | Spaces | Weight out of 40 | Chance per reel |
+| --- | ---: | ---: | ---: |
+| Apple | 1 | 10 | 25% |
+| Lemon | 2 | 9 | 22.5% |
+| Strawberry | 3 | 8 | 20% |
+| Grape | 4 | 6 | 15% |
+| Watermelon | 5 | 4 | 10% |
+| Clover | 6 | 2 | 5% |
+| Seven | 7 | 1 | 2.5% |
 
-- Player health.
-- Ticket count.
-- Joker Card count.
-- Held items.
-- Turn order / active player.
-- Current random event.
-- Movement reel result.
+- If exactly three symbols match, the player can move any distance from 1 to 10 spaces.
+- Four of a kind awards 2 Joker Cards immediately. The player still moves the distance shown on the reels.
+- Rigged Reel lets the player spin again up to twice. Each new spin replaces the previous result, so they can’t go back to an earlier roll.
+- Runaway Rocket Skates add 5 spaces after the player chooses a distance. With three of a kind, the player can move up to 15 spaces in a single spin.
 
-Exact visual design is TBD.
+In the opening example, Apple, Lemon, Strawberry and Seven give a choice of 1, 2, 3 or 7 spaces. Strawberry takes the player to the shop three spaces away, safely past any trap on the second space.
 
----
+### 2.3 Board movement and landing order
 
-# 7. Controls & Accessibility - owner: TBD
+Paths run one way. At a fork, left and right depend on the direction the character arrived from. After choosing a route, the player uses the rest of their steps. The west portal takes them to the east exit in the same step. If they stop there, the exit tile takes effect.
 
-Accessibility targets should include:
+Most tile effects require an exact landing. Rescue tiles also work when a player passes through. Once movement stops, the game follows this order.
 
-- Readable UI text.
-- Information that does not rely only on colour.
-- Adjustable screen shake / intense visual effects where possible.
-- Clear minigame instructions.
-- Input remapping if practical within project scope.
+1. A rival’s trap goes off first. If it knocks the player out, their turn ends.
+2. The game checks whether the tile wakes a monster. Monsters act in order, starting with the newest. If a monster launches the player away, the original tile has no further effect.
+3. If the player is still there, the tile takes effect. The game waits for shopping, a swap decision or an anvil impact to finish.
+4. The turn normally ends after two seconds. Any pending monster attacks finish before the next player takes over.
 
-Final accessibility targets are TBD.
+| Space | Effect |
+| --- | --- |
+| Blue / red | Blue gives 3 Tickets. Red takes up to 3, so the balance never drops below zero. |
+| Shop | The player can keep buying items until they close the shop. Everyone else waits. |
+| Joker | Landing on the active tile earns 1 Joker Card. The game then picks one of the other three sites at random. |
+| Swap | Trade places with a rival who is still in the match and on a different tile. Neither player gets a second landing reward. |
+| Anvil | An anvil has a 50% chance to fall and deal 20 damage. A shield blocks the hit. |
+| Suspension | Sit out the whole next round, including the minigame. This has no effect in the final round. |
+| Monster activation | The game tries to wake one of the three monsters in section 2.5. Several can be on the board at once. |
+| Rescue | Defeat every Gallowgrin on the board. The shield symbol goes dark when the last one is gone. |
 
----
+### 2.4 Tickets, inventory and the Chaos Shop
 
-# 8. Artificial Intelligence - owner: TBD
+Players earn Tickets on blue tiles and in minigames. They can also steal them from rivals. Spending Tickets buys an advantage now, while saving them could break a tie at the end of the match. The shop doesn’t sell Joker Cards.
 
-The main AI feature currently identified is the Monster Hunt event. The monster should be able to select and pursue a player target. Exact behaviour and pathfinding implementation are TBD.
+| Item | Type | Tickets | Effect |
+| --- | --- | ---: | --- |
+| Confetti Cannon | Weapon | 8 | Deal 25 damage to a rival. |
+| Spring-Loaded Surprise | Weapon | 10 | Push a rival back up to 5 spaces, stopping at Start. Where paths meet, the game picks an incoming path at random. |
+| Ticket Tornado | Weapon | 12 | Steal up to 15 Tickets from a rival. |
+| Popcorn Mine | Trap | 7 | Deal 25 damage to the first rival who lands here. |
+| Glue Geyser | Trap | 14 | The first rival to land here skips their next 2 board turns. They can still play minigames. |
+| Runaway Rocket Skates | Utility | 9 | Add 5 steps to this turn’s move. |
+| Bubble of Trouble | Utility | 8 | Gain one shield charge. It lasts until it blocks a hit from a weapon, trap or anvil. |
+| Rigged Reel | Utility | 11 | Spin again up to 2 times this turn. |
+| Chaos Juice | Utility | 8 | Restore up to 25 HP without going over 100. Players at full health can’t use it. |
 
-No generative AI is planned at runtime, but could be changed further in development.
+Identical items stack, with no limit on the number of stacks by default. Each successful use consumes one copy.
 
----
+Weapons can target any rival still in the match, regardless of distance. Utilities affect the player who uses them. Players set traps on their own tile, one per tile. The owner can land there without setting off the trap.
 
-# 9. Art Direction - owner: TBD
+### 2.5 Random events and monster encounters
 
-The intended style is a colourful, stylised, chaotic carnival. Visual design should clearly separate safe spaces, hazards, shops, Tickets, Joker Cards, traps, and other important gameplay information.
+When a player lands on an activation tile, each monster has a one-in-three chance of being picked first. If it can’t spawn, the game tries the other types in random order, once each. If none can spawn, a message appears in the feed and play continues.
 
-Reference images, palette, asset style, and production method are TBD.
+| Monster | What it does | How the encounter ends |
+| --- | --- | --- |
+| Gallowgrin | Chases whoever woke it, moving up to 3 spaces at a time. A bite costs 10 HP even through a shield. It must wait two landings between bites. | Each hunter has 30 HP. During item choice, players on the same or an adjacent tile can strike it for 10 damage. Each player gets one strike per hunter per round. A rescue tile defeats all hunters. |
+| Knellmare | Charges whoever woke it and launches them to a random empty tile up to 12 spaces ahead. It skips activation tiles and the portal entrance. | The launch costs no HP. Knellmare leaves after the launch or if it loses its route or can’t find a landing spot. |
+| Thornmantle | Randomly picks a branch it can safely block, forcing players to take another route. | The branch reopens after the rest of the current round and 2 more full rounds. |
 
----
+The three monsters grew out of the original Monster Hunt idea. Squall, Double Tickets, First-Place Hunting and Danger Spots were early proposals that aren’t in the current game.
 
-# 10. Technical - owner: TBD
+### 2.6 Minigame rewards and Joker Cards
 
-- Engine: Unreal Engine.
-- Exact Unreal version: 5.8.
-- Target platform: PC.
-- Player count: 2-8.
-- Networking model: TBD.
-- Board movement architecture: TBD.
-- 2D/3D minigame transition architecture: TBD.
+The server draws a random eligible game and takes it out of the rotation until the list runs out. It then refills the list. Each participant reads the instructions and selects Ready before play begins. See section 5 for individual games.
 
-Major technical risks include switching reliably between board gameplay and minigames, preserving player state, and handling multiplayer interactions between items, damage, traps, and events.
+| Placement | Tickets | Joker Cards |
+| --- | ---: | ---: |
+| 1st | 10 | 1 |
+| 2nd | 5 | 0 |
+| 3rd | 3 | 0 |
+| 4th | 1 | 0 |
 
----
+Players who tie get the same place and the full prize for it. If two players tie for first, each gets 10 Tickets and a Joker Card. The next player comes third. Crack the Safe ranks players separately and awards no prizes if nobody opens a safe.
 
-# 11. Playtesting Plan - owner: TBD
+If suspensions leave just one player eligible for the minigame, that player gets 1 Joker Card and no Tickets without having to play. If everyone is suspended, the round ends without prizes.
 
-The first tests should determine:
+On the board, players can also earn cards by landing on the active Joker tile (+1) or rolling four of a kind (+2).
 
-- Whether the board turn loop is understandable.
-- Whether the movement reel feels entertaining rather than frustrating.
-- Whether Tickets are earned and spent often enough.
-- Whether sabotage is useful without dominating the game.
-- Whether Joker Cards create a clear objective.
-- Whether random events feel exciting and understandable.
-- Whether minigames interrupt the board at a good pace.
+### 2.7 Elimination, spectators and victory
 
-Exact playtest cadence and measurements are TBD.
+At 0 HP, a player is out for the rest of the match. There’s no revival. Anyone who leaves also drops out of turn order. The last player standing wins immediately, regardless of card count.
 
----
+Eliminated players, suspended players and anyone who joins late as a spectator watch minigames through another player’s camera. They don’t need to select Ready and earn no prizes while watching. Suspended players return after the round they missed.
 
-# 12. Production Notes - owner: TBD
+After the final round, survivors rank above eliminated players. Within each group, the game compares Joker Cards first, then HP, then Tickets. Higher totals win. Players tied on all three share their place, even first. Board order only affects how tied players appear on screen. Players who joined solely to watch stay off the scoreboard.
 
-## 12.1 Cultural material
+## 3. Screen flow and game states
 
-No specific real-world cultural material is currently required.
+```
+flowchart TD
+    A[Main menu] --> B[LAN or Online]
+    A --> C[Tutorial, settings or credits]
+    C --> A
+    B --> D[Host or join a session]
+    D --> E[Lobby]
+    E -->|Host starts| F[Island board]
+    F -->|Round complete| G[Curtain and ready screen]
+    G --> H[Minigame]
+    H --> I[Placements and prizes]
+    I -->|More rounds| F
+    I -->|Final round| J[Cannon show]
+    F -->|Last player standing| J
+    J --> K[Match standings]
+    K -->|Back to Main Menu| A
+    F --> L[Pause menu]
+    L -->|Resume| F
+    L -->|Leave| A
+```
 
-## 12.2 AI use declaration
+Players enter a display name and can then host a game, refresh the session list or join a game from the list. Entering an address connects them directly. Each player chooses a character on their own lobby platform. Only the host can change the round count or start the match. The first turn begins once everyone has registered on the board.
 
-AI assistance used during drafting, code development, or asset creation should be documented according to course requirements. Team members remain responsible for reviewing and understanding submitted work.
+Players stay on the board while they check the map, pick a reel value or route, choose a target, swap places or shop. A tent curtain closes as they enter and leave each minigame. After the cannon show, players can check the final standings and return to the main menu.
 
-## 12.3 Document practice
+## 4. Setting and characters
 
-The GDD should be updated whenever the team makes a meaningful design decision or changes project scope.
+### 4.1 Premise
 
-## 12.4 Monetisation & compliance
+The players are carnival performers competing on a dangerous island midway. Their rivalries and narrow escapes during the match make up the story. There’s no separate campaign.
 
-No real-money monetisation is currently planned. Tickets and Joker Cards are gameplay resources only.
+### 4.2 World
 
----
+Paths from Start branch towards the inner and outer rings, the central stairs and the upper terrace circuit. A one-way portal connects the western approach to the eastern return. When players circle back, they may find a trap someone left several turns earlier.
 
-# 13. Competence Evidence - owner: each team member
+### 4.3 Cast
 
-To be completed after team roles and system ownership are assigned.
+The lobby randomly assigns each player an available character. Players can switch to anyone still free. The choices are Jinx the jester, Baron the ringmaster, Vesper the fortune teller and Patches the rabbit. Each has a different model, portrait and animations. Character choice has no effect on gameplay.
 
----
+Simen, Bjørn, Frikk and Arpit also appear as secret characters. A player can unlock them in the lobby by entering ↑ ↑ ↓ ↓ ← → ← → on the arrow keys or D-pad. The lobby never picks them at random.
 
-# Open Design Decisions
+## 5. Levels and playable content
 
-1. Exact Unreal Engine version.
-2. Target platform.
-3. Player count.
-4. Local multiplayer, online multiplayer, or both.
-5. Board size and round limit.
-6. Movement reel range and probabilities.
-7. Exact Ticket rewards and prices.
-8. Exact combat and health rules.
-9. Exact Joker Card acquisition method.
-10. Minigame list.
-11. Final random-event rules.
-12. Elimination and spectator behaviour.
+### 5.1 Island board
+
+Players can reach 131 of the 132 tiles on the [island map](content/FAB/Maps/RPGTinyFantasyForest/MP_Island.umap), including Start. With all routes open, there are four two-way forks and one three-way fork.
+
+| Tile assignment | Count |
+| --- | ---: |
+| Start | 1 |
+| Blue Ticket | 46 |
+| Red Ticket | 45 |
+| Anvil | 8 |
+| Suspension | 8 |
+| Monster activation | 6 |
+| Rescue | 5 |
+| Shop | 4 |
+| Swap | 4 |
+| Joker candidate | 4 |
+| **Connected total** | **131** |
+
+The portal entrance counts as one of the 46 blue tiles and the exit as one of the 45 red tiles. Players travel straight through the entrance, so they miss its Ticket reward.
+
+One untagged tile, `Tile_EastPortalReturn_23_SouthEast_Slope`, has no paths leading in or out. It doesn’t count towards the connected total.
+
+### 5.2 Active minigame rotation
+
+| Game | Objective and scoring | Controls |
+| --- | --- | --- |
+| Duck Shooting | Score the most points in 30 seconds. Everyone shares the same targets, which reappear after a hit. Regular ducks are worth 1 point and golden ducks 3. Three misses in a row cost 1 point. | Aim with the mouse and left-click to shoot. |
+| High Striker | After GO, the first player to reach 100 presses rings the bell and wins. If nobody rings it within 30 seconds, the highest ball wins. | Tap Space or click the left mouse button repeatedly. |
+| Shrinking Carousel | Shove rivals off the spinning platform as the outer rings fall away one by one. Players rank by how long they stay on, up to 60 seconds. | Move with WASD or the left stick. Shove with Space, left-click or the bottom gamepad face button. |
+| Scream Coaster | At full volume, players earn 100 points per second downhill and 25 on flat track, but lose 40 uphill. Quieter sounds count for less. The highest score at the finish wins. | Scream into the microphone on drops and stay quiet on climbs. |
+| Crack the Safe | Open three locks in 60 seconds. Turn right, left, then right and confirm at the loudest click. Each miss costs 3 seconds. First to open wins. The others rank by locks opened, then by who reached that stage first. Station order breaks any remaining tie. | Turn with A/D or the left/right arrows. Press Enter to confirm. |
+
+On the island, minigames start at the end of a round. The turn system can also start one when a player lands on a tile, though the island has no tiles tagged `MinigameTile`.
+
+### 5.3 Supporting levels
+
+The main menu, multiplayer lobby, tutorial cinema and cannon show each have their own map. The [packaging configuration](Config/DefaultGame.ini) includes all four alongside the island and minigames.
+
+## 6. Interface
+
+| Moment | What players see |
+| --- | --- |
+| Board turn | Player cards show names, portraits, HP in numbers and as a bar, Tickets and Joker Cards. An arrow marks whose turn it is and a stamp shows who’s out. The round counter shows the current round and total. |
+| Item choice | Spin is always available during item choice. Use Item shows held items and valid targets. It’s disabled when the inventory is empty. |
+| Reel and route selection | The reel panel shows possible moves, any jackpot or reroll options and the distance to the next shop. Direction buttons appear at forks. |
+| Map | Players can zoom in and out of an overhead view. Reel choices disappear while the map is open and return when it closes. |
+| Shop and sabotage | The shop shows item icons, descriptions, prices and the outcome of each purchase. Everyone sees item hits, turn penalties and monster events in the shared feed. |
+| Minigame | The ready screen shows a preview, the objective, controls and how many players are ready. Each game has its own display during play. The results screen shows placements and prizes. |
+| Match end | The cannon show leads into the final standings, with each player’s place and resource totals. |
+
+## 7. Controls and accessibility
+
+| Input | Board or menu action |
+| --- | --- |
+| Mouse and left-click | Navigate menus, cycle through characters with the arrows, choose items and targets, spin the reels, pick a distance or path and buy items. |
+| M and mouse wheel | Press M to open or close the map and scroll to zoom. Players can check the map before spinning and while choosing a distance or path. |
+| Number keys | Select a numbered route at a fork. |
+| Esc | Close the shop or open the in-game menu to resume, change settings, leave the match or quit. |
+
+Section 5 lists the controls for each minigame. The HUD uses numbers, symbols, labels and status indicators alongside colour. In Crack the Safe, the pointer changes width and colour as the clicks grow louder. Players can adjust display mode, resolution, graphics quality, frame rate and music volume.
+
+Scream Coaster is the only minigame that needs a microphone. Linux builds [can’t capture microphone input](README.md#packaging). Planned accessibility options include an alternative to the microphone, full control remapping and a camera shake toggle.
+
+## 8. Monster behaviour and pathfinding
+
+The host calculates monster routes using the same one-way paths players follow. A breadth-first search finds which tiles a monster can reach and which step to take next. It accounts for blocked paths and the compulsory portal.
+
+- Gallowgrin chases whoever woke it. Other players can block its path. If its target leaves play, it switches to the nearest survivor it can reach.
+- Knellmare looks for a clear run at its target. It speeds up as it goes and checks for a landing spot at the moment of impact.
+- Before blocking a branch, Thornmantle checks the routes from Start and from each surviving player’s tile. It leaves the branch open if blocking it would create a dead end or cut off an essential location.
+
+## 9. Art and audio direction
+
+Character portraits and HUD frames use a [shared palette](Source/ChaosCarnival/UI/CarnivalPalette.h) of crimson, aged ivory, tarnished gold and midnight purple. Symbols on the board distinguish shops, hazards, swaps and pickups. Joker and rescue tiles change appearance when they become active or inactive.
+
+Menu music continues into the lobby. Board music fades out for minigames and restarts when players return. Sound cues accompany each reel stop, item animation, monster reveal, countdown and cannon landing.
+
+The team made the Ticket artwork. The [HUD credits](content/UI/HUD/CREDITS.md) list the Kenney assets used for panels and Joker Cards.
+
+## 10. Technical design
+
+| System | Implementation |
+| --- | --- |
+| Engine and targets | [Unreal Engine 5.8](ChaosCarnival.uproject) with C++, Blueprints, UMG and Enhanced Input. Desktop packaging scripts cover Windows, macOS and Linux. |
+| Multiplayer | One player’s machine runs the authoritative listen server. LAN games use local session discovery. [ChaosCarnival-Server](https://github.com/IMT3603-Group-CC/ChaosCarnival-Server) lists online games and relays traffic. Each player needs a separate client. There’s no shared-screen mode. |
+| Match state | The host uses seamless travel to take everyone from the lobby to the board. The turn manager handles phases, turn order, rounds and eliminations. The HUD reads replicated game and player state. |
+| Movement | The server checks the chosen path against the tile links and sends the route and timing to each client. The board pawn handles movement between tiles, including portal trips and forced moves. |
+| Transactions | The server checks the item, catalogue price, balance and inventory space. If delivery fails, it refunds the buyer. Before applying an item’s effect, it checks whose turn it is, who owns the item and whether the target is valid. |
+| Minigames | The manager streams a level into the board world, keeps board pawns in place and assigns minigame pawns and spectator cameras. After scoring, it restores the board view and unloads the temporary level. Players keep their positions, HP, inventory, Tickets and Joker Cards. |
+
+## 11. Playtesting and verification
+
+The repository includes [turn and board automation tests](Source/ChaosCarnival/TurnSystem/Testing), [shop transaction tests](Source/ChaosCarnival/Shop/ChaosShopTest.cpp) and [safe race tests](Source/ChaosCarnival/Minigames/SafeCracking/SafeRacePIETest.cpp).
+
+### Planned multiplayer playtests
+
+| Scenario | What to record or verify |
+| --- | --- |
+| Play with 2, 3 and 4 players over LAN and online | Time each match, the wait between turns and the delay on ready screens. Check that every client agrees on which round is the last. |
+| Put a shop or Joker within reach of a new player | Without coaching, can they find the map, choose a reel value, work out which way to go at a fork and land where they intended? |
+| Compare spending with saving | Count Tickets earned, shop visits, purchases and unused items. Note which tie-break, if any, decides the match. |
+| Compare Glue Geyser with suspension | Check which turns and minigames the player misses and when they return. If only one player can enter the minigame, check that they get their card. |
+| Have several monsters active at once | Pass through a rescue tile mid-move and check that all hunters disappear. Verify that Thornmantle’s route reopens after two full rounds. |
+| Play through the minigame rotation | Look for repeats before the rotation ends. Compare board positions, HP, inventory and balances before and after each game. Record any missing microphone input separately. |
+| Test the final standings | Try an early knockout, a player leaving mid-match, a spectator joining late, an exact tie for first and a final minigame that changes the winner. |
+
+## 12. Production notes
+
+The carnival and its performers are fictional. The setting doesn’t depend on any specific real-world culture.
+
+When the lobby, island, catalogue, minigame rotation or victory rules change, update the decision record and changelog. Check the settings in the level as well as the class defaults.
+
+Tickets and Joker Cards last for one match and have no real-money value.
