@@ -285,6 +285,7 @@ bool ABoardMonsterManager::Activate(AChaosCarnivalPlayerState* Player)
 			++Index;
 		}
 		UClass* Type = Choices[Index].Type;
+		// If placement fails, roll again among the remaining types so one unavailable monster cannot veto the spawn.
 		Choices.RemoveAtSwap(Index);
 		AActor* Spawn = Type->IsChildOf(AThornmantle::StaticClass()) ? PickBlockTile()
 			: PickSpawn(Player->CurrentTile, Type->IsChildOf(AKnellmare::StaticClass()));
@@ -367,6 +368,7 @@ void ABoardMonsterManager::FinishAction()
 		}
 	}
 	ActiveMonster = Monsters.IsEmpty() ? nullptr : Monsters.Last().Get();
+	// Resuming the turn can start another queue immediately. Release this queue before calling back.
 	bActionPending = false;
 	FSimpleDelegate Resume = MoveTemp(AfterActions);
 	if (Turns && Turns->GetCurrentPhase() == ETurnPhase::MonsterActing)
@@ -390,6 +392,7 @@ void ABoardMonsterManager::InterruptAction()
 void ABoardMonsterManager::ReachedTile(AActor* Tile)
 {
 	if (!HasAuthority() || !RescueTiles.Contains(Tile) || !HasGallowgrin()) return;
+	// Defeat removes each hunter from Monsters during the loop.
 	const auto Present = Monsters;
 	for (ABoardMonster* Monster : Present)
 		if (auto* Hunter = Cast<AGallowgrin>(Monster))

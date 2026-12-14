@@ -125,6 +125,7 @@ bool AGallowgrin::HitBy(int32 Player, int32 Round)
 {
 	if (!HasAuthority() || !Manager->IsStandingPlayer(Player) || LastStrikeRound.FindRef(Player) == Round)
 		return false;
+	// Strikes can cross a one-way link in either direction, even though pursuit follows outgoing links only.
 	auto* From = Manager->Turns->GetBoardPlayerState(Player)->CurrentTile.Get();
 	if (From != CurrentTile && !Manager->Neighbors(From).Contains(CurrentTile) &&
 	    !Manager->Neighbors(CurrentTile).Contains(From))

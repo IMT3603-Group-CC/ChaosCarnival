@@ -258,6 +258,7 @@ void ABoardMonster::MulticastShowSpawnCamera_Implementation(double ServerEndTime
 	UWorld* World = GetWorld();
 	if (GetNetMode() == NM_DedicatedServer)
 		return;
+	// Subtract time spent in transit so a late reveal still ends when the server starts the action.
 	const auto* GameState = World->GetGameState();
 	const double Remaining = ServerEndTime - (GameState ? GameState->GetServerWorldTimeSeconds() : World->GetTimeSeconds());
 	if (Remaining <= 0)
@@ -310,6 +311,7 @@ void ABoardMonster::Arrive()
 	AActor* Next = Destination.Get();
 	Destination.Reset();
 	auto* Target = Manager->Turns->GetBoardPlayerState(TargetIndex);
+	// A tile can become blocked or occupied mid-step. Only the intended target may share the destination.
 	if (FBoardTileLinks::IsWalkable(Next) && (!Manager->Occupied(Next) || (Target && Target->CurrentTile == Next)))
 	{
 		Movement->StopTravel(true);
