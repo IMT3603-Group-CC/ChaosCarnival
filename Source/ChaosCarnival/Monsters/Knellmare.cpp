@@ -102,11 +102,13 @@ void AKnellmare::Think()
 	}
 	Visited.Add(CurrentTile);
 	const float Length = FVector::Distance(CurrentTile->GetActorLocation(), Next->GetActorLocation());
+	// Use the segment's average speed for travel time and scale the starting speed to match the previous step.
 	const float EndSpeed =
 	    FMath::Min(FMath::Max(1.f, Manager->ChargeMaxSpeed),
 	               FMath::Sqrt(Speed * Speed + 2 * FMath::Max(1.f, Manager->ChargeAcceleration) * Length));
 	const float Duration = 2 * Length / (Speed + EndSpeed);
 	const float InitialRatio = 2 * Speed / (Speed + EndSpeed);
+	// On a short approach, start charging on the final link so the player still sees the warning before impact.
 	if (RunUp >= Manager->ChargeDistance || (Next == Goal && RunUp + Length < Manager->ChargeDistance))
 		BeginCharge();
 	else

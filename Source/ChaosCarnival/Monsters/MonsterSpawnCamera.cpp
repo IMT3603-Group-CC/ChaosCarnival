@@ -46,6 +46,7 @@ bool UMonsterSpawnCamera::ModifyCamera(float DeltaTime, FMinimalViewInfo& POV)
 {
 	const ABoardMonster* Monster = Subject.Get();
 	const double Now = GetWorld()->GetTimeSeconds();
+	// A client can receive the camera call while the monster still has its initial Inactive state.
 	if (!Monster || Now >= LocalEndTime ||
 	    (Monster->State != EMonsterState::Spawning && Monster->State != EMonsterState::SelectingTile &&
 	     Monster->State != EMonsterState::Inactive))

@@ -57,6 +57,7 @@ void AThornmantle::Think()
 		Wait(.42f);
 		return;
 	}
+	// The reveal and landing pose leave time for the board to change before the closure takes effect.
 	if (!Manager->SafeToBlock(CurrentTile, this))
 	{
 		AActor* Alternative = Manager->PickBlockTile();
